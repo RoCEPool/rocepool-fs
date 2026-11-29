@@ -448,6 +448,130 @@ def write_probe(cfile: str, env: dict, cluster: dict, step) -> None:
     step("writes", PASS, "\n".join(rows))
 
 
+def parse_layouts(spec: str, hosts: int) -> list[tuple[str, str, str]]:
+    """ROCEPOOL_LAYOUTS ("6c,4c,4+2,2+2") -> [(tag, storage nodes, client
+    nodes)] as io500_run node sets. "Nc": nodes 0..N-1 both clients and
+    storage (the rest idle); "C+S": nodes 0..C-1 clients only, the next S
+    storage only. A layout needing more hosts than there are is an error."""
+    out = []
+    for item in [x.strip() for x in spec.split(",") if x.strip()]:
+        m = re.fullmatch(r"(\d+)c", item)
+        if m:
+            c = int(m.group(1))
+            need, cl, st = c, f"0-{c - 1}", f"0-{c - 1}"
+        else:
+            m = re.fullmatch(r"(\d+)\+(\d+)", item)
+            if not m:
+                raise ValueError(f"layout {item!r}: write Nc (N nodes, each client and storage) or C+S "
+                                 f"(C client-only + S storage-only nodes)")
+            c, sn = int(m.group(1)), int(m.group(2))
+            need, cl, st = c + sn, f"0-{c - 1}", f"{c}-{c + sn - 1}"
+        if c < 1 or need < 1:
+            raise ValueError(f"layout {item!r}: needs at least one client and one storage node")
+        if need > hosts:
+            raise ValueError(f"layout {item!r} needs {need} hosts, the cluster has {hosts}")
+        out.append((item, st, cl))
+    if not out:
+        raise ValueError("no layouts given (ROCEPOOL_LAYOUTS, e.g. 6c,4c,4+2)")
+    return out
+
+
+def layout_summary(rows: list[dict]) -> list[dict]:
+    """per layout: score, BW, MD, per client node; and against the converged
+    layout with the same client count (what moving the servers off the
+    client nodes changed)"""
+    by_tag = {r["layout"]: r for r in rows}
+    out = []
+    for r in rows:
+        x = dict(r)
+        if r.get("score") and r.get("clients"):
+            x["bw_per_client_gib_s"] = round(r["bw_gib_s"] / r["clients"], 3)
+            x["md_per_client_kiops"] = round(r["md_kiops"] / r["clients"], 2)
+            conv = by_tag.get(f"{r['clients']}c")
+            if conv and conv is not r and conv.get("score"):
+                x["vs_converged"] = {"layout": conv["layout"],
+                                     "score_x": round(r["score"] / conv["score"], 3),
+                                     "bw_x": round(r["bw_gib_s"] / conv["bw_gib_s"], 3),
+                                     "md_x": round(r["md_kiops"] / conv["md_kiops"], 3)}
+        out.append(x)
+    return out
+
+
+def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ, out_dir: str | None = None) -> None:
+    """Several layouts of the same hosts, one after another in one session
+    (ROCEPOOL_LAYOUTS, e.g. 6c,4c,4+2,2+2): converged (every node client and
+    storage) against disaggregated (client-only + storage-only nodes), on the
+    same machines, so the difference is the layout alone. Each layout is a
+    full IO500 (fresh servers, fresh data): ROCEPOOL_LAYOUT_STONEWALL seconds
+    per write phase (default 60), or "valid" for the official procedure. The
+    first layout probes the client (as the quick run does); the rest reuse
+    its choice. ROCEPOOL_LAYOUT_EXTRA: more io500_run options for every
+    layout (space separated). After each layout onsite_layouts_progress.json is rewritten
+    (the AWS runner writes it back mid-run); at the end onsite_layouts.json."""
+    hosts = len(cluster["nodes"])
+    try:
+        layouts = parse_layouts(environ.get("ROCEPOOL_LAYOUTS", ""), hosts)
+    except ValueError as exc:
+        step("layouts", FAIL, str(exc))
+        return
+    sw = environ.get("ROCEPOOL_LAYOUT_STONEWALL", "60").strip()
+    timing = ["--valid"] if sw == "valid" else ["--stonewall", str(int(sw))]
+    client, direct = "intercept", "auto"
+    more = shlex.split(environ.get("ROCEPOOL_LAYOUT_EXTRA", ""))
+    out_dir = out_dir or ROOT   # the reports (the tree's root on site: the AWS runner fetches them there)
+    rows = []
+    prog = os.path.join(out_dir, "onsite_layouts_progress.json")
+    for k, (tag, st, cl) in enumerate(layouts):
+        name, fname = f"layout-{tag}", f"onsite_layout_{tag.replace('+', 'p')}.json"
+        out = os.path.join(out_dir, fname)
+        begin(name, f"IO500 layout {tag} ({k + 1}/{len(layouts)}): clients on nodes {cl}, servers on nodes {st}"
+                    f" ({'300 s per phase: about an hour' if sw == 'valid' else sw + ' s per write phase'})")
+        cmd = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--report", out, "--project", "auto",
+               "--client", client, "--direct-read", direct, "--storage-nodes", st, "--client-nodes", cl, *timing,
+               *more]
+        t0 = time.monotonic()
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=6 * 3600, env=dict(env, ROCEPOOL_CLUSTER=cfile))
+        row = {"layout": tag, "storage_nodes": st, "client_nodes": cl, "returncode": p.returncode,
+               "wall_s": round(time.monotonic() - t0), "report": fname}
+        try:
+            with open(out) as f:
+                rep = json.load(f)
+            sc = rep.get("score") or {}
+            row.update(clients=len(rep.get("client_nodes") or []), storage=len(rep.get("storage_nodes") or []),
+                       ranks=rep.get("ranks"), score=sc.get("score"), bw_gib_s=sc.get("bw_gib_s"),
+                       md_kiops=sc.get("md_kiops"),
+                       phases={ph: round(v["value"], 3) for ph, v in (rep.get("phases") or {}).items()},
+                       valid=(rep.get("validity") or {}).get("valid"), client=rep.get("client"),
+                       direct_read=rep.get("direct_read"))
+            if k == 0 and "direct_read" in rep:   # the first layout's probe chose: the rest reuse it
+                direct = "on" if rep["direct_read"] else "off"
+        except (OSError, ValueError):
+            row["error"] = (p.stdout + p.stderr)[-1500:]
+        rows.append(row)
+        with open(prog, "w") as f:
+            json.dump({"layouts": layout_summary(rows), "planned": [t for t, _, _ in layouts],
+                       "stonewall": sw}, f, indent=1)
+        ok = p.returncode == 0 and row.get("score")
+        detail = (f"score {row['score']:.2f}, bw {row['bw_gib_s']:.2f} GiB/s, md {row['md_kiops']:.1f} kIOPS "
+                  f"({row['clients']} client nodes, {row['storage']} storage nodes, {row['ranks']} ranks)"
+                  if ok else (row.get("error") or (p.stdout + p.stderr)[-1500:]))
+        step(name, PASS if ok else FAIL, detail, report_file=fname)
+    summary = layout_summary(rows)
+    with open(os.path.join(out_dir, "onsite_layouts.json"), "w") as f:
+        json.dump({"layouts": summary, "stonewall": sw}, f, indent=1)
+    lines = []
+    for r in summary:
+        if not r.get("score"):
+            lines.append(f"{r['layout']:>6}: failed")
+            continue
+        vs = r.get("vs_converged")
+        lines.append(f"{r['layout']:>6}: score {r['score']:7.2f}  bw {r['bw_gib_s']:6.2f} GiB/s  md {r['md_kiops']:8.1f} "
+                     f"kIOPS  per client node: bw {r['bw_per_client_gib_s']:.2f}, md {r['md_per_client_kiops']:.1f}"
+                     + (f"  vs {vs['layout']}: score x{vs['score_x']}, bw x{vs['bw_x']}, md x{vs['md_x']}" if vs else ""))
+    failed = [r["layout"] for r in summary if not r.get("score")]
+    step("layouts", WARN if failed else PASS, "\n".join(lines), report_file="onsite_layouts.json")
+
+
 def cluster_step(args, ip: str, lib: str, fuse_client: str, intercept_lib: str, env: dict, pf_env: dict,
                  step) -> None:
     """7. N-host IO500. Every peer gets the tree (same path), its own
@@ -560,6 +684,9 @@ def cluster_step(args, ip: str, lib: str, fuse_client: str, intercept_lib: str, 
         return
     if args.bench == "writes":
         write_probe(cfile, env, cluster, step)
+        return
+    if args.bench == "layouts":
+        layouts_step(cfile, env, cluster, step)
         return
     quick_sw = "30" if args.bench == "quick" else "60"
     runs = [("io500", "onsite_io500.json", ["--stonewall", quick_sw])]
@@ -907,9 +1034,11 @@ def main() -> int:
     ap.add_argument("--peers", help="N-host run: user@host=roce_ip,user@host=roce_ip,... (every server but this "
                                     "one); the two-host steps use the first of them")
     ap.add_argument("--remote-dir", default="/tmp/rocepool_onsite")
-    ap.add_argument("--bench", choices=("quick", "full", "none", "writes"), default="quick",
+    ap.add_argument("--bench", choices=("quick", "full", "none", "writes", "layouts"), default="quick",
                     help="writes: only IOR's two write phases across the hosts (30 s each), once per bulk-transfer "
-                         "spin in ROCEPOOL_WRITE_PROBE_SPINS (default 0,200,1000) -- a targeted measurement")
+                         "spin in ROCEPOOL_WRITE_PROBE_SPINS (default 0,200,1000) -- a targeted measurement; "
+                         "layouts: one IO500 per layout in ROCEPOOL_LAYOUTS (e.g. 6c,4c,4+2,2+2: converged vs "
+                         "client-only + storage-only nodes on the same hosts)")
     ap.add_argument("--lib", help="use this already-built library instead of building (skips step 2)")
     ap.add_argument("--force", action="store_true", help="continue past FAIL results")
     ap.add_argument("--soft-roce", action="store_true",
@@ -1091,7 +1220,7 @@ def main() -> int:
         return finish(1)
 
     # 6. bench -----------------------------------------------------------------
-    if args.bench not in ("none", "writes"):
+    if args.bench not in ("none", "writes", "layouts"):
         ladder = "1,10,50,100" if args.bench == "quick" else "1,10,50,100,200,500"
         out = os.path.join(ROOT, "onsite_stress.json")
         begin("bench", f"concurrency ladder {ladder} clients (md, md_shared, data)")

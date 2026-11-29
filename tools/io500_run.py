@@ -161,6 +161,37 @@ IO500_PHASES = ("ior-easy-write", "mdtest-easy-write", "ior-hard-write", "mdtest
                 "mdtest-hard-delete", "ior-rnd4K-easy-read")
 
 
+def parse_nodes(spec: str | None, n: int) -> list[int]:
+    """a node set: "all" (or empty), "2-5", "0,1", "0-1,4" -> sorted indexes
+    below n; anything outside the cluster is an error, not ignored"""
+    if not spec or spec.strip() == "all":
+        return list(range(n))
+    out = set()
+    for part in spec.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        a, _, b = part.partition("-")
+        lo, hi = int(a), int(b) if b else int(a)
+        if lo > hi or lo < 0 or hi >= n:
+            raise ValueError(f"node set {spec!r}: {part!r} is outside nodes 0..{n - 1}")
+        out.update(range(lo, hi + 1))
+    if not out:
+        raise ValueError(f"node set {spec!r} is empty")
+    return sorted(out)
+
+
+def layout_name(storage: list[int], clients: list[int], n: int) -> str:
+    """"6c" (every node both), "4c" (4 nodes both, the rest idle), "4+2"
+    (4 client-only + 2 storage-only), or "3+2/1" when they partly overlap"""
+    if storage == clients:
+        return f"{len(clients)}c"
+    both = set(storage) & set(clients)
+    if not both:
+        return f"{len(clients)}+{len(storage)}"
+    return f"{len(clients)}+{len(storage)}/{len(both)}"
+
+
 def shlex_quote(p: str) -> str:
     """a path for sh -c, its * left to the shell (a tier spec's {n})"""
     import shlex
@@ -1113,6 +1144,12 @@ def main() -> int:
     ap.add_argument("--ost-ram-cache-mib", type=int, default=None,
                     help="RAM cache per OST in front of the tier (default: real 20%% of the host's RAM per OST, "
                          "simulated 64 MiB)")
+    ap.add_argument("--storage-nodes", default="all",
+                    help="nodes that run the MDTs and OSTs, e.g. 4-5 (default all); with --client-nodes, a "
+                         "disaggregated layout: storage-only nodes run no ranks, client-only nodes no servers")
+    ap.add_argument("--client-nodes", default="all",
+                    help="nodes that run the MPI ranks (and the client), e.g. 0-3 (default all). IO500's node "
+                         "count (the 10-node list) is these")
     ap.add_argument("--report", default=os.path.join(ROOT, "io500_report.json"))
     args = ap.parse_args()
     # the servers, clients and test scenarios hold a socket per connection
@@ -1132,9 +1169,19 @@ def main() -> int:
 
     cluster = Cluster.current(args.nodes)
     n = len(cluster.nodes)
+    try:
+        storage_nodes = parse_nodes(args.storage_nodes, n)
+        client_nodes = parse_nodes(args.client_nodes, n)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    n_clients, n_storage = len(client_nodes), len(storage_nodes)
+    layout = layout_name(storage_nodes, client_nodes, n)
     facts = node_facts(cluster) if cluster.real else []
+    sfacts = [facts[i] for i in storage_nodes] if facts else []   # the storage nodes' (servers' sizing)
+    cfacts = [facts[i] for i in client_nodes] if facts else []    # the client nodes' (ranks)
     if args.ranks_per_node is None:
-        args.ranks_per_node = min([f["cores"] for f in facts] + [32]) if facts else 2
+        args.ranks_per_node = min([f["cores"] for f in cfacts] + [32]) if facts else 2
     # thread-per-core / NUMA: on real hosts one MDT and one OST per NUMA
     # node, each pinned to its node (cores + memory), ranks bound to NUMA
     numa_nodes = min([f.get("numa_nodes") or 1 for f in facts]) if facts else 1
@@ -1143,7 +1190,7 @@ def main() -> int:
     if args.osts_per_node is None:
         args.osts_per_node = numa_nodes if cluster.real else 1
     bind = args.bind_ranks if args.bind_ranks != "auto" else ("numa" if cluster.real else "none")
-    ranks = n * args.ranks_per_node
+    ranks = n_clients * args.ranks_per_node
     stonewall = 300 if args.valid else (args.stonewall or (20 if not cluster.real else 60))
     # the store is in memory: IOR may write this much in total. Real hosts:
     # 40% of the cluster's RAM; the simulated cluster shares one host with 2N
@@ -1166,6 +1213,10 @@ def main() -> int:
     md_hard_n = args.md_hard_n or md_files_per_rank(md_rates.get("mdtest-hard-write"), stonewall, ranks, md_hard_n)
 
     print(f"== {cluster.describe}", flush=True)
+    if layout != f"{n}c":
+        print(f"== layout {layout}: clients (MPI ranks) on nodes {client_nodes}, MDTs/OSTs on nodes {storage_nodes}"
+              + (f", idle: {sorted(set(range(n)) - set(client_nodes) - set(storage_nodes))}"
+                 if set(range(n)) - set(client_nodes) - set(storage_nodes) else ""), flush=True)
     print(f"== {ranks} MPI ranks, stonewall {stonewall}s, IOR data budget {budget:.1f} GiB "
           f"(ior-easy {easy_block} MiB/rank, ior-hard {hard_segs} segments/rank)", flush=True)
     mpi_bin = ensure_mpi()
@@ -1179,7 +1230,9 @@ def main() -> int:
     os.makedirs(os.path.join(work, "results"))
     report = {"benchmark": "IO500 (official app, github.com/IO500/io500)", "cluster": cluster.describe,
               "nodes": n, "ranks": ranks, "ranks_per_node": args.ranks_per_node,
-              "mdts": n * args.mdts_per_node, "osts": n * args.osts_per_node, "stonewall_s": stonewall,
+              # IO500's node count is the client nodes'; the servers may be elsewhere
+              "layout": layout, "client_nodes": client_nodes, "storage_nodes": storage_nodes,
+              "mdts": n_storage * args.mdts_per_node, "osts": n_storage * args.osts_per_node, "stonewall_s": stonewall,
               "valid_procedure": args.valid, "cpu_cores_here": os.cpu_count(),
               "reference": {"WEKA_Afton_10node": WEKA_AFTON}, "io500_build": io500_build_info()}
     servers, fuse = [], []
@@ -1233,11 +1286,13 @@ def main() -> int:
         os.environ.update(ROCE_TRANSPORT_LIB=cluster.lib)
         py = sys.executable if not cluster.real else "python3"
         helper = os.path.join(ROOT, "tools", "crossover_node.py")
+        snodes = [cluster.nodes[i] for i in storage_nodes]
+        cnodes = [cluster.nodes[i] for i in client_nodes]
         for k in range(args.mdts_per_node):
-            for node in cluster.nodes:
+            for node in snodes:
                 servers.append({"kind": "mdt", "node": node.index, "addr": f"{node.ip}:{19901 + k}"})
         for k in range(args.osts_per_node):
-            for node in cluster.nodes:
+            for node in snodes:
                 servers.append({"kind": "ost", "node": node.index, "addr": f"{node.ip}:{19951 + k}"})
         # the capacity tier: what each node offers (tools/nvme_preflight.py)
         tier_env = {}  # node -> env for its OSTs
@@ -1247,9 +1302,9 @@ def main() -> int:
                 return cluster.run(node.index, ["python3", os.path.join(ROOT, "tools", "nvme_preflight.py"), "--json",
                                                 "--measure", "--osts-per-node", str(args.osts_per_node)], env,
                                    capture_output=True, text=True, timeout=400)
-            with cf.ThreadPoolExecutor(min(32, n)) as ex:
-                pfs = list(ex.map(_pf, cluster.nodes))
-            for node, r in zip(cluster.nodes, pfs):
+            with cf.ThreadPoolExecutor(min(32, n_storage)) as ex:
+                pfs = list(ex.map(_pf, snodes))
+            for node, r in zip(snodes, pfs):
                 try:
                     pf = json.loads(r.stdout.strip().splitlines()[-1])
                 except (ValueError, IndexError):
@@ -1290,7 +1345,7 @@ def main() -> int:
                   + (f", P2P memory on {[i for i in with_tier if 'ROCEPOOL_P2PMEM' in tier_env[i]]}" if with_tier else ""),
                   flush=True)
         elif args.ost_tier not in ("auto", "none"):
-            for node in cluster.nodes:
+            for node in snodes:
                 tier_env[node.index] = {"ROCEPOOL_OST_TIER": args.ost_tier}
         ram_mib = args.ost_ram_cache_mib
         if ram_mib is None:
@@ -1298,7 +1353,7 @@ def main() -> int:
             # quarter of what that host has available now (other jobs, the
             # MDTs' pinned lookup tables, page cache in use) split over its OSTs
             ram_mib = 64 if not cluster.real else int(min(min(f["mem_gib"] * 0.2, f.get("mem_avail_gib", f["mem_gib"]) * 0.25)
-                                                          for f in facts) * 1024 / args.osts_per_node)
+                                                          for f in sfacts) * 1024 / args.osts_per_node)
         local_k: dict = {}
         for k, s in enumerate(x for x in servers if x["kind"] == "ost"):
             # {n}: every OST its own file, numbered across the cluster (the
@@ -1327,7 +1382,7 @@ def main() -> int:
             rates = load_rates(args.rates_from)
             hard_kiops = rates.get("mdtest-hard-write") or 150.0
             files = min(hard_kiops * 1000 * stonewall * 1.3, md_hard_n * ranks)
-            inline_gib = min(f["mem_gib"] for f in facts) * 0.15 * n  # the MDTs' inline budgets, all hosts
+            inline_gib = min(f["mem_gib"] for f in sfacts) * 0.15 * n_storage  # the MDTs' inline budgets, all storage hosts
             reserve = max(0.0, files * 4096 / 2**30 - inline_gib) * 1.25
             reserve = min(reserve, 0.5 * budget)
             budget -= reserve
@@ -1348,7 +1403,7 @@ def main() -> int:
                   flush=True)
         # the MDTs' one-sided lookup table: room for every file of the run at
         # load <= 0.5 (256 B per slot; the simulation's RAM is this host's)
-        n_mdt = n * args.mdts_per_node
+        n_mdt = n_storage * args.mdts_per_node
         want = 2 * (md_easy_n + md_hard_n) * ranks // max(1, n_mdt) + 65536
         slots = 1 << (want - 1).bit_length()
         slots = min(slots, 1 << 26) if cluster.real else min(slots, 1 << 16)
@@ -1379,7 +1434,7 @@ def main() -> int:
         # the MDT): bounded, or millions of them outgrow the host -- 15% of
         # the smallest host's RAM over its MDTs; beyond it files go striped
         if cluster.real and facts:
-            inl_mib = int(min(f["mem_gib"] for f in facts) * 0.15 * 1024 / max(1, args.mdts_per_node))
+            inl_mib = int(min(f["mem_gib"] for f in sfacts) * 0.15 * 1024 / max(1, args.mdts_per_node))
             for s in servers:
                 if s["kind"] == "mdt":
                     s["env"]["ROCEPOOL_MDT_INLINE_BUDGET_MIB"] = str(inl_mib)
@@ -1438,7 +1493,7 @@ def main() -> int:
         osts = ",".join(s["addr"] for s in servers if s["kind"] == "ost")
         print(f"== servers up: {len(servers)} ({mdts.count(',') + 1} MDT, {osts.count(',') + 1} OST)", flush=True)
         def mount_all(uring: bool, tag: str, direct: bool = True) -> None:
-            for node in cluster.nodes:
+            for node in cnodes:
                 cluster.run(node.index, ["mkdir", "-p", MNT], env, check=True)
                 log = open(os.path.join(work, f"client{node.index}{tag}.log"), "w")
                 fuse.append(cluster.popen(node.index, [cluster.fuse_client, "--mount", MNT, "--mdts", mdts,
@@ -1448,7 +1503,7 @@ def main() -> int:
                                           dict(env, ROCEPOOL_DIRECT_READ="1" if direct else "0"),
                                           stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT))
             deadline = time.monotonic() + 60
-            pending = set(range(n))
+            pending = set(client_nodes)
             while pending and time.monotonic() < deadline:
                 for i in list(pending):
                     if cluster.run(i, ["mountpoint", "-q", MNT], env, net=False).returncode == 0:
@@ -1456,7 +1511,7 @@ def main() -> int:
                 time.sleep(0.3)
             if pending:
                 raise RuntimeError(f"client did not mount on nodes {sorted(pending)}")
-            print(f"== native client mounted on all {n} nodes at {MNT} (FUSE over io_uring {'on' if uring else 'off'})",
+            print(f"== native client mounted on all {n_clients} client nodes at {MNT} (FUSE over io_uring {'on' if uring else 'off'})",
                   flush=True)
 
         def unmount_all() -> None:
@@ -1499,7 +1554,7 @@ def main() -> int:
                 from roce.native.build_lib import ensure_agent
                 agent_bin = ensure_agent()
             agent_env = {"ROCEPOOL_AGENT": AGENT_DIR + "/agent.sock"}
-            for node in cluster.nodes:
+            for node in cnodes:
                 prep = f"mkdir -p {AGENT_DIR}" + ("" if cluster.real else
                                                   f" && {{ mountpoint -q {AGENT_DIR} || mount -t tmpfs -o size=1m "
                                                   f"rocepool-agent {AGENT_DIR}; }}")
@@ -1510,7 +1565,7 @@ def main() -> int:
                                   stdin=subprocess.DEVNULL, stdout=open(alog, "w"), stderr=subprocess.STDOUT)
                 if _file_line_until(alog, p, "listening", 30).find("listening") < 0:
                     raise RuntimeError(f"agent on node {node.index} did not start: see {alog}")
-            print(f"== node agents up on all {n} nodes ({agent_env['ROCEPOOL_AGENT']}): "
+            print(f"== node agents up on all {n_clients} client nodes ({agent_env['ROCEPOOL_AGENT']}): "
                   f"small-file writes to the MDTs in batches", flush=True)
         icp_env = {"LD_PRELOAD": cluster.intercept_lib, "ROCEPOOL_PREFIX": MNT, "ROCEPOOL_MDTS": mdts,
                    "ROCEPOOL_OSTS": osts, "ROCEPOOL_ATTR_TTL": str(args.attr_ttl),
@@ -1568,7 +1623,7 @@ def main() -> int:
                       pause_dir=None, stonewall=10, ior_easy_block_mib=max(16, easy_block // 8),
                       ior_hard_segments=max(50, hard_segs // 8), md_easy_n=max(200, md_easy_n // 20),
                       md_hard_n=max(200, md_hard_n // 20))
-            hostfile, _, extra = cluster.mpi_files(pdir, args.ranks_per_node)
+            hostfile, _, extra = cluster.mpi_files(pdir, args.ranks_per_node, client_nodes)
             cmd = [os.path.join(mpi_bin, "mpiexec"), *extra, *bind_args, *extra_mpi, "-f", hostfile, "-n", str(ranks), io500, ini]
             with open(os.path.join(pdir, "io500.out"), "w") as out:
                 rc = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, cwd=pdir, env=env, timeout=1800).returncode
@@ -1662,7 +1717,7 @@ def main() -> int:
                   pause_dir=pause, stonewall=stonewall, ior_easy_block_mib=easy_block,
                   ior_hard_segments=hard_segs, md_easy_n=md_easy_n, md_hard_n=md_hard_n,
                   phases=[p.strip() for p in args.phases.split(",")] if args.phases else None)
-        hostfile, _, extra = cluster.mpi_files(work, args.ranks_per_node)
+        hostfile, _, extra = cluster.mpi_files(work, args.ranks_per_node, client_nodes)
         cmd = [os.path.join(mpi_bin, "mpiexec"), *extra, *bind_args, *mpi_extra, "-f", hostfile, "-n", str(ranks), io500, ini]
         data_dirs = sorted({d for sv in servers for k in ("ROCEPOOL_OST_TIER", "ROCEPOOL_MDT_LOG", "ROCEPOOL_OST_LOG")
                             for d in [tier_dir((sv.get("env") or {}).get(k)) if k == "ROCEPOOL_OST_TIER"
@@ -1673,7 +1728,8 @@ def main() -> int:
             print(f"== job script + hardware record: {job['dir']}", flush=True)
         except Exception as exc:  # noqa: BLE001 -- a record, never the reason a run does not happen
             print(f"== WARNING job archive incomplete: {exc}", flush=True)
-        nc = mpi_node_check(mpi_bin, [*extra, *bind_args, "-f", hostfile], ranks, args.ranks_per_node, n, env, work)
+        nc = mpi_node_check(mpi_bin, [*extra, *bind_args, "-f", hostfile], ranks, args.ranks_per_node, n_clients,
+                            env, work)
         report["mpi_node_check"] = {k: v for k, v in nc.items() if k != "ranks"}
         if nc["ranks"]:
             os.makedirs(os.path.join(work, "job"), exist_ok=True)
@@ -1846,7 +1902,7 @@ def main() -> int:
                       profiles=profiler.finish())
         if args.agent == "on":
             ags = []
-            for node in cluster.nodes:
+            for node in cnodes:
                 r = cluster.run(node.index, ["cat", AGENT_DIR + "/stats.json"], env, net=False,
                                 capture_output=True, text=True)
                 try:
@@ -1856,7 +1912,7 @@ def main() -> int:
             report["agent_stats"] = ags
             print("== agents: " + ", ".join(f"node {i}: {a['requests']} requests in {a['batches']} batches "
                                             f"(avg {a['avg_batch']}, max {a['max_batch']}, failed {a['failed']})"
-                                            for i, a in enumerate(ags) if a), flush=True)
+                                            for i, a in zip(client_nodes, ags) if a), flush=True)
         from tools import io500_model
         if args.project == "auto":
             prof = auto_profile(facts, n, args) if facts else io500_model.load_profile("10x32c-100g")

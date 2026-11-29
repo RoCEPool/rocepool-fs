@@ -6,6 +6,8 @@ reached over the node's IP), and the controller itself running on node 0
 -- so every node, node 0 included, is an equal "host" as on site.
 
     python3 tests/fakes/cluster_rehearsal.py N REPORT [io500_run args...]
+    REHEARSE_LAYOUTS=1 ROCEPOOL_LAYOUTS=3c,2+1 ... N DIR/x [io500_run args...]
+        (roce_onsite's --bench layouts step; its reports land in DIR)
 
 /etc/hosts is shared by the namespaces (like consistent DNS) and restored
 afterwards, since the run may add its name-resolution block to it.
@@ -56,6 +58,17 @@ def main() -> int:
         env = dict(os.environ, PATH=f"{FAKES}:{os.environ['PATH']}", ROCEPOOL_CLUSTER=cfile)
         cmd = in_node(0, [sys.executable, "-u", os.path.join(ROOT, "tools", "io500_run.py"), "--report", report,
                           "--fuse-uring", "off", *extra], hostname=node_name(0))
+        if os.environ.get("REHEARSE_LAYOUTS"):
+            # roce_onsite --bench layouts' step itself: one io500_run per
+            # layout (ROCEPOOL_LAYOUTS), the extra args to each
+            # (ROCEPOOL_LAYOUT_EXTRA); REPORT is where onsite_layouts.json goes
+            code = ("import json, os, shlex, sys; sys.path.insert(0, sys.argv[1]); from tools import roce_onsite as o; "
+                    "c = json.load(open(sys.argv[2])); "
+                    "o.layouts_step(sys.argv[2], dict(os.environ), c, "
+                    "lambda n, st, d, **k: print(f'[{st}] {n} {d}', flush=True) or True, out_dir=sys.argv[3])")
+            env["ROCEPOOL_LAYOUT_EXTRA"] = " ".join(["--fuse-uring", "off", *extra])
+            cmd = in_node(0, [sys.executable, "-u", "-c", code, ROOT, cfile, os.path.dirname(os.path.abspath(report))],
+                          hostname=node_name(0))
         rc = subprocess.run(cmd, env=env, cwd=ROOT).returncode
         # io500_run must have stopped everything it started on every node
         # itself (Cluster.down) -- checked before this script's own teardown,

@@ -31,6 +31,12 @@ on:
         description: 30 s IO500 only (skip the 300 s official run)
         default: false
         type: boolean
+      layouts:
+        description: "instead of the normal IO500 runs, one per layout of the same hosts, e.g. 6c,4c,4+2,2+2 (Nc: N nodes each client and storage; C+S: C client-only + S storage-only nodes); empty = normal run"
+        default: ""
+      layout_stonewall:
+        description: "with layouts: seconds per write phase, or valid (official 300 s procedure)"
+        default: "60"
       max_hours:
         description: the instances delete themselves after this, whatever happens
         default: "5"
@@ -295,6 +301,8 @@ jobs:
         if: ${{ !inputs.probe_only }}
         env:
           CMD: ${{ inputs.command }}
+          LAYOUTS: ${{ inputs.layouts }}
+          LAYOUT_SW: ${{ inputs.layout_stonewall }}
           PRIVATE: ${{ inputs.private_run && '1' || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -309,7 +317,7 @@ jobs:
           python3 -u tools/aws_cluster.py run --run-id "$RUN_ID" --region "${{ inputs.region }}" \
             --mode "${{ inputs.mode }}" --type "${{ inputs.type }}" --nodes "${{ inputs.nodes }}" \
             --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" --disk-mbps "${{ inputs.disk_mbps }}" --disk-iops "${{ inputs.disk_iops }}" ${{ inputs.quick && '--quick' || '' }} \
-            ${CMD:+--command "$CMD"} "${extra[@]}" 2>&1 | tee aws_run.log || rc=$?
+            ${CMD:+--command "$CMD"} ${LAYOUTS:+--layouts "$LAYOUTS" --layout-stonewall "$LAYOUT_SW"} "${extra[@]}" 2>&1 | tee aws_run.log || rc=$?
           # the progress lines and the outcome, as annotations (readable without the raw log)
           echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           if [ $rc -ne 0 ]; then

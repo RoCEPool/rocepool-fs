@@ -409,6 +409,62 @@ class IO500ClusterTests(unittest.TestCase):
         self.assertLess(mdt["hot_share"], 0.5, mdt)
         self.assertGreaterEqual(mdt["lock_stripes"], 64)
 
+    def test_disaggregated_layout_rehearsed(self):
+        """client-only nodes 0-1, a storage-only node 2, through the real
+        multi-host path: no server on a client node, no rank on the storage
+        node, MPI groups 2 nodes, IO500's node count is the clients'"""
+        rep = os.path.join(self.tmp, "split.json")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fakes", "cluster_rehearsal.py"), "3", rep,
+                            *SMALL, "--client", "intercept", "--direct-read", "on", "--no-pause",
+                            "--client-nodes", "0-1", "--storage-nodes", "2",
+                            "--ost-tier", "file:" + os.path.join(self.tmp, "rp_split_{n}.tier") + ":1"],
+                           capture_output=True, text=True, timeout=1200)
+        with open(rep) as f:
+            report = json.load(f)
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+        self.check(report, r.stdout + r.stderr)
+        self.assertEqual((report["layout"], report["client_nodes"], report["storage_nodes"]), ("2+1", [0, 1], [2]))
+        self.assertEqual({s["node"] for s in report["servers"]}, {2})
+        self.assertEqual((report["mdts"], report["osts"]), (1, 1))
+        # the rehearsed hosts share one kernel: each host's procstat sees every
+        # process, so placement shows in the mount namespaces (one per host)
+        mid = report["snapshots"][1]
+        ranks_ns = {p["mntns"] for p in mid["procs"] if p["role"] == "io500"}
+        srv_ns = {p["mntns"] for s in report["snapshots"] for p in s["procs"] if p["role"] in ("mdt", "ost")}
+        self.assertEqual(len(ranks_ns), 2, ranks_ns)    # ranks on two hosts
+        self.assertEqual(len(srv_ns), 1, srv_ns)        # servers on one
+        self.assertFalse(ranks_ns & srv_ns, (ranks_ns, srv_ns))
+        nc = report["mpi_node_check"]
+        self.assertTrue(nc["ok"], nc)
+        self.assertEqual((nc["nodes"], nc["world"]), (2, report["ranks"]))
+
+    def test_layouts_in_one_session_rehearsed(self):
+        """roce_onsite --bench layouts on the real multi-host path: 3c then
+        2+1 on the same 3 hosts, each a full IO500 that leaves nothing
+        running for the next, compared at the end"""
+        d = os.path.join(self.tmp, "layouts")
+        os.makedirs(d)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fakes", "cluster_rehearsal.py"), "3",
+                            os.path.join(d, "x"), *SMALL, "--no-pause",
+                            "--ost-tier", "file:" + os.path.join(self.tmp, "rp_lay_{n}.tier") + ":1"],
+                           capture_output=True, text=True, timeout=2400,
+                           env=dict(os.environ, REHEARSE_LAYOUTS="1", ROCEPOOL_LAYOUTS="3c,2+1",
+                                    ROCEPOOL_LAYOUT_STONEWALL="3"))
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+        with open(os.path.join(d, "onsite_layouts.json")) as f:
+            rows = {x["layout"]: x for x in json.load(f)["layouts"]}
+        self.assertEqual(sorted(rows), ["2+1", "3c"], r.stdout[-3000:])
+        for tag, (clients, storage) in {"3c": (3, 3), "2+1": (2, 1)}.items():
+            x = rows[tag]
+            self.assertEqual(x["returncode"], 0, x)
+            self.assertGreater(x["score"], 0, x)
+            self.assertEqual((x["clients"], x["storage"]), (clients, storage))
+            with open(os.path.join(d, x["report"])) as f:
+                rep = json.load(f)
+            self.assertEqual({s["node"] for s in rep["servers"]}, set(range(3 - storage, 3)) if tag != "3c" else {0, 1, 2})
+        self.assertNotIn("vs_converged", rows["2+1"])   # no 2c in this session
+        self.assertIn("[PASS] layouts", r.stdout)
+
     def test_real_multi_host_path_rehearsed(self):
         rep = os.path.join(self.tmp, "real.json")
         # --no-pause: the code path of the official (--valid) run -- start and
@@ -457,6 +513,43 @@ class IO500ClusterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NodeSetTests(unittest.TestCase):
+    """--storage-nodes / --client-nodes: which nodes run the servers and
+    which the ranks (tools/io500_run.parse_nodes, Cluster.mpi_files)"""
+
+    def test_parse(self):
+        from tools.io500_run import layout_name, parse_nodes
+        self.assertEqual(parse_nodes("all", 6), [0, 1, 2, 3, 4, 5])
+        self.assertEqual(parse_nodes(None, 3), [0, 1, 2])
+        self.assertEqual(parse_nodes("4-5", 6), [4, 5])
+        self.assertEqual(parse_nodes("0-1, 3,1", 6), [0, 1, 3])
+        for bad in ("6", "3-2", "-1", "0-6", ","):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_nodes(bad, 6)
+        self.assertEqual(layout_name([0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5], 6), "6c")
+        self.assertEqual(layout_name([0, 1, 2, 3], [0, 1, 2, 3], 6), "4c")
+        self.assertEqual(layout_name([4, 5], [0, 1, 2, 3], 6), "4+2")
+        self.assertEqual(layout_name([2, 3], [0, 1, 2], 4), "3+2/1")
+
+    def test_hostfile_holds_the_client_nodes_only(self):
+        import tempfile
+        from tools.cluster import Cluster, Node
+        c = Cluster([Node(i, f"10.0.0.{i + 1}", peer=None if i == 0 else f"root@10.0.0.{i + 1}") for i in range(4)],
+                    real=True)
+        d = tempfile.mkdtemp()
+        try:
+            c.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "", "")   # mkdir on the peers
+            hostfile, _, extra = c.mpi_files(d, 8, [1, 2])
+            with open(hostfile) as f:
+                self.assertEqual(f.read(), "10.0.0.2:8\n10.0.0.3:8\n")
+            self.assertEqual(extra[-2:], ["-localhost", "10.0.0.1"])   # mpiexec stays on node 0
+            hostfile, _, _ = c.mpi_files(d, 8)
+            with open(hostfile) as f:
+                self.assertEqual(len(f.read().splitlines()), 4)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
 
 
 class ForceEnvTests(unittest.TestCase):

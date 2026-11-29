@@ -110,7 +110,15 @@ else
   python3 tools/roce_onsite.py --bench $BENCH --report onsite_report.json "${PASS[@]}"
   RC=$?
   echo "== 4/4 完成（rc=$RC）：$(ls onsite_report.json onsite_io500.json onsite_io500_valid.json 2>/dev/null | tr '\n' ' ')"
+  if [ "$BENCH" = layouts ]; then
+    [ -f onsite_layouts.json ] && python3 -c "
+import json
+for r in json.load(open('onsite_layouts.json'))['layouts']:
+    print('   %-6s' % r['layout'], ('score %.2f  bw %.2f GiB/s  md %.1f kIOPS' % (r['score'], r['bw_gib_s'], r['md_kiops'])) if r.get('score') else 'failed')" \
+      || echo "   note: no layout results (see the layout-* steps in onsite_report.json)"
+  else
   [ -f onsite_io500.json ] || echo "   注意：没有 IO500 结果（看 onsite_report.json 里 io500 / cluster 步骤的原因）"
+  fi
   [ -f onsite_io500_valid.json ] && python3 -c "
 import json; r=json.load(open('onsite_io500_valid.json')); s=r.get('score',{})
 print('   正式分数:', s.get('score'), ' 带宽 GiB/s:', s.get('bw_gib_s'), ' 元数据 kIOPS:', s.get('md_kiops'), ' (WEKA Afton 105.94 / 33.28 / 337.29)')"
