@@ -431,7 +431,8 @@ class IO500ClusterTests(unittest.TestCase):
         # the storage host's cores split between its 4 servers' endpoints
         cores = os.cpu_count()
         self.assertEqual(sorted(report["server_endpoints"].values()), [max(2, cores // 4)] * 4)
-        self.assertEqual(len({s["env"].get("ROCEPOOL_PIN_OFFSET") for s in report["servers"]}), 4)
+        self.assertEqual(sorted(int(s["env"]["ROCEPOOL_PIN_OFFSET"]) for s in report["servers"]),
+                         [j * cores // 4 for j in range(4)])   # each its own start in the host's cores
         # the rehearsed hosts share one kernel: each host's procstat sees every
         # process, so placement shows in the mount namespaces (one per host)
         mid = report["snapshots"][1]
