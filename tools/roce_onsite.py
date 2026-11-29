@@ -497,7 +497,7 @@ def layout_summary(rows: list[dict]) -> list[dict]:
     return out
 
 
-def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ) -> None:
+def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ, out_dir: str | None = None) -> None:
     """Several layouts of the same hosts, one after another in one session
     (ROCEPOOL_LAYOUTS, e.g. 6c,4c,4+2,2+2): converged (every node client and
     storage) against disaggregated (client-only + storage-only nodes), on the
@@ -518,11 +518,12 @@ def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ)
     timing = ["--valid"] if sw == "valid" else ["--stonewall", str(int(sw))]
     client, direct = "intercept", "auto"
     more = shlex.split(environ.get("ROCEPOOL_LAYOUT_EXTRA", ""))
+    out_dir = out_dir or ROOT   # the reports (the tree's root on site: the AWS runner fetches them there)
     rows = []
-    prog = os.path.join(ROOT, "onsite_layouts_progress.json")
+    prog = os.path.join(out_dir, "onsite_layouts_progress.json")
     for k, (tag, st, cl) in enumerate(layouts):
         name, fname = f"layout-{tag}", f"onsite_layout_{tag.replace('+', 'p')}.json"
-        out = os.path.join(ROOT, fname)
+        out = os.path.join(out_dir, fname)
         begin(name, f"IO500 layout {tag} ({k + 1}/{len(layouts)}): clients on nodes {cl}, servers on nodes {st}"
                     f" ({'300 s per phase: about an hour' if sw == 'valid' else sw + ' s per write phase'})")
         cmd = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--report", out, "--project", "auto",
@@ -556,7 +557,7 @@ def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ)
                   if ok else (row.get("error") or (p.stdout + p.stderr)[-1500:]))
         step(name, PASS if ok else FAIL, detail, report_file=fname)
     summary = layout_summary(rows)
-    with open(os.path.join(ROOT, "onsite_layouts.json"), "w") as f:
+    with open(os.path.join(out_dir, "onsite_layouts.json"), "w") as f:
         json.dump({"layouts": summary, "stonewall": sw}, f, indent=1)
     lines = []
     for r in summary:

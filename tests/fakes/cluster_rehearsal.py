@@ -63,9 +63,9 @@ def main() -> int:
             # layout (ROCEPOOL_LAYOUTS), the extra args to each
             # (ROCEPOOL_LAYOUT_EXTRA); REPORT is where onsite_layouts.json goes
             code = ("import json, os, shlex, sys; sys.path.insert(0, sys.argv[1]); from tools import roce_onsite as o; "
-                    "o.ROOT = sys.argv[3]; c = json.load(open(sys.argv[2])); "
+                    "c = json.load(open(sys.argv[2])); "
                     "o.layouts_step(sys.argv[2], dict(os.environ), c, "
-                    "lambda n, st, d, **k: print(f'[{st}] {n} {d}', flush=True) or True)")
+                    "lambda n, st, d, **k: print(f'[{st}] {n} {d}', flush=True) or True, out_dir=sys.argv[3])")
             env["ROCEPOOL_LAYOUT_EXTRA"] = " ".join(["--fuse-uring", "off", *extra])
             cmd = in_node(0, [sys.executable, "-u", "-c", code, ROOT, cfile, os.path.dirname(os.path.abspath(report))],
                           hostname=node_name(0))
