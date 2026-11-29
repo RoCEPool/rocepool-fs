@@ -12,6 +12,19 @@ space, read and written by address straight into and out of GPU memory.
     ga.lookup("kv-pool-0")                          # another process: (address, size)
     ga.free(base)
 
+Signalling (a counter: an 8-byte word in a region, starting at 0):
+
+    buf.write_notify(base + 4096, offset=0, length=n, counter=flag)   # bytes in, then flag += 1
+    ga.wait(flag, 1, timeout=5.0)                   # reader: polls it one-sided until >= 1
+    ga.add(flag, 1); ga.load(flag)
+
+Asynchronous (issue now, wait later; compute in between):
+
+    req = buf.read_async(addr, offset=0, length=n)
+    ...                                             # compute while the bytes move
+    req.wait()                                      # raises on failure; statuses per transfer
+    buf.mwrite_async(addrs, offsets=..., lengths=..., notify=flag).wait()   # one +1 for the batch
+
 An address is an int: OST << 56 | region << 40 | offset. Regions are not
 durable (they live while their OST process runs). Library: the KV client
 library (roce.kv), which carries rocepool_ga.c.
@@ -72,6 +85,18 @@ def _load():
     lib.rpga_mread.restype, lib.rpga_mread.argtypes = I, [P, S, PU64, P, PS, PS, PI]
     lib.rpga_mwrite.restype, lib.rpga_mwrite.argtypes = I, [P, S, PU64, P, PS, PS, PI]
     lib.rpga_stats.restype, lib.rpga_stats.argtypes = None, [P, PU64, PU64, PU64, PU64, PU64]
+    lib.rpga_add.restype, lib.rpga_add.argtypes = I, [P, U64, U64, PU64]
+    lib.rpga_load.restype, lib.rpga_load.argtypes = I, [P, U64, PU64]
+    lib.rpga_wait.restype, lib.rpga_wait.argtypes = I, [P, U64, U64, I, PU64]
+    lib.rpga_write_notify.restype, lib.rpga_write_notify.argtypes = I, [P, U64, P, S, S, U64, U64]
+    for name in ("rpga_iread", "rpga_iwrite"):
+        getattr(lib, name).restype, getattr(lib, name).argtypes = P, [P, U64, P, S, S]
+    lib.rpga_iwrite_notify.restype, lib.rpga_iwrite_notify.argtypes = P, [P, U64, P, S, S, U64, U64]
+    for name in ("rpga_imread", "rpga_imwrite"):
+        getattr(lib, name).restype, getattr(lib, name).argtypes = P, [P, S, PU64, P, PS, PS]
+    lib.rpga_imwrite_notify.restype, lib.rpga_imwrite_notify.argtypes = P, [P, S, PU64, P, PS, PS, U64, U64]
+    lib.rpga_test.restype, lib.rpga_test.argtypes = I, [P]
+    lib.rpga_req_wait.restype, lib.rpga_req_wait.argtypes = I, [P, PI]
     lib.rpga_stage.restype, lib.rpga_stage.argtypes = I, [P, I, C, U64, PU64]
     lib.rpga_commit.restype, lib.rpga_commit.argtypes = I, [P, U64]
     lib.rpga_path.restype, lib.rpga_path.argtypes = I, [P, I, PI, PU64]
@@ -161,6 +186,30 @@ class GlobalMemory:
             raise ValueError("cannot register")
         return Buffer(self, m, ptr, nbytes)
 
+    # counters --------------------------------------------------------------
+    def add(self, counter: int, delta: int = 1) -> int:
+        """atomically counter += delta (one round trip to its OST); the new value"""
+        v = ctypes.c_uint64()
+        _check(self._lib.rpga_add(self._h, counter, delta, ctypes.byref(v)), "add")
+        return v.value
+
+    def load(self, counter: int) -> int:
+        """the counter's value, one-sided"""
+        v = ctypes.c_uint64()
+        _check(self._lib.rpga_load(self._h, counter, ctypes.byref(v)), "load")
+        return v.value
+
+    def wait(self, counter: int, at_least: int, timeout: float | None = None) -> int:
+        """polls the counter (one-sided) until it is >= at_least; its value.
+        TimeoutError after `timeout` seconds (None: for ever)"""
+        v = ctypes.c_uint64()
+        rc = self._lib.rpga_wait(self._h, counter, at_least, -1 if timeout is None else int(timeout * 1000),
+                                 ctypes.byref(v))
+        if rc == -errno.ETIMEDOUT:
+            raise TimeoutError(errno.ETIMEDOUT, f"counter at {v.value}, waited for {at_least}")
+        _check(rc, "wait")
+        return v.value
+
     def stats(self) -> dict:
         v = [ctypes.c_uint64() for _ in range(5)]
         self._lib.rpga_stats(self._h, *[ctypes.byref(x) for x in v])
@@ -209,3 +258,67 @@ class Buffer:
 
     def mwrite(self, addrs: list[int], *, offsets: list[int], lengths: list[int]) -> list[int]:
         return self._many(self._ga._lib.rpga_mwrite, addrs, offsets, lengths)
+
+    def write_notify(self, addr: int, *, offset: int, length: int, counter: int, add: int = 1) -> None:
+        """write, then counter += add once the bytes are in the region"""
+        _check(self._ga._lib.rpga_write_notify(self._ga._h, addr, self._m, offset, length, counter, add),
+               "write_notify")
+
+    # asynchronous: a Request at once, wait() for it later ---------------------
+    def read_async(self, addr: int, *, offset: int, length: int) -> "Request":
+        return Request(self._ga, self._ga._lib.rpga_iread(self._ga._h, addr, self._m, offset, length), 1, self)
+
+    def write_async(self, addr: int, *, offset: int, length: int, notify: int | None = None,
+                    add: int = 1) -> "Request":
+        lib = self._ga._lib
+        h = (lib.rpga_iwrite(self._ga._h, addr, self._m, offset, length) if notify is None else
+             lib.rpga_iwrite_notify(self._ga._h, addr, self._m, offset, length, notify, add))
+        return Request(self._ga, h, 1, self)
+
+    def _arrays(self, addrs, offsets, lengths):
+        n = len(addrs)
+        return n, (ctypes.c_uint64 * n)(*addrs), (ctypes.c_size_t * n)(*offsets), (ctypes.c_size_t * n)(*lengths)
+
+    def mread_async(self, addrs: list[int], *, offsets: list[int], lengths: list[int]) -> "Request":
+        n, A, O, L = self._arrays(addrs, offsets, lengths)
+        return Request(self._ga, self._ga._lib.rpga_imread(self._ga._h, n, A, self._m, O, L), n, self)
+
+    def mwrite_async(self, addrs: list[int], *, offsets: list[int], lengths: list[int], notify: int | None = None,
+                     add: int = 1) -> "Request":
+        n, A, O, L = self._arrays(addrs, offsets, lengths)
+        lib = self._ga._lib
+        h = (lib.rpga_imwrite(self._ga._h, n, A, self._m, O, L) if notify is None else
+             lib.rpga_imwrite_notify(self._ga._h, n, A, self._m, O, L, notify, add))
+        return Request(self._ga, h, n, self)
+
+
+class Request:
+    """transfers in flight (rpga_req_t): done() polls, wait() blocks once and
+    returns the status per transfer (raise_on_error: OSError on the first
+    failure, or the notification's). The buffer stays registered meanwhile."""
+
+    def __init__(self, ga: GlobalMemory, h: int | None, n: int, buf: Buffer):
+        if not h:
+            raise MemoryError("cannot issue the transfer")
+        self._ga, self._h, self.n, self._buf = ga, h, n, buf
+        self._result = None
+
+    def done(self) -> bool:
+        return self._h is None or bool(self._ga._lib.rpga_test(self._h))
+
+    def wait(self, raise_on_error: bool = True) -> list[int]:
+        if self._h is not None:
+            st = (ctypes.c_int * max(1, self.n))()
+            rc = self._ga._lib.rpga_req_wait(self._h, st)
+            self._h, self._result = None, (rc, list(st)[:self.n])
+        rc, st = self._result
+        if rc and raise_on_error:
+            raise _err(rc, "async transfer")
+        return st
+
+    def __del__(self):
+        if getattr(self, "_h", None):   # never waited for: wait now (frees it; the buffer outlives it)
+            try:
+                self.wait(raise_on_error=False)
+            except Exception:  # noqa: BLE001
+                pass

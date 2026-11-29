@@ -16,6 +16,47 @@ addr, size = ga.lookup("kv-pool-0")           # in another process
 ga.free(base)
 ```
 
+## Signalling and asynchronous transfers
+
+Modelled on how a TPU pod's shared HBM is programmed: explicit remote copies
+that run asynchronously, and a semaphore the receiver waits on -- not
+hardware coherence.
+
+```python
+flag = ga.alloc(4096, name="kv-ready")                 # counters: 8-byte words, start at 0
+buf.write_notify(base + off, offset=0, length=n, counter=flag)   # bytes in, then flag += 1
+ga.wait(flag, 1, timeout=5.0)                          # another process: until flag >= 1 ...
+buf.read(base + off, offset=0, length=n)               # ... then the bytes are whole
+
+req = buf.mread_async(addrs, offsets=offs, lengths=lens)   # returns at once
+compute()                                                  # while the bytes move
+req.wait()                                                 # status per transfer
+buf.mwrite_async(addrs, offsets=offs, lengths=lens, notify=flag).wait()   # one +1 per batch
+```
+
+- **Counters.** `rpga_add` adds to an 8-byte aligned word atomically, in one
+  round trip to the OST that holds it (sub-op 6). The transports have no
+  RDMA atomics and EFA has none in hardware, so the OST does the add; a NIC
+  atomic would be the same single round trip.
+- **Waiting.** `rpga_load` and `rpga_wait` read the counter one-sided (an
+  8-byte RDMA READ, no CPU on the OST). `rpga_wait` polls back to back at
+  first, then backs off to one read per `ROCEPOOL_GA_POLL_MAX_US` (default
+  100) microseconds; counts only grow, it returns once the count is at least
+  the one asked for, or `-ETIMEDOUT`.
+- **Write, then notify.** `rpga_write_notify` adds to the counter only after
+  the OST has copied the bytes into the region, so a reader that sees the
+  count reads the bytes. A failed write adds nothing.
+- **Asynchronous.** `rpga_iread`, `rpga_iwrite`, `rpga_imread`,
+  `rpga_imwrite` (and the `_notify` forms) return a request at once; the
+  handle's transfer threads (`ROCEPOOL_GA_ASYNC_THREADS`, default 8) run its
+  transfers, those of different OSTs in parallel. `rpga_test` polls,
+  `rpga_req_wait` blocks, gives the status per transfer and frees the
+  request. A `_notify` request adds once, after every transfer of it
+  succeeded. Every request is waited for once; `rpga_close` lets the
+  transfers in flight finish.
+- Counters work on OSTs; an exiom entry gives `-EOPNOTSUPP` for add and
+  write-notify.
+
 ## Addresses
 
 | bits | field | range |
@@ -75,7 +116,17 @@ softverbs and over libfabric tcp. It covers:
 - `-EEXIST`, `-ENOSPC`, `-ENOENT`, `-EINVAL`;
 - a freed region read through a cached address after its memory was handed out again
   (an error, not other bytes);
-- the bounced path, and host buffers.
+- the bounced path, and host buffers;
+- signalling between two live processes: 40 rounds of write-notify and
+  wait, every round's bytes whole, the waits and reads one-sided (no RPC);
+  4 processes x 300 adds, every value seen once; misaligned, past the end,
+  freed, a timeout, a failed write that adds nothing; counters through
+  host memory;
+- asynchronous transfers against an OST whose writes take 50 ms
+  (`ROCEPOOL_TEST_OST_GA_WRITE_DELAY_US`): 8 writes take 0.4 s one after
+  another and finish inside 0.2 s of the caller's own work when issued at
+  once; status per transfer; one notification per batch and none when a
+  transfer failed; close lets the transfers in flight land.
 
 ## exiom memory servers
 

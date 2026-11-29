@@ -26,7 +26,8 @@
  *
  * Consistency is the caller's: there is no lock and no version. A read
  * racing a write to the same bytes may see a mix; ordering between
- * processes is by the caller's own signalling. A freed region is
+ * processes is by signalling: a counter the writer bumps after its write
+ * (rpga_write_notify) and the reader waits for (rpga_wait), below. A freed region is
  * deregistered first: a read of it fails (-ENOENT), it does not return
  * another region's bytes -- until its region number is handed out again,
  * after 65535 more allocations on that OST: an address must not be kept
@@ -106,6 +107,59 @@ int rpga_mread(rpga_t *ga, size_t n, const rpga_addr_t *src, rpga_mem_t *m, cons
                int *status);
 int rpga_mwrite(rpga_t *ga, size_t n, const rpga_addr_t *dst, rpga_mem_t *m, const size_t *offs, const size_t *lens,
                 int *status);
+
+/* ------------------------------------------------ signalling: counters
+ * A counter is an 8-byte word (8-byte aligned) in any region, starting at 0
+ * (regions are zeroed). The pattern that replaces "write a flag, poll it":
+ * the writer rpga_write_notify()s its data and the counter; the reader
+ * rpga_wait()s for the count it expects, then reads the data.
+ *
+ * rpga_add: atomically adds delta to the counter; *value (may be NULL) gets
+ * the new count. One round trip to the OST (it does the add: the
+ * transports have no RDMA atomics, EFA has none in hardware).
+ * rpga_load: the counter's value, one-sided (one 8-byte RDMA READ, no CPU
+ * on the OST).
+ * rpga_wait: polls the counter one-sided until it is >= at_least (counts
+ * only grow), backing off from back-to-back reads to a read every
+ * ROCEPOOL_GA_POLL_MAX_US (default 100) microseconds; timeout_ms < 0 waits
+ * for ever. -ETIMEDOUT when it does not get there; *value: the last count.
+ * rpga_write_notify: rpga_write, then rpga_add(counter, delta) once the
+ * bytes are in the region -- a reader that sees the new count reads the new
+ * bytes. Nothing is added when the write fails.
+ * OSTs only (-EOPNOTSUPP on an exiom entry for add / write_notify). */
+int rpga_add(rpga_t *ga, rpga_addr_t counter, uint64_t delta, uint64_t *value);
+int rpga_load(rpga_t *ga, rpga_addr_t counter, uint64_t *value);
+int rpga_wait(rpga_t *ga, rpga_addr_t counter, uint64_t at_least, int timeout_ms, uint64_t *value);
+int rpga_write_notify(rpga_t *ga, rpga_addr_t dst, rpga_mem_t *m, size_t off, size_t len, rpga_addr_t counter,
+                      uint64_t delta);
+
+/* ------------------------------------------------ asynchronous transfers
+ * Issue now, wait later -- compute while the bytes move. Each call returns
+ * a request at once (NULL only when out of memory; bad arguments show in
+ * its status); its transfers run on the handle's transfer threads
+ * (ROCEPOOL_GA_ASYNC_THREADS, default 8, started on first use), those of
+ * different OSTs in parallel. The arrays are copied; the buffer must stay
+ * registered until the request completes.
+ * *_notify: once every transfer of the request succeeded, rpga_add(counter,
+ * delta) -- one notification for the whole batch.
+ * rpga_test: 1 when complete, 0 while running. rpga_req_wait: blocks until
+ * complete, fills status[i] per transfer (status may be NULL), frees the
+ * request and returns 0 or the first failure (or the notification's).
+ * Every request must be waited for exactly once; rpga_close waits for the
+ * transfers still running, but does not free their requests. */
+typedef struct rpga_req rpga_req_t;
+rpga_req_t *rpga_iread(rpga_t *ga, rpga_addr_t src, rpga_mem_t *m, size_t off, size_t len);
+rpga_req_t *rpga_iwrite(rpga_t *ga, rpga_addr_t dst, rpga_mem_t *m, size_t off, size_t len);
+rpga_req_t *rpga_iwrite_notify(rpga_t *ga, rpga_addr_t dst, rpga_mem_t *m, size_t off, size_t len,
+                               rpga_addr_t counter, uint64_t delta);
+rpga_req_t *rpga_imread(rpga_t *ga, size_t n, const rpga_addr_t *src, rpga_mem_t *m, const size_t *offs,
+                        const size_t *lens);
+rpga_req_t *rpga_imwrite(rpga_t *ga, size_t n, const rpga_addr_t *dst, rpga_mem_t *m, const size_t *offs,
+                         const size_t *lens);
+rpga_req_t *rpga_imwrite_notify(rpga_t *ga, size_t n, const rpga_addr_t *dst, rpga_mem_t *m, const size_t *offs,
+                                const size_t *lens, rpga_addr_t counter, uint64_t delta);
+int rpga_test(rpga_req_t *req);
+int rpga_req_wait(rpga_req_t *req, int *status);
 
 /* bytes read one-sided / through RPCs, bytes written pulled by the OST /
  * through host memory, round trips */
