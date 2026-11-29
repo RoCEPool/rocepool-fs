@@ -426,10 +426,14 @@ class IO500ClusterTests(unittest.TestCase):
         self.assertEqual((report["layout"], report["client_nodes"], report["storage_nodes"]), ("2+1", [0, 1], [2]))
         self.assertEqual({s["node"] for s in report["servers"]}, {2})
         self.assertEqual((report["mdts"], report["osts"]), (1, 1))
+        # the rehearsed hosts share one kernel: each host's procstat sees every
+        # process, so placement shows in the mount namespaces (one per host)
         mid = report["snapshots"][1]
-        self.assertEqual({p["node"] for p in mid["procs"] if p["role"] == "io500"}, {0, 1})
-        self.assertFalse([p for s in report["snapshots"] for p in s["procs"]
-                          if p["role"] in ("mdt", "ost") and p["node"] != 2])
+        ranks_ns = {p["mntns"] for p in mid["procs"] if p["role"] == "io500"}
+        srv_ns = {p["mntns"] for s in report["snapshots"] for p in s["procs"] if p["role"] in ("mdt", "ost")}
+        self.assertEqual(len(ranks_ns), 2, ranks_ns)    # ranks on two hosts
+        self.assertEqual(len(srv_ns), 1, srv_ns)        # servers on one
+        self.assertFalse(ranks_ns & srv_ns, (ranks_ns, srv_ns))
         nc = report["mpi_node_check"]
         self.assertTrue(nc["ok"], nc)
         self.assertEqual((nc["nodes"], nc["world"]), (2, report["ranks"]))
