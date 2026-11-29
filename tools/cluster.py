@@ -307,8 +307,11 @@ class Cluster:
         return record
 
     # -- MPI ---------------------------------------------------------------
-    def mpi_files(self, workdir: str, ranks_per_node: int) -> tuple[str, str, list[str]]:
-        """(hostfile, launcher script, extra mpiexec args). The launcher maps a
+    def mpi_files(self, workdir: str, ranks_per_node: int,
+                  only: list[int] | None = None) -> tuple[str, str, list[str]]:
+        """(hostfile, launcher script, extra mpiexec args). `only`: the nodes
+        that get ranks (the client nodes of a split layout; default all --
+        mpiexec itself stays on node 0 either way). The launcher maps a
         hostfile name to 'enter node i's mount namespace' (simulated: ranks
         see that node's FUSE mount) or 'ssh to host i' (real). Real hosts are
         named by their cluster IP: hydra hands each rank its hostfile name as
@@ -332,7 +335,8 @@ class Cluster:
         hostfile = os.path.join(workdir, "hosts")
         with open(hostfile, "w") as f:
             for n in self.nodes:
-                f.write(f"{label(n)}:{ranks_per_node}\n")
+                if only is None or n.index in only:
+                    f.write(f"{label(n)}:{ranks_per_node}\n")
         cases = []
         for n in self.nodes:
             if n.sim:

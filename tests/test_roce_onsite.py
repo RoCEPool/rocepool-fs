@@ -359,3 +359,84 @@ class WriteSetsTests(unittest.TestCase):
         self.assertEqual(write_sets({}), [("spin0", {"ROCE_POLL_BULK_SPIN_US": "0"}, []),
                                           ("spin200", {"ROCE_POLL_BULK_SPIN_US": "200"}, []),
                                           ("spin1000", {"ROCE_POLL_BULK_SPIN_US": "1000"}, [])])
+
+
+class LayoutTests(unittest.TestCase):
+    """--bench layouts: one IO500 per layout of the same hosts (converged
+    Nc, disaggregated C+S), each told which nodes are clients and which run
+    the servers, its results kept after each layout and compared at the end"""
+
+    def test_parse(self):
+        from tools.roce_onsite import parse_layouts
+        self.assertEqual(parse_layouts("6c, 4c,4+2,2+2", 6),
+                         [("6c", "0-5", "0-5"), ("4c", "0-3", "0-3"), ("4+2", "4-5", "0-3"), ("2+2", "2-3", "0-1")])
+        for bad, hosts in (("4+4", 6), ("7c", 6), ("4x2", 6), ("0+2", 6), ("", 6)):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_layouts(bad, hosts)
+
+    def test_runs_each_layout_and_compares(self):
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        calls, steps = [], {}
+        fake = {"6c": (100.0, 16.0, 625.0), "4c": (72.0, 11.0, 470.0), "4+2": (64.0, 8.0, 512.0),
+                "2+2": (45.0, 6.0, 337.0)}
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            st, cl = cmd[cmd.index("--storage-nodes") + 1], cmd[cmd.index("--client-nodes") + 1]
+            from tools.io500_run import parse_nodes, layout_name
+            sn, cn = parse_nodes(st, 6), parse_nodes(cl, 6)
+            tag = layout_name(sn, cn, 6)
+            if tag == "2+2":   # one layout fails: the others still run and are reported
+                return subprocess.CompletedProcess(cmd, 1, "", "boom")
+            score, bw, md = fake[tag]
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"client_nodes": cn, "storage_nodes": sn, "ranks": 32 * len(cn), "direct_read": True,
+                           "score": {"score": score, "bw_gib_s": bw, "md_kiops": md},
+                           "phases": {"ior-easy-write": {"value": bw}}, "validity": {"valid": False}}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.layouts_step("c.json", {}, {"nodes": [{}] * 6},
+                                         lambda n, st, d, **kw: steps.__setitem__(n, (st, d)) or True,
+                                         environ={"ROCEPOOL_LAYOUTS": "6c,4c,4+2,2+2",
+                                                  "ROCEPOOL_LAYOUT_STONEWALL": "60"})
+            with open(os.path.join(tmp, "onsite_layouts.json")) as f:
+                rows = {r["layout"]: r for r in json.load(f)["layouts"]}
+            with open(os.path.join(tmp, "onsite_layouts_progress.json")) as f:
+                self.assertEqual(len(json.load(f)["layouts"]), 4)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(len(calls), 4)
+        # the first layout probes the one-sided reads; the rest reuse its choice
+        self.assertEqual(calls[0][calls[0].index("--direct-read") + 1], "auto")
+        self.assertTrue(all(c[c.index("--direct-read") + 1] == "on" for c in calls[1:]))
+        self.assertTrue(all(c[c.index("--client") + 1] == "intercept" and "--stonewall" in c for c in calls))
+        # 4+2 against 4c: the same client count, servers moved off the client nodes
+        vs = rows["4+2"]["vs_converged"]
+        self.assertEqual(vs["layout"], "4c")
+        self.assertAlmostEqual(vs["md_x"], round(512 / 470, 3))
+        self.assertEqual(rows["4+2"]["bw_per_client_gib_s"], 2.0)
+        self.assertNotIn("vs_converged", rows["6c"])
+        self.assertIsNone(rows["2+2"].get("score"))
+        self.assertEqual(steps["layout-2+2"][0], roce_onsite.FAIL)
+        self.assertEqual(steps["layouts"][0], roce_onsite.WARN)
+        self.assertIn("vs 4c: score x0.889", steps["layouts"][1])
+
+    def test_valid_procedure(self):
+        from unittest import mock
+        from tools import roce_onsite
+        calls = []
+        with mock.patch.object(roce_onsite.subprocess, "run",
+                               lambda cmd, **kw: calls.append(cmd) or subprocess.CompletedProcess(cmd, 1, "", "")):
+            import tempfile
+            tmp = tempfile.mkdtemp()
+            with mock.patch.object(roce_onsite, "ROOT", tmp):
+                roce_onsite.layouts_step("c.json", {}, {"nodes": [{}] * 6}, lambda *a, **k: True,
+                                         environ={"ROCEPOOL_LAYOUTS": "6c", "ROCEPOOL_LAYOUT_STONEWALL": "valid"})
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertIn("--valid", calls[0])
+        self.assertNotIn("--stonewall", calls[0])

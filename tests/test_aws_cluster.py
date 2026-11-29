@@ -49,6 +49,22 @@ class AwsClusterTests(unittest.TestCase):
     def aws_calls(self, *prefix):
         return [c for c in self.calls(self.aws_log) if c[:len(prefix)] == list(prefix)]
 
+    def test_layouts_reach_the_head_and_are_checked_first(self):
+        # one IO500 per layout of the same hosts: the head's run.sh gets the bench mode and the layouts
+        r = self.run_tool("--mode", "efa", "--nodes", "6", "--layouts", "6c,4c,4+2,2+2", "--layout-stonewall", "60",
+                          run_id="rp-test-layouts")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        start = next(c for c in self.calls(self.ssh_log) if "run.sh" in c[-1])
+        self.assertIn("ROCEPOOL_BENCH=layouts ROCEPOOL_LAYOUTS=6c,4c,4+2,2+2 ROCEPOOL_LAYOUT_STONEWALL=60 ",
+                      start[-1])
+        # a layout these hosts cannot hold (4+4 on 6), or a bad stonewall, stops before anything is created
+        for bad in (("--layouts", "4+4"), ("--layouts", "4x2"), ("--layouts", "4+2", "--layout-stonewall", "long")):
+            os.path.exists(self.aws_log) and os.unlink(self.aws_log)
+            r = self.run_tool("--mode", "efa", "--nodes", "6", *bad, run_id="rp-test-layouts-bad")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertIn("--layouts", r.stderr)
+            self.assertFalse(os.path.exists(self.aws_log) and self.aws_calls("ec2", "run-instances"), bad)
+
     def test_efa_run_creates_runs_fetches_and_releases(self):
         r = self.run_tool("--mode", "efa", "--nodes", "3", "--quick")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

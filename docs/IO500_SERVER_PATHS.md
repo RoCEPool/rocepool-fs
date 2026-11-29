@@ -174,3 +174,42 @@ raw 437 MiB/s, commit 694 us; XFS files 449-454 MiB/s, 662-671 us; ext4 433
 MiB/s, 784 us -- no gain where the device costs nothing, so XFS stays the
 default until the hpc6id run compares them on real NVMe (the raw layout
 keeps an XFS partition, so both can be measured on the same hosts).
+
+## 6. Client-only and storage-only nodes (`--client-nodes`, `--storage-nodes`)
+
+The 10-node list counts the nodes that run the benchmark's ranks; the
+servers may run elsewhere, as other entries' storage does. Until now every
+node ran both. `io500_run.py` now takes the two roles apart:
+
+- `--storage-nodes 4-5`: the MDTs and OSTs run on these nodes only; the
+  capacity tier, the RAM cache, the MDTs' inline budget and lookup table are
+  sized from these nodes.
+- `--client-nodes 0-3`: the MPI ranks (and the FUSE client or node agent,
+  when used) run on these only. `mpiexec` still starts on node 0, whatever
+  its role. The rank count and MPI's node check are the client nodes'.
+- The report says `layout` (`6c`, `4c`, `4+2`), `client_nodes`,
+  `storage_nodes`. Both default to every node: a run without them is as
+  before.
+
+`roce_onsite.py --bench layouts` runs one full IO500 per layout of the same
+hosts in one session (`ROCEPOOL_LAYOUTS=6c,4c,4+2,2+2`): `Nc` is N nodes
+each running both roles (the rest idle), `C+S` is C client-only nodes
+followed by S storage-only nodes. Each layout starts fresh servers and
+data; `ROCEPOOL_LAYOUT_STONEWALL` is the seconds per write phase (default
+60) or `valid`. The first layout probes the one-sided reads, the rest reuse
+its choice. After each layout `onsite_layouts_progress.json` is rewritten
+(the AWS runner writes it back mid-run); at the end `onsite_layouts.json`
+lists every layout with its score, BW and MD per client node, and, for a
+split layout, the ratio against the converged layout with the same client
+count (`4+2` against `4c`).
+
+On AWS: `aws-test.yml` input `layouts` (and `layout_stonewall`), or
+`aws_cluster.py run --layouts 6c,4c,4+2 --nodes 6`. A layout that needs
+more hosts than the run starts is refused before any host is created.
+
+Tests: `tests/test_io500_cluster.py` (node sets, the hostfile, a `2+1` run
+through the real multi-host path with no server on a client node and no
+rank on the storage node, and `3c` then `2+1` in one session through the
+layouts step), `tests/test_roce_onsite.py` (layout parsing, the comparison,
+a failed layout), `tests/test_aws_cluster.py` (the layouts reach the head;
+bad ones stop before anything is created).
