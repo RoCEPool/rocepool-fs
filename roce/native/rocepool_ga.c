@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "rocepool_client.h"
 #include "rocepool_devmem.h"
@@ -34,6 +36,41 @@ struct rpga {
     pthread_mutex_t lk;
     atomic_uint rr;
     atomic_ullong rd_direct, rd_rpc, wr_direct, wr_bounced;
+    /* counters: 64 host slots (64 B apart) registered once, for rpga_load */
+    uint8_t *scratch;
+    rpga_mem_t *scratch_m;
+    atomic_ullong scratch_busy;      /* a bit per slot */
+    /* asynchronous transfers: a queue and the threads that run it */
+    pthread_mutex_t qlk;
+    pthread_cond_t qcv;
+    struct ga_task *qhead, *qtail;
+    pthread_t *th;
+    int nth, stop;
+};
+
+typedef struct ga_task {
+    struct rpga_req *req;
+    size_t i;
+    struct ga_task *next;
+} ga_task_t;
+
+struct rpga_req {
+    rpga_t *ga;
+    int write;
+    size_t n;
+    rpga_addr_t *a;
+    size_t *offs, *lens;
+    int *st;
+    rpga_mem_t *m;
+    int notify;
+    rpga_addr_t counter;
+    uint64_t delta;
+    int notify_rc;
+    atomic_size_t left;
+    atomic_int done;
+    pthread_mutex_t lk;
+    pthread_cond_t cv;
+    ga_task_t *tasks;
 };
 
 static void le32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i)); }
@@ -53,12 +90,24 @@ rpga_t *rpga_open(const char *osts) {
     }
     free(list);
     pthread_mutex_init(&ga->lk, NULL);
+    pthread_mutex_init(&ga->qlk, NULL);
+    pthread_cond_init(&ga->qcv, NULL);
     if (!ga->n || bad) { rpga_close(ga); return NULL; }
     return ga;
 }
 
 void rpga_close(rpga_t *ga) {
     if (!ga) return;
+    pthread_mutex_lock(&ga->qlk);   /* the transfer threads finish the queue, then stop */
+    ga->stop = 1;
+    pthread_cond_broadcast(&ga->qcv);
+    pthread_mutex_unlock(&ga->qlk);
+    for (int i = 0; i < ga->nth; i++) pthread_join(ga->th[i], NULL);
+    free(ga->th);
+    pthread_cond_destroy(&ga->qcv);
+    pthread_mutex_destroy(&ga->qlk);
+    if (ga->scratch_m) rpga_deregister(ga->scratch_m);
+    free(ga->scratch);
     for (int i = 0; i < ga->n; i++) {
         if (ga->ex[i]) gx_close(ga->ex[i]);
         else rp_peer_close_idle(&ga->ost[i]);
@@ -443,6 +492,256 @@ int rpga_mread(rpga_t *ga, size_t n, const rpga_addr_t *src, rpga_mem_t *m, cons
 int rpga_mwrite(rpga_t *ga, size_t n, const rpga_addr_t *dst, rpga_mem_t *m, const size_t *offs, const size_t *lens,
                 int *status) {
     return many(ga, 1, n, dst, m, offs, lens, status);
+}
+
+/* ---------------------------------------------------------------- counters */
+int rpga_add(rpga_t *ga, rpga_addr_t counter, uint64_t delta, uint64_t *value) {
+    if (!ga) return -EINVAL;
+    int ost = RPGA_OST(counter);
+    uint32_t id = RPGA_REGION(counter);
+    uint64_t off = RPGA_OFFSET(counter);
+    if (ost >= ga->n || !id || (off & 7)) return -EINVAL;
+    if (ga->ex[ost]) return -EOPNOTSUPP;
+    uint8_t h[21];
+    h[0] = 6;
+    le32(h + 1, id);
+    le64(h + 5, off);
+    le64(h + 13, delta);
+    rp_resp_t r;
+    int rc = ga_rpc(ga, ost, h, 21, NULL, 0, &r);
+    if (rc) {
+        if (rc == -ENOENT) cache_drop(ga, ost, id);
+        return rc;
+    }
+    if (r.vlen != 8) { rp_resp_free(&r); return -EIO; }
+    if (value) *value = rd64(r.val);
+    rp_resp_free(&r);
+    return 0;
+}
+
+#define SCRATCH_SLOTS 64
+#define SCRATCH_STRIDE 64
+
+/* a registered 8-byte host slot for a counter's read: one of the handle's
+ * 64 (registered once), else (all busy) one of its own for this call */
+static int scratch_get(rpga_t *ga, rpga_mem_t **m, size_t *off) {
+    pthread_mutex_lock(&ga->lk);
+    if (!ga->scratch) {
+        ga->scratch = aligned_alloc(4096, SCRATCH_SLOTS * SCRATCH_STRIDE);
+        if (ga->scratch) {
+            memset(ga->scratch, 0, SCRATCH_SLOTS * SCRATCH_STRIDE);
+            ga->scratch_m = rpga_register_host(ga, ga->scratch, SCRATCH_SLOTS * SCRATCH_STRIDE);
+        }
+    }
+    pthread_mutex_unlock(&ga->lk);
+    if (ga->scratch_m) {
+        for (unsigned long long busy = atomic_load(&ga->scratch_busy); ~busy;) {
+            int k = __builtin_ctzll(~busy);
+            if (atomic_compare_exchange_weak(&ga->scratch_busy, &busy, busy | (1ull << k))) {
+                *m = ga->scratch_m;
+                *off = (size_t)k * SCRATCH_STRIDE;
+                return k;
+            }
+        }
+    }
+    uint8_t *b = aligned_alloc(64, 64);
+    *m = b ? rpga_register_host(ga, b, 64) : NULL;
+    if (!*m) { free(b); return -ENOMEM; }
+    *off = 0;
+    return -1;
+}
+
+static void scratch_put(rpga_t *ga, rpga_mem_t *m, int k) {
+    if (k >= 0) { atomic_fetch_and(&ga->scratch_busy, ~(1ull << k)); return; }
+    uint8_t *b = m->base;
+    rpga_deregister(m);
+    free(b);
+}
+
+int rpga_load(rpga_t *ga, rpga_addr_t counter, uint64_t *value) {
+    if (!ga || !value || (RPGA_OFFSET(counter) & 7)) return -EINVAL;
+    rpga_mem_t *m;
+    size_t off;
+    int k = scratch_get(ga, &m, &off);
+    if (k == -ENOMEM) return -ENOMEM;
+    int rc = rpga_read(ga, counter, m, off, 8);
+    if (!rc) *value = __atomic_load_n((uint64_t *)(m->base + off), __ATOMIC_ACQUIRE);
+    scratch_put(ga, m, k);
+    return rc;
+}
+
+static long now_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000000L + ts.tv_nsec / 1000;
+}
+
+int rpga_wait(rpga_t *ga, rpga_addr_t counter, uint64_t at_least, int timeout_ms, uint64_t *value) {
+    if (!ga) return -EINVAL;
+    const char *e = getenv("ROCEPOOL_GA_POLL_MAX_US");
+    long cap = e && atol(e) > 0 ? atol(e) : 100, pause = 0;
+    long end = timeout_ms < 0 ? -1 : now_us() + (long)timeout_ms * 1000;
+    for (int polls = 0;; polls++) {
+        uint64_t v = 0;
+        int rc = rpga_load(ga, counter, &v);
+        if (rc) return rc;
+        if (value) *value = v;
+        if (v >= at_least) return 0;
+        if (end >= 0 && now_us() >= end) return -ETIMEDOUT;
+        if (polls >= 32) {   /* back-to-back reads first, then back off to one read per `cap` us */
+            pause = pause ? (pause * 2 > cap ? cap : pause * 2) : 1;
+            usleep((useconds_t)pause);
+        }
+    }
+}
+
+int rpga_write_notify(rpga_t *ga, rpga_addr_t dst, rpga_mem_t *m, size_t off, size_t len, rpga_addr_t counter,
+                      uint64_t delta) {
+    if (ga && RPGA_OST(counter) < ga->n && ga->ex[RPGA_OST(counter)]) return -EOPNOTSUPP;
+    int rc = rpga_write(ga, dst, m, off, len);   /* returns once the OST copied the bytes into the region */
+    return rc ? rc : rpga_add(ga, counter, delta, NULL);
+}
+
+/* ---------------------------------------------------------------- asynchronous transfers */
+static void req_finish(rpga_req_t *q) {
+    if (q->notify) {
+        int ok = 1;
+        for (size_t i = 0; i < q->n; i++) ok &= q->st[i] == 0;
+        q->notify_rc = ok ? rpga_add(q->ga, q->counter, q->delta, NULL) : 0;
+    }
+    pthread_mutex_lock(&q->lk);
+    atomic_store(&q->done, 1);
+    pthread_cond_broadcast(&q->cv);
+    pthread_mutex_unlock(&q->lk);
+}
+
+static void *ga_worker(void *arg) {
+    rpga_t *ga = arg;
+    for (;;) {
+        pthread_mutex_lock(&ga->qlk);
+        while (!ga->qhead && !ga->stop) pthread_cond_wait(&ga->qcv, &ga->qlk);
+        ga_task_t *t = ga->qhead;
+        if (!t) { pthread_mutex_unlock(&ga->qlk); return NULL; }   /* stopping, queue empty */
+        ga->qhead = t->next;
+        if (!ga->qhead) ga->qtail = NULL;
+        pthread_mutex_unlock(&ga->qlk);
+        rpga_req_t *q = t->req;
+        size_t i = t->i;
+        q->st[i] = RPGA_OST(q->a[i]) >= ga->n ? -EINVAL
+                 : q->write ? rpga_write(ga, q->a[i], q->m, q->offs[i], q->lens[i])
+                            : rpga_read(ga, q->a[i], q->m, q->offs[i], q->lens[i]);
+        if (atomic_fetch_sub(&q->left, 1) == 1) req_finish(q);
+    }
+}
+
+static int start_workers(rpga_t *ga) {
+    /* under qlk */
+    if (ga->nth) return 0;
+    const char *e = getenv("ROCEPOOL_GA_ASYNC_THREADS");
+    int want = e && atoi(e) > 0 ? atoi(e) : 8;
+    if (want > 256) want = 256;
+    ga->th = calloc((size_t)want, sizeof(pthread_t));
+    if (!ga->th) return -ENOMEM;
+    for (int i = 0; i < want; i++)
+        if (pthread_create(&ga->th[ga->nth], NULL, ga_worker, ga) == 0) ga->nth++;
+    return ga->nth ? 0 : -EAGAIN;
+}
+
+static rpga_req_t *submit(rpga_t *ga, int write, size_t n, const rpga_addr_t *a, rpga_mem_t *m, const size_t *offs,
+                          const size_t *lens, int notify, rpga_addr_t counter, uint64_t delta) {
+    rpga_req_t *q = calloc(1, sizeof(*q));
+    if (!q) return NULL;
+    size_t k = n ? n : 1;
+    q->a = calloc(k, sizeof(*q->a));
+    q->offs = calloc(k, sizeof(size_t));
+    q->lens = calloc(k, sizeof(size_t));
+    q->st = calloc(k, sizeof(int));
+    q->tasks = calloc(k, sizeof(ga_task_t));
+    if (!q->a || !q->offs || !q->lens || !q->st || !q->tasks) {
+        free(q->a); free(q->offs); free(q->lens); free(q->st); free(q->tasks); free(q);
+        return NULL;
+    }
+    q->ga = ga, q->write = write, q->n = n, q->m = m;
+    q->notify = notify, q->counter = counter, q->delta = delta;
+    pthread_mutex_init(&q->lk, NULL);
+    pthread_cond_init(&q->cv, NULL);
+    int bad = !ga || !m || (n && (!a || !offs || !lens));
+    if (!bad && notify && (RPGA_OST(counter) >= ga->n || ga->ex[RPGA_OST(counter)])) {
+        bad = 1;
+        q->notify_rc = RPGA_OST(counter) >= ga->n ? -EINVAL : -EOPNOTSUPP;
+        q->notify = 0;
+    }
+    if (!bad) {
+        memcpy(q->a, a, n * sizeof(*a));
+        memcpy(q->offs, offs, n * sizeof(size_t));
+        memcpy(q->lens, lens, n * sizeof(size_t));
+    }
+    int rc = bad ? -EINVAL : 0;
+    if (!rc && n) {
+        pthread_mutex_lock(&ga->qlk);
+        rc = ga->stop ? -ESHUTDOWN : start_workers(ga);
+        if (!rc) {
+            atomic_store(&q->left, n);
+            for (size_t i = 0; i < n; i++) {
+                q->tasks[i] = (ga_task_t){q, i, NULL};
+                if (ga->qtail) ga->qtail->next = &q->tasks[i];
+                else ga->qhead = &q->tasks[i];
+                ga->qtail = &q->tasks[i];
+            }
+            pthread_cond_broadcast(&ga->qcv);
+        }
+        pthread_mutex_unlock(&ga->qlk);
+        if (!rc) return q;
+    }
+    /* nothing to run (n == 0) or refused: complete now */
+    for (size_t i = 0; i < n; i++) q->st[i] = rc;
+    if (rc && !q->notify_rc) q->notify_rc = rc;
+    if (rc) q->notify = 0;
+    req_finish(q);
+    return q;
+}
+
+rpga_req_t *rpga_iread(rpga_t *ga, rpga_addr_t src, rpga_mem_t *m, size_t off, size_t len) {
+    return submit(ga, 0, 1, &src, m, &off, &len, 0, 0, 0);
+}
+rpga_req_t *rpga_iwrite(rpga_t *ga, rpga_addr_t dst, rpga_mem_t *m, size_t off, size_t len) {
+    return submit(ga, 1, 1, &dst, m, &off, &len, 0, 0, 0);
+}
+rpga_req_t *rpga_iwrite_notify(rpga_t *ga, rpga_addr_t dst, rpga_mem_t *m, size_t off, size_t len,
+                               rpga_addr_t counter, uint64_t delta) {
+    return submit(ga, 1, 1, &dst, m, &off, &len, 1, counter, delta);
+}
+rpga_req_t *rpga_imread(rpga_t *ga, size_t n, const rpga_addr_t *src, rpga_mem_t *m, const size_t *offs,
+                        const size_t *lens) {
+    return submit(ga, 0, n, src, m, offs, lens, 0, 0, 0);
+}
+rpga_req_t *rpga_imwrite(rpga_t *ga, size_t n, const rpga_addr_t *dst, rpga_mem_t *m, const size_t *offs,
+                         const size_t *lens) {
+    return submit(ga, 1, n, dst, m, offs, lens, 0, 0, 0);
+}
+rpga_req_t *rpga_imwrite_notify(rpga_t *ga, size_t n, const rpga_addr_t *dst, rpga_mem_t *m, const size_t *offs,
+                                const size_t *lens, rpga_addr_t counter, uint64_t delta) {
+    return submit(ga, 1, n, dst, m, offs, lens, 1, counter, delta);
+}
+
+int rpga_test(rpga_req_t *req) { return req ? atomic_load(&req->done) : 1; }
+
+int rpga_req_wait(rpga_req_t *req, int *status) {
+    if (!req) return -EINVAL;
+    pthread_mutex_lock(&req->lk);
+    while (!atomic_load(&req->done)) pthread_cond_wait(&req->cv, &req->lk);
+    pthread_mutex_unlock(&req->lk);
+    int rc = 0;
+    for (size_t i = 0; i < req->n; i++) {
+        if (status) status[i] = req->st[i];
+        if (!rc) rc = req->st[i];
+    }
+    if (!rc) rc = req->notify_rc;
+    pthread_cond_destroy(&req->cv);
+    pthread_mutex_destroy(&req->lk);
+    free(req->a); free(req->offs); free(req->lens); free(req->st); free(req->tasks);
+    free(req);
+    return rc;
 }
 
 void rpga_stats(rpga_t *ga, uint64_t *read_direct, uint64_t *read_rpc, uint64_t *write_direct, uint64_t *write_bounced,

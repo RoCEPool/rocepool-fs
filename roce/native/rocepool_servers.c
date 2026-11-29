@@ -533,6 +533,12 @@ static void arena_go_eager(ost_store *s) {
  *   3 free    u32 id                                                -> -
  *   4 write   u32 id, u64 offset, data                              -> -
  *   5 read    u32 id, u64 offset, u32 length                        -> data
+ *   6 add     u32 id, u64 offset (8-aligned), u64 delta             -> u64 new value
+ * Sub-op 6 is an atomic add on one 8-byte word of a region: a counter that
+ * clients bump after their writes and others poll by one-sided reads (the
+ * library's rpga_add / rpga_wait). The transports have no RDMA atomics
+ * (EFA has none in hardware): this one request is the same single round
+ * trip an RDMA atomic would be; it takes no lock but the region's shared one.
  * desc: u32 id, u64 size, u64 remote address, u32 rkey, u8 one-sided
  * (0: this transport cannot publish it, read with sub-op 5).
  * Errors: NOT_FOUND, EXISTS, RANGE, NO_SPACE, BAD_REQUEST.
@@ -556,7 +562,8 @@ typedef struct ga_table {
     ga_region_t r[GA_MAX];
     uint32_t next_id;
     uint64_t used, cap;
-    atomic_ullong allocs, frees, writes, write_bytes, reads;
+    atomic_ullong allocs, frees, writes, write_bytes, reads, adds;
+    long test_write_delay_us;       /* ROCEPOOL_TEST_OST_GA_WRITE_DELAY_US: a slow write, for tests of overlap */
 } ga_table_t;
 
 static ga_table_t *ga_get(ost_store *s) {
@@ -570,6 +577,8 @@ static ga_table_t *ga_get(ost_store *s) {
             const char *e = getenv("ROCEPOOL_OST_GA_MIB");
             t->cap = (uint64_t)(e && atoll(e) >= 0 ? atoll(e) : 4096) << 20;
             t->next_id = 1;
+            const char *d = getenv("ROCEPOOL_TEST_OST_GA_WRITE_DELAY_US");
+            t->test_write_delay_us = d ? atol(d) : 0;
         }
         s->ga = t;
     }
@@ -697,6 +706,7 @@ static uint8_t *ga_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         if (off > g->size || n > g->size - off) {
             out = frame_error(f, "RANGE", "past the region's end", out_len);
         } else if (v[0] == 4) {
+            if (t->test_write_delay_us > 0) usleep((useconds_t)t->test_write_delay_us);
             memcpy(g->base + off, v + 13, n);
             atomic_fetch_add(&t->writes, 1);
             atomic_fetch_add(&t->write_bytes, n);
@@ -704,6 +714,29 @@ static uint8_t *ga_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         } else {
             atomic_fetch_add(&t->reads, 1);
             out = frame_simple(OP_GA_OK, f, g->base + off, n, out_len);
+        }
+        pthread_rwlock_unlock(&g->rw);
+        return out;
+    }
+    case 6: {  /* atomic add on an 8-byte word */
+        if (vl < 21) return frame_error(f, "BAD_REQUEST", "short add", out_len);
+        uint32_t id = rd_u32le(v + 1);
+        uint64_t off = rd_u64le(v + 5), delta = rd_u64le(v + 13);
+        if (off & 7) return frame_error(f, "BAD_REQUEST", "a counter is 8-byte aligned", out_len);
+        pthread_mutex_lock(&t->lk);
+        ga_region_t *g = ga_find_id(t, id);
+        if (g) pthread_rwlock_rdlock(&g->rw);
+        pthread_mutex_unlock(&t->lk);
+        if (!g) return frame_error(f, "NOT_FOUND", "no such region", out_len);
+        uint8_t *out;
+        if (off > g->size || g->size - off < 8) {
+            out = frame_error(f, "RANGE", "past the region's end", out_len);
+        } else {
+            uint64_t nv = __atomic_add_fetch((uint64_t *)(g->base + off), delta, __ATOMIC_SEQ_CST);
+            uint8_t r[8];
+            for (int i = 0; i < 8; i++) r[i] = (uint8_t)(nv >> (8 * i));
+            atomic_fetch_add(&t->adds, 1);
+            out = frame_simple(OP_GA_OK, f, r, 8, out_len);
         }
         pthread_rwlock_unlock(&g->rw);
         return out;
@@ -3170,11 +3203,11 @@ static uint8_t *stats_frame(struct rocepool_native *n, const frame_t *f, size_t 
         int nr = 0;
         for (int i = 0; i < GA_MAX; i++) nr += t->r[i].id != 0;
         rc = buf_printf(&b, ", \"ga\": {\"regions\": %d, \"bytes\": %llu, \"cap\": %llu, \"allocs\": %llu, "
-                            "\"frees\": %llu, \"writes\": %llu, \"write_bytes\": %llu, \"rpc_reads\": %llu}",
+                            "\"frees\": %llu, \"writes\": %llu, \"write_bytes\": %llu, \"rpc_reads\": %llu, \"adds\": %llu}",
                         nr, (unsigned long long)t->used, (unsigned long long)t->cap,
                         (unsigned long long)atomic_load(&t->allocs), (unsigned long long)atomic_load(&t->frees),
                         (unsigned long long)atomic_load(&t->writes), (unsigned long long)atomic_load(&t->write_bytes),
-                        (unsigned long long)atomic_load(&t->reads));
+                        (unsigned long long)atomic_load(&t->reads), (unsigned long long)atomic_load(&t->adds));
         pthread_mutex_unlock(&t->lk);
     }
     if (!rc && n->ost && n->ost->wal)

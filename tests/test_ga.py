@@ -22,6 +22,13 @@ Checked:
   existing name is -EEXIST;
 - without a one-sided path for the buffer (ROCEPOOL_GDS_BOUNCE=1) the same
   calls work through host memory and RPCs.
+Signalling (SignalTests): a writer's write_notify and a reader's wait in two
+live processes, every round's bytes whole when the count says so, waits
+one-sided (no RPC); adds atomic under four processes at once; errors.
+Asynchronous transfers (AsyncTests, an OST whose writes take 50 ms):
+requests run in parallel and overlap the caller's work, done() before
+wait(), per-transfer status, one notification per batch and none when a
+transfer failed.
 """
 import json
 import os
@@ -248,6 +255,253 @@ R["direct"] = buf.direct
 ga.free(a)
 """)
         self.assertEqual((r["same"], r["direct"]), (True, True))
+
+
+
+class SignalTests(GlobalAddressTests):
+    port = 23760
+
+    # the base class's scenarios run once, there
+    test_write_read_by_address_one_sided = test_many_regions_on_all_osts_in_parallel = None
+    test_bounds_and_errors = test_a_freed_region_never_returns_other_bytes = None
+    test_through_host_memory_when_not_direct = test_host_buffers = None
+
+    def popen_py(self, body: str, **env) -> subprocess.Popen:
+        code = PRELUDE.format(root=ROOT, osts=self.osts) + body + "\nprint('RESULT ' + json.dumps(R), flush=True)\n"
+        return subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, env=dict(self.env, **env))
+
+    def result(self, p: subprocess.Popen) -> dict:
+        out, err = p.communicate(timeout=300)
+        self.assertEqual(p.returncode, 0, out + err)
+        return json.loads(next(l for l in out.splitlines() if l.startswith("RESULT "))[7:])
+
+    def test_write_notify_then_wait_between_processes(self):
+        # Two live processes. The writer fills a 256 KiB slot (two slots,
+        # alternating) with round k's bytes, then bumps the count at flag+8
+        # (write_notify). The reader waits for count k, reads the slot,
+        # checks it is round k's bytes whole -- never a mix -- and
+        # acknowledges at flag+16, so the writer reuses a slot only once it
+        # was read.
+        self.run_py("""
+ga.alloc(1 << 20, name="sig-data")
+ga.alloc(4096, name="sig-flag")
+""")
+        reader = self.popen_py("""
+data, _ = ga.lookup("sig-data"); flag, _ = ga.lookup("sig-flag")
+p = dev.alloc(1 << 18)
+buf = ga.register_device(p, 1 << 18)
+s0 = ga.stats()
+ok = 0
+for k in range(1, 41):
+    ga.wait(flag + 8, k, timeout=60)
+    buf.read(data + (k % 2) * (1 << 18), offset=0, length=1 << 18)
+    ok += dev.read(p, 1 << 18) == pattern(k, 1 << 18)
+    ga.add(flag + 16, 1)
+s1 = ga.stats()
+R["ok"] = ok
+R["rpcs"] = s1["rpcs"] - s0["rpcs"]
+""")
+        writer = self.popen_py("""
+data, _ = ga.lookup("sig-data"); flag, _ = ga.lookup("sig-flag")
+p = dev.alloc(1 << 18)
+buf = ga.register_device(p, 1 << 18)
+for k in range(1, 41):
+    if k > 2:   # the slot was last written in round k-2: read by now?
+        ga.wait(flag + 16, k - 2, timeout=60)
+    dev.write(p, pattern(k, 1 << 18))
+    buf.write_notify(data + (k % 2) * (1 << 18), offset=0, length=1 << 18, counter=flag + 8)
+R["final"] = ga.load(flag + 8)
+""")
+        r, w = self.result(reader), self.result(writer)
+        self.assertEqual(w["final"], 40)
+        self.assertEqual(r["ok"], 40)
+        if self.direct:
+            self.assertEqual(r["rpcs"], 40)   # the 40 acknowledgements; waits and reads are one-sided
+
+    def test_adds_are_atomic(self):
+        self.run_py('ga.alloc(4096, name="sig-ctr")')
+        ps = [self.popen_py("""
+c, _ = ga.lookup("sig-ctr")
+R["seen"] = [ga.add(c, 1) for _ in range(300)]
+""") for _ in range(4)]
+        seen = [v for p in ps for v in self.result(p)["seen"]]
+        self.assertEqual(sorted(seen), list(range(1, 1201)))   # every value once: no add lost or doubled
+        r = self.run_py("""
+c, _ = ga.lookup("sig-ctr")
+R["load"] = ga.load(c)
+R["big"] = ga.add(c, 1 << 40)
+ga.free(c)
+""")
+        self.assertEqual((r["load"], r["big"]), (1200, 1200 + (1 << 40)))
+
+    def test_counter_errors(self):
+        r = self.run_py("""
+import time
+a = ga.alloc(64, name="sig-err")
+def code(f):
+    try:
+        f(); return 0
+    except TimeoutError:
+        return "timeout"
+    except OSError as e:
+        return -e.errno
+R["misaligned"] = code(lambda: ga.add(a + 4, 1))
+R["misaligned_load"] = code(lambda: ga.load(a + 12))
+R["last_word"] = code(lambda: ga.add(a + 56, 1))
+R["past_end"] = code(lambda: ga.add(a + 64, 1))
+t0 = time.monotonic()
+R["timeout"] = code(lambda: ga.wait(a, 5, timeout=0.2))
+R["waited"] = round(time.monotonic() - t0, 2)
+p = dev.alloc(4096)
+buf = ga.register_device(p, 4096)
+R["notify_bad_write"] = code(lambda: buf.write_notify(a + 60, offset=0, length=8, counter=a))
+R["count_after"] = ga.load(a)        # the failed write added nothing
+ga.free(a)
+R["freed"] = code(lambda: ga.add(a, 1))
+R["freed_load"] = code(lambda: ga.load(a))
+""")
+        import errno
+        self.assertEqual((r["misaligned"], r["misaligned_load"]), (-errno.EINVAL, -errno.EINVAL))
+        self.assertEqual(r["last_word"], 0)
+        self.assertEqual(r["past_end"], -errno.ERANGE)
+        self.assertEqual(r["timeout"], "timeout")
+        self.assertGreaterEqual(r["waited"], 0.2)
+        self.assertLess(r["waited"], 2.0)
+        self.assertEqual(r["notify_bad_write"], -errno.ERANGE)
+        self.assertEqual(r["count_after"], 0)
+        self.assertEqual(r["freed"], -errno.ENOENT)
+        self.assertIn(r["freed_load"], (-errno.ENOENT, -errno.EIO))
+
+    def test_counters_through_host_memory(self):
+        r = self.run_py("""
+a = ga.alloc(4096, name="sig-bounce")
+p = dev.alloc(4096)
+buf = ga.register_device(p, 4096)
+dev.write(p, b"\\x42" * 4096)
+buf.write_notify(a + 512, offset=0, length=1024, counter=a)
+R["count"] = ga.wait(a, 1, timeout=10)
+R["stats"] = ga.stats()
+ga.free(a)
+""", ROCEPOOL_GDS_BOUNCE="1")
+        self.assertEqual(r["count"], 1)
+        self.assertEqual(r["stats"]["read_direct"], 0)       # the counter read through an RPC
+        self.assertGreaterEqual(r["stats"]["read_rpc"], 8)
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class AsyncTests(GlobalAddressTests):
+    """an OST whose region writes each take 50 ms
+    (ROCEPOOL_TEST_OST_GA_WRITE_DELAY_US): what overlaps shows in time"""
+    port = 23800
+
+    test_write_read_by_address_one_sided = test_many_regions_on_all_osts_in_parallel = None
+    test_bounds_and_errors = test_a_freed_region_never_returns_other_bytes = None
+    test_through_host_memory_when_not_direct = test_host_buffers = None
+
+    @classmethod
+    def setUpClass(cls):
+        os.environ["ROCEPOOL_TEST_OST_GA_WRITE_DELAY_US"] = "50000"
+        try:
+            super().setUpClass()
+        finally:
+            del os.environ["ROCEPOOL_TEST_OST_GA_WRITE_DELAY_US"]
+
+    def test_requests_overlap_and_run_in_parallel(self):
+        r = self.run_py("""
+import time
+regions = [ga.alloc(1 << 20, name=f"as-{i}", ost=i % 4) for i in range(8)]
+p = dev.alloc(8 << 20)
+buf = ga.register_device(p, 8 << 20)
+dev.write(p, b"".join(pattern(i, 1 << 20) for i in range(8)))
+t0 = time.monotonic()
+for i in range(8):
+    buf.write(regions[i], offset=i << 20, length=1 << 20)
+R["sync_s"] = time.monotonic() - t0
+# the same 8 writes issued at once, while this process "computes" for 0.2 s
+t0 = time.monotonic()
+reqs = [buf.write_async(regions[i], offset=i << 20, length=1 << 20) for i in range(8)]
+R["issue_s"] = time.monotonic() - t0
+R["done_early"] = any(q.done() for q in reqs)
+time.sleep(0.2)
+for q in reqs:
+    q.wait()
+R["async_s"] = time.monotonic() - t0
+# read back asynchronously into another buffer: every byte right
+p2 = dev.alloc(8 << 20)
+b2 = ga.register_device(p2, 8 << 20)
+q = b2.mread_async(regions, offsets=[i << 20 for i in range(8)], lengths=[1 << 20] * 8)
+R["read_st"] = q.wait()
+R["read_ok"] = all(dev.read(p2 + (i << 20), 1 << 20) == pattern(i, 1 << 20) for i in range(8))
+q = b2.read_async(regions[3] + 100, offset=0, length=1000)
+R["done_after_wait"] = (q.wait(), q.done())
+for a in regions:
+    ga.free(a)
+""")
+        # sync: 8 x 50 ms one after another; async: in parallel, under the 0.2 s of "compute"
+        self.assertGreater(r["sync_s"], 0.38, r)
+        self.assertLess(r["issue_s"], 0.05, r)
+        self.assertFalse(r["done_early"], r)
+        self.assertLess(r["async_s"], 0.2 + 0.15, r)
+        self.assertEqual(r["read_st"], [0] * 8)
+        self.assertTrue(r["read_ok"])
+        self.assertEqual(r["done_after_wait"], [[0], True])
+
+    def test_batch_notification_and_failures(self):
+        r = self.run_py("""
+regions = [ga.alloc(1 << 16, name=f"asn-{i}", ost=i % 4) for i in range(4)]
+flag = ga.alloc(4096, name="asn-flag")
+p = dev.alloc(1 << 18)
+buf = ga.register_device(p, 1 << 18)
+dev.write(p, pattern(5, 1 << 18))
+q = buf.mwrite_async(regions, offsets=[i << 16 for i in range(4)], lengths=[1 << 16] * 4, notify=flag)
+R["before"] = ga.load(flag)          # the writes take 50 ms: not counted yet
+R["st"] = q.wait()
+R["after"] = ga.load(flag)           # one +1 for the whole batch
+# a batch with one bad transfer: per-transfer status, no notification
+q = buf.mwrite_async([regions[0], regions[1] + (1 << 16)], offsets=[0, 0], lengths=[100, 100], notify=flag)
+R["bad_st"] = q.wait(raise_on_error=False)
+try:
+    buf.mwrite_async([regions[0], make_address(0, 999, 0)], offsets=[0, 0], lengths=[8, 8], notify=flag).wait()
+    R["raised"] = None
+except OSError as e:
+    R["raised"] = -e.errno
+R["after_bad"] = ga.load(flag)
+q = buf.write_async(regions[2], offset=0, length=64, notify=flag, add=5)
+q.wait()
+R["single"] = ga.load(flag)
+R["bad_addr"] = buf.mread_async([make_address(9, 1, 0)], offsets=[0], lengths=[8]).wait(raise_on_error=False)
+R["empty"] = buf.mread_async([], offsets=[], lengths=[]).wait()
+for a in regions + [flag]:
+    ga.free(a)
+""")
+        import errno
+        self.assertEqual((r["before"], r["st"], r["after"]), (0, [0] * 4, 1))
+        self.assertEqual(r["bad_st"], [0, -errno.ERANGE])
+        self.assertEqual(r["raised"], -errno.ENOENT)
+        self.assertEqual(r["after_bad"], 1)
+        self.assertEqual(r["single"], 6)
+        self.assertEqual(r["bad_addr"], [-errno.EINVAL])
+        self.assertEqual(r["empty"], [])
+
+    def test_close_waits_for_transfers_in_flight(self):
+        r = self.run_py("""
+a = ga.alloc(1 << 16, name="as-close")
+p = dev.alloc(1 << 16)
+buf = ga.register_device(p, 1 << 16)
+dev.write(p, pattern(8, 1 << 16))
+reqs = [buf.write_async(a, offset=0, length=1 << 16) for _ in range(4)]
+ga.close()                       # the transfer threads finish the queue first
+other = GlobalMemory({osts!r}.split(","))
+b2 = other.register_device(p, 1 << 16)
+dev.write(p, b"\\0" * (1 << 16))
+b2.read(a, offset=0, length=1 << 16)
+R["landed"] = dev.read(p, 1 << 16) == pattern(8, 1 << 16)
+R["st"] = [q.wait() for q in reqs]
+other.free(a)
+""".replace("{osts!r}", repr(self.osts)))
+        self.assertTrue(r["landed"])
+        self.assertEqual(r["st"], [[0]] * 4)
 
 
 if __name__ == "__main__":
