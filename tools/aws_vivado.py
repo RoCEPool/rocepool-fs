@@ -81,9 +81,9 @@ class Run:
             json.dump(self.st, f, indent=1)
 
     def ssh(self, ip, user, cmd, timeout=600, check=True):
-        r = subprocess.run(["ssh", "-i", self.key_file, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        r = subprocess.run(["ssh", "-n", "-i", self.key_file, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
                             "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=30",
-                            f"{user}@{ip}", cmd], capture_output=True, text=True, timeout=timeout)
+                            f"{user}@{ip}", cmd], capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
         if check and r.returncode != 0:
             raise RuntimeError(f"ssh {cmd[:60]}: {r.stderr.strip()[:400]}")
         return r
@@ -152,7 +152,16 @@ class Run:
         subprocess.run(["bash", "-c", f"tar czf - -C {a.bundle} . | ssh -i {self.key_file} -o StrictHostKeyChecking=no "
                         f"-o UserKnownHostsFile=/dev/null -o LogLevel=ERROR {user}@{ip} 'mkdir -p job && tar xzf - -C job'"],
                        check=True, timeout=600)
-        self.ssh(ip, user, "cd job && nohup setsid bash run.sh > run.out 2>&1 < /dev/null &")
+        # Detached from the SSH session (no descriptor of it left open), then checked.
+        try:
+            self.ssh(ip, user, "cd job && (setsid nohup bash run.sh > run.out 2>&1 < /dev/null &) ; exit 0",
+                     timeout=60, check=False)
+        except subprocess.TimeoutExpired:
+            pass
+        time.sleep(20)
+        r = self.ssh(ip, user, "pgrep -f 'bash run.sh' > /dev/null && echo running; cat job/run.out 2>/dev/null | tail -3", check=False)
+        if "running" not in r.stdout:
+            raise RuntimeError("run.sh is not running: " + r.stdout.strip()[:400])
         log("run.sh started")
         out = os.path.join(self.dir, "job")
         os.makedirs(out, exist_ok=True)
