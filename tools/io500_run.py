@@ -181,6 +181,20 @@ def parse_nodes(spec: str | None, n: int) -> list[int]:
     return sorted(out)
 
 
+def dedicated_server_count(sfacts: list[dict], numa_nodes: int) -> int:
+    """MDTs (and as many OSTs) per storage-only host. A host that runs no
+    ranks has its cores for the servers alone: one MDT + one OST per NUMA
+    node left most of them idle (4+2 on i3en.12xlarge, gh-46272593993: two
+    MDTs at 269 kIOPS each, 48 vCPU per host, the MDT count the bound). One
+    of each per 16 cores, at most 4, a multiple of the NUMA nodes (each
+    pinned to one) -- 3 + 3 on 48 vCPU, 4 + 4 on 64 (2 NUMA nodes)."""
+    if not sfacts:
+        return max(1, numa_nodes)
+    cores = min(int(f.get("cores") or 0) for f in sfacts)
+    k = min(4, cores // 16)
+    return max(numa_nodes, k // max(1, numa_nodes) * max(1, numa_nodes))
+
+
 def layout_name(storage: list[int], clients: list[int], n: int) -> str:
     """"6c" (every node both), "4c" (4 nodes both, the rest idle), "4+2"
     (4 client-only + 2 storage-only), or "3+2/1" when they partly overlap"""
@@ -761,7 +775,7 @@ def submission_bundle(work: str, ini: str, report: dict, servers: list, env: dic
         if not schema_ok and os.path.exists(os.path.join(sub, "system-information.json")):
             os.remove(os.path.join(sub, "system-information.json"))
     keep_env = ("ROCEPOOL_MDT_LOG", "ROCEPOOL_OST_LOG", "ROCEPOOL_OST_TIER", "ROCEPOOL_OST_RAM_CACHE_MIB",
-                "ROCEPOOL_MDT_SLOTS")
+                "ROCEPOOL_MDT_SLOTS", "ROCE_OFI_SERVER_EPS")
     system = {
         "file_system": "RoCEPool", "software": "https://github.com/RoCEPool/rocepool-fs",
         "license": "Apache-2.0", "commit": _rocepool_commit(),
@@ -769,6 +783,7 @@ def submission_bundle(work: str, ini: str, report: dict, servers: list, env: dic
         "storage_nodes": report.get("nodes"), "servers_on_client_nodes": True,
         "ranks": report.get("ranks"), "ranks_per_node": report.get("ranks_per_node"),
         "mdts": report.get("mdts"), "osts": report.get("osts"),
+        "client_nodes": report.get("client_nodes"), "storage_nodes": report.get("storage_nodes"),
         "client": {"kind": report.get("client"),
                    "how": "LD_PRELOAD interception library (POSIX calls of the unmodified IO500 app)"
                    if report.get("client") == "intercept" else "FUSE mount",
@@ -1185,10 +1200,14 @@ def main() -> int:
     # thread-per-core / NUMA: on real hosts one MDT and one OST per NUMA
     # node, each pinned to its node (cores + memory), ranks bound to NUMA
     numa_nodes = min([f.get("numa_nodes") or 1 for f in facts]) if facts else 1
+    # storage-only hosts (no rank on any of them): their cores are the
+    # servers' alone -- more MDTs and OSTs, the cores split between them
+    dedicated = cluster.real and not set(storage_nodes) & set(client_nodes)
+    per_storage = dedicated_server_count(sfacts, numa_nodes) if dedicated else (numa_nodes if cluster.real else 1)
     if args.mdts_per_node is None:
-        args.mdts_per_node = numa_nodes if cluster.real else 1
+        args.mdts_per_node = per_storage
     if args.osts_per_node is None:
-        args.osts_per_node = numa_nodes if cluster.real else 1
+        args.osts_per_node = per_storage
     bind = args.bind_ranks if args.bind_ranks != "auto" else ("numa" if cluster.real else "none")
     ranks = n_clients * args.ranks_per_node
     stonewall = 300 if args.valid else (args.stonewall or (20 if not cluster.real else 60))
@@ -1232,6 +1251,7 @@ def main() -> int:
               "nodes": n, "ranks": ranks, "ranks_per_node": args.ranks_per_node,
               # IO500's node count is the client nodes'; the servers may be elsewhere
               "layout": layout, "client_nodes": client_nodes, "storage_nodes": storage_nodes,
+              "dedicated_storage": dedicated, "mdts_per_node": args.mdts_per_node, "osts_per_node": args.osts_per_node,
               "mdts": n_storage * args.mdts_per_node, "osts": n_storage * args.osts_per_node, "stonewall_s": stonewall,
               "valid_procedure": args.valid, "cpu_cores_here": os.cpu_count(),
               "reference": {"WEKA_Afton_10node": WEKA_AFTON}, "io500_build": io500_build_info()}
@@ -1464,6 +1484,20 @@ def main() -> int:
                 for j, s in enumerate(mine):
                     if cores and len(mine) > 1:
                         s.setdefault("env", {})["ROCEPOOL_PIN_OFFSET"] = str(j * cores // len(mine))
+        # dedicated storage hosts: each server's endpoints (one thread each;
+        # the transport's default is one per 4 cores of the host, per
+        # process) are its share of the host's cores, not a whole host's --
+        # 6 servers x 12 threads on 48 vCPU would be 72 threads
+        if dedicated and facts:
+            for node in cluster.nodes:
+                mine = [x for x in servers if x["node"] == node.index]
+                cores = int(facts[node.index].get("cores") or 0)
+                if cores and len(mine) > 2:
+                    eps = max(2, cores // len(mine))
+                    for s in mine:
+                        s.setdefault("env", {}).setdefault("ROCE_OFI_SERVER_EPS", str(eps))
+            report["server_endpoints"] = {s["addr"]: int(s["env"]["ROCE_OFI_SERVER_EPS"]) for s in servers
+                                          if "ROCE_OFI_SERVER_EPS" in s.get("env", {})}
         # millions of files: the MDT's allocations (and EFA's registrations)
         # take more memory mappings than the default vm.max_map_count
         # (65530) allows -- malloc then fails with RAM free

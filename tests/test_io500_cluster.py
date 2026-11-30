@@ -417,6 +417,7 @@ class IO500ClusterTests(unittest.TestCase):
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fakes", "cluster_rehearsal.py"), "3", rep,
                             *SMALL, "--client", "intercept", "--direct-read", "on", "--no-pause",
                             "--client-nodes", "0-1", "--storage-nodes", "2",
+                            "--mdts-per-node", "2", "--osts-per-node", "2",   # several servers on the storage host
                             "--ost-tier", "file:" + os.path.join(self.tmp, "rp_split_{n}.tier") + ":1"],
                            capture_output=True, text=True, timeout=1200)
         with open(rep) as f:
@@ -425,7 +426,13 @@ class IO500ClusterTests(unittest.TestCase):
         self.check(report, r.stdout + r.stderr)
         self.assertEqual((report["layout"], report["client_nodes"], report["storage_nodes"]), ("2+1", [0, 1], [2]))
         self.assertEqual({s["node"] for s in report["servers"]}, {2})
-        self.assertEqual((report["mdts"], report["osts"]), (1, 1))
+        self.assertEqual((report["mdts"], report["osts"]), (2, 2))
+        self.assertTrue(report["dedicated_storage"])
+        # the storage host's cores split between its 4 servers' endpoints
+        cores = os.cpu_count()
+        self.assertEqual(sorted(report["server_endpoints"].values()), [max(2, cores // 4)] * 4)
+        self.assertEqual(sorted(int(s["env"]["ROCEPOOL_PIN_OFFSET"]) for s in report["servers"]),
+                         [j * cores // 4 for j in range(4)])   # each its own start in the host's cores
         # the rehearsed hosts share one kernel: each host's procstat sees every
         # process, so placement shows in the mount namespaces (one per host)
         mid = report["snapshots"][1]
@@ -532,6 +539,16 @@ class NodeSetTests(unittest.TestCase):
         self.assertEqual(layout_name([0, 1, 2, 3], [0, 1, 2, 3], 6), "4c")
         self.assertEqual(layout_name([4, 5], [0, 1, 2, 3], 6), "4+2")
         self.assertEqual(layout_name([2, 3], [0, 1, 2], 4), "3+2/1")
+
+    def test_servers_per_dedicated_storage_host(self):
+        from tools.io500_run import dedicated_server_count as k
+        self.assertEqual(k([{"cores": 48}, {"cores": 48}], 1), 3)    # i3en.12xlarge: 3 MDTs + 3 OSTs
+        self.assertEqual(k([{"cores": 64}], 2), 4)                   # hpc6id.32xlarge: 2 per NUMA node
+        self.assertEqual(k([{"cores": 96}], 2), 4)                   # at most 4
+        self.assertEqual(k([{"cores": 48}], 2), 2)                   # a multiple of the NUMA nodes
+        self.assertEqual(k([{"cores": 8}], 1), 1)                    # small hosts: as before
+        self.assertEqual(k([{"cores": 96}, {"cores": 32}], 1), 2)    # the smallest storage host decides
+        self.assertEqual(k([], 1), 1)
 
     def test_hostfile_holds_the_client_nodes_only(self):
         import tempfile

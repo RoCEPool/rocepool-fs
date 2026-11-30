@@ -190,6 +190,18 @@ node ran both. `io500_run.py` now takes the two roles apart:
 - The report says `layout` (`6c`, `4c`, `4+2`), `client_nodes`,
   `storage_nodes`. Both default to every node: a run without them is as
   before.
+- **Dedicated storage hosts** (no rank on any storage node) get more
+  servers: one MDT and one OST per 16 cores, at most 4 of each, a multiple
+  of the NUMA nodes (3 + 3 on i3en.12xlarge, 4 + 4 on hpc6id.32xlarge), and
+  each server's endpoint threads (`ROCE_OFI_SERVER_EPS`) are its share of the
+  host's cores. Converged layouts keep one of each per NUMA node.
+  `--mdts-per-node` / `--osts-per-node` still override. Measured reason
+  (4+2 on 6 x i3en.12xlarge, gh-46272593993, 60 s phases, before this
+  change): score 59.85, BW 6.66 GiB/s, MD 537.9 kIOPS with one MDT and one
+  OST per storage host -- each MDT at about 269 kIOPS, against about 142
+  per MDT in the converged SC26 run, and the storage hosts' CPUs mostly
+  idle. Reads reached about 5.2 GiB/s per storage host, near its 50 Gbps
+  NIC.
 
 `roce_onsite.py --bench layouts` runs one full IO500 per layout of the same
 hosts in one session (`ROCEPOOL_LAYOUTS=6c,4c,4+2,2+2`): `Nc` is N nodes
