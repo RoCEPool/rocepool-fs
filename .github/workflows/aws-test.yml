@@ -14,10 +14,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up"
+        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up; vivado = one host on the FPGA Developer AMI timing exiom-native-fiber's wide RoCE target (tools/aws_vivado.py)"
         default: efa
         type: choice
-        options: [efa, rxe, gpu]
+        options: [efa, rxe, gpu, vivado]
       type:
         description: instance type
         default: c5n.9xlarge
@@ -74,6 +74,9 @@ on:
       request_g_vcpus:
         description: "ask AWS to raise the on-demand G and VT vCPU quota (L-DB2E81BA: g5, g6, g6e, g7e, ...) in the region to this; empty = don't"
         default: ""
+      exiom_ref:
+        description: "vivado mode: branch or commit of RoCEPool/exiom-native-fiber"
+        default: main
       private_run:
         description: "run a private bundle (tools/aws_private_bundle.py) instead of run.sh: it arrives encrypted for this run's key, its output stays off the log, its reports leave encrypted"
         default: false
@@ -106,6 +109,7 @@ jobs:
                    "c6in.4xlarge": 0.907, "c6in.8xlarge": 1.814, "c7gn.16xlarge": 3.994, "c6gn.16xlarge": 2.765,
                    "m5dn.24xlarge": 6.528, "c5n.4xlarge": 0.864, "c5.4xlarge": 0.68, "m5.4xlarge": 0.768,
                    "m6i.4xlarge": 0.768, "c6i.4xlarge": 0.68, "r5.4xlarge": 1.008,
+                   "r6i.2xlarge": 0.504, "r6i.4xlarge": 1.008, "m6i.2xlarge": 0.384, "c6i.8xlarge": 1.36,
                    "i3en.12xlarge": 5.424, "i3en.24xlarge": 10.848, "i4i.32xlarge": 10.982,
                    "hpc6id.32xlarge": 5.70,  # hpc6id: us-east-2 (not offered in us-east-1)
                    "g6e.2xlarge": 2.242, "g6e.8xlarge": 4.529, "g6e.12xlarge": 10.493, "g6.8xlarge": 2.014, "g5.8xlarge": 2.448,
@@ -135,6 +139,7 @@ jobs:
           print(f"::notice title=cost ceiling::{n} x {t}, at most ${worst:.2f} ({h} h self-delete)")
           PY
       - name: what this account may do (dry runs, nothing is created)
+        if: ${{ inputs.mode != 'vivado' }}
         run: |
           set +e +o pipefail   # every check runs and reports, denied or not
           t="${{ inputs.type }}"
@@ -297,8 +302,42 @@ jobs:
           v=$(python3 -c 'import importlib.util as u; s=u.spec_from_file_location("k", "tools/kvcache_e2e.py"); m=u.module_from_spec(s); s.loader.exec_module(m); print(m.VLLM_SPEC.split("==")[1])')
           git -c advice.detachedHead=false clone -q --depth 1 --branch "v$v" https://github.com/vllm-project/vllm.git /tmp/vllm-src
           VLLM_SRC=/tmp/vllm-src python3 tests/test_kvcache_e2e.py -v VllmCommandLine VllmEnvironment VllmFlags RootCause
+      - name: vivado -- the FPGA Developer AMI here, a dry run (nothing is created)
+        if: ${{ inputs.mode == 'vivado' }}
+        run: python3 -u tools/aws_vivado.py probe --region "${{ inputs.region }}" --type "${{ inputs.type }}"
+      - name: vivado -- the Verilog and scripts of exiom-native-fiber's wide RoCE target
+        if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
+        run: |
+          set -e
+          git clone -q https://github.com/RoCEPool/exiom-native-fiber.git "$RUNNER_TEMP/exiom"
+          git -C "$RUNNER_TEMP/exiom" checkout -q "${{ inputs.exiom_ref }}"
+          echo "::notice title=exiom-native-fiber::$(git -C "$RUNNER_TEMP/exiom" log --oneline -1)"
+          python3 -m venv "$RUNNER_TEMP/venv"   # the system Python takes no pip installs (PEP 668)
+          "$RUNNER_TEMP/venv/bin/pip" install -q setuptools
+          (cd "$RUNNER_TEMP" && wget -q https://raw.githubusercontent.com/enjoy-digital/litex/master/litex_setup.py \
+            && "$RUNNER_TEMP/venv/bin/python" litex_setup.py --clone-depth=1 init install > litex_setup.log 2>&1 \
+            || { tail -30 litex_setup.log; exit 1; })
+          (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --out "$RUNNER_TEMP/vivado_job")
+          du -sh "$RUNNER_TEMP/vivado_job"
+      - name: vivado -- run on AWS
+        if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          rc=0
+          python3 -u tools/aws_vivado.py run --run-id "$RUN_ID" --region "${{ inputs.region }}" --type "${{ inputs.type }}" \
+            --bundle "$RUNNER_TEMP/vivado_job" --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" \
+            --progress-every 150 --progress-hook "bash tools/aws_push_reports.sh $RUN_ID" 2>&1 | tee aws_run.log || rc=$?
+          if [ -d "aws_runs/$RUN_ID/job" ]; then
+            (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --parse --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job") \
+              | tee "aws_runs/$RUN_ID/summary.txt" || true
+            echo "::notice title=vivado::$(sed 's/%/%25/g' "aws_runs/$RUN_ID/summary.txt" | awk '{printf "%s%%0A", $0}')"
+          fi
+          echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit $rc
       - name: run on AWS
-        if: ${{ !inputs.probe_only }}
+        if: ${{ !inputs.probe_only && inputs.mode != 'vivado' }}
         env:
           CMD: ${{ inputs.command }}
           LAYOUTS: ${{ inputs.layouts }}
