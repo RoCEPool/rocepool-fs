@@ -330,6 +330,10 @@ class EpsChoiceTests(unittest.TestCase):
               "\t\tmax_qp:\t\t\t\t1024\n\t\tmax_qp_wr:\t\t\t4096\n"
         self.assertEqual(max_qp_of(out), 1024)
         self.assertIsNone(max_qp_of("No IB devices found\n"))
+        from tools.procstat import devinfo_fields   # the registration limits (efa_max_mr, efa_max_mr_size)
+        out += "\t\tmax_mr:\t\t\t\t262144\n\t\tmax_mr_size_x:\t\t\tjunk\n"
+        self.assertEqual(devinfo_fields(out, ("max_mr", "max_mr_size")), {"max_mr_size": 0x1000000000, "max_mr": 262144})
+        self.assertEqual(devinfo_fields("No IB devices found\n", ("max_mr",)), {})
 
 
 class TransportIsOfiTests(unittest.TestCase):

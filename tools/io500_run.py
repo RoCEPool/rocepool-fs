@@ -195,6 +195,24 @@ def dedicated_server_count(sfacts: list[dict], numa_nodes: int) -> int:
     return max(numa_nodes, k // max(1, numa_nodes) * max(1, numa_nodes))
 
 
+def endpoint_mismatches(servers: list[dict], snaps: list[dict]) -> list[dict]:
+    """servers given ROCE_OFI_SERVER_EPS whose own stats (a snapshot's
+    transport.endpoints, libfabric transports) say another count"""
+    out = []
+    for s in servers:
+        want = (s.get("env") or {}).get("ROCE_OFI_SERVER_EPS")
+        if not want:
+            continue
+        got = None
+        for sn in snaps:
+            v = (sn.get("servers") or {}).get(s["addr"])
+            if isinstance(v, dict) and isinstance(v.get("transport"), dict) and "endpoints" in v["transport"]:
+                got = v["transport"]["endpoints"]
+        if got is not None and got != int(want):
+            out.append({"addr": s["addr"], "set": int(want), "running": got})
+    return out
+
+
 def layout_name(storage: list[int], clients: list[int], n: int) -> str:
     """"6c" (every node both), "4c" (4 nodes both, the rest idle), "4+2"
     (4 client-only + 2 storage-only), or "3+2/1" when they partly overlap"""
@@ -1515,6 +1533,14 @@ def main() -> int:
             # misjudged as a hang
             s["log"] = os.path.join(work, f"{s['kind']}{s['node']}_{s['addr'].rsplit(':', 1)[1]}.log")
             senv = dict(env, **s.get("env", {}))
+            # what is set for this server goes to its host whatever its name:
+            # the ssh launch forwards only ROCEPOOL_* and a few ROCE_*, and
+            # dropped ROCE_OFI_SERVER_EPS (2+4, gh-46337858054: 12 endpoint
+            # threads per server, 72 on 48 vCPU, where 8 were set)
+            own = [k for k in s.get("env", {}) if not k.startswith("ROCEPOOL")]
+            if own:
+                force = [x for x in senv.get("ROCEPOOL_FORCE_ENV", "").split(",") if x]
+                senv["ROCEPOOL_FORCE_ENV"] = ",".join(dict.fromkeys(force + own))
             sargv = [py, "-u", helper, f"{s['kind']}-native", s["addr"]]
             s["cmd"], s["cmd_env"] = cluster.nodes[s["node"]].wrap(sargv, env=senv), senv  # job/io500.sh
             procs.append(cluster.popen(s["node"], sargv, senv,
@@ -1934,6 +1960,13 @@ def main() -> int:
                               "ost_tier": args.ost_tier, "ost_ram_cache_mib": ram_mib},
                       servers=servers, snapshots=[{"phase": p, **s} for p, s in snaps],
                       profiles=profiler.finish())
+        # what the servers say they run with, against what they were given:
+        # a setting dropped on its way to a host is a finding, not a silence
+        mism = endpoint_mismatches(servers, [s for _, s in snaps])
+        report["server_endpoints_check"] = {"ok": not mism, "mismatches": mism}
+        if mism:
+            print(f"== WARNING: {len(mism)} servers run with other endpoint counts than set: "
+                  + ", ".join(f"{m['addr']} {m['running']} (set {m['set']})" for m in mism[:6]), flush=True)
         if args.agent == "on":
             ags = []
             for node in cnodes:
