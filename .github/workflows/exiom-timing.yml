@@ -1,0 +1,45 @@
+name: exiom-timing
+# Nightly: when the wide data path of RoCEPool/exiom-native-fiber changed on its main branch in
+# the last 25 hours, its whole-chip Vivado timing runs once (aws-test in vivado mode, through
+# this repository's AWS credentials: one r6i.2xlarge, about $0.3–1, at most max_hours). The
+# aws-test run fails, and GitHub notifies, unless every configuration routes with WNS >= 0.
+on:
+  schedule:
+    - cron: "17 18 * * *"   # 03:17 in Tokyo
+  workflow_dispatch:
+    inputs:
+      force:
+        description: run even if nothing changed
+        default: false
+        type: boolean
+permissions:
+  actions: write
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: changes of the wide data path
+        id: changes
+        run: |
+          git clone -q https://github.com/RoCEPool/exiom-native-fiber.git exiom
+          paths="exiom/wide.py exiom/roce_wide.py exiom/eth_ports.py bench/fabric/vivado.py"
+          log=$(git -C exiom log --since="25 hours ago" --oneline -- $paths)
+          echo "$log"
+          if [ -n "$log" ] || [ "${{ inputs.force }}" = "true" ]; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git -C exiom rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "::notice title=exiom-timing::changes since yesterday, timing runs on $(git -C exiom log --oneline -1)"
+          else
+            echo "::notice title=exiom-timing::no change of the wide data path in 25 hours, nothing run"
+          fi
+      - name: whole-chip timing (aws-test, vivado mode)
+        if: steps.changes.outputs.run == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run aws-test.yml --repo "${{ github.repository }}" --ref main \
+            -f mode=vivado -f type=r6i.2xlarge -f nodes=1 -f max_hours=3 -f budget_usd=5 \
+            -f disk_gib=200 -f disk_mbps=125 -f disk_iops=3000 \
+            -f exiom_ref="${{ steps.changes.outputs.sha }}" -f vivado_configs=eth128_195,roce128_195 -f vivado_check=true
+          echo "::notice title=exiom-timing::aws-test started (vivado mode, exiom ${{ steps.changes.outputs.sha }})"

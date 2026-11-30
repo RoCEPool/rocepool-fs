@@ -77,6 +77,13 @@ on:
       exiom_ref:
         description: "vivado mode: branch or commit of RoCEPool/exiom-native-fiber"
         default: main
+      vivado_configs:
+        description: "vivado mode: configurations of bench/fabric/vivado.py, comma separated (roce128_195, roce64_390: the target alone; eth128_195: the whole chip with two 100G MACs)"
+        default: "eth128_195"
+      vivado_check:
+        description: "vivado mode: fail the run unless every configuration is routed with WNS >= 0"
+        default: false
+        type: boolean
       private_run:
         description: "run a private bundle (tools/aws_private_bundle.py) instead of run.sh: it arrives encrypted for this run's key, its output stays off the log, its reports leave encrypted"
         default: false
@@ -317,7 +324,8 @@ jobs:
           (cd "$RUNNER_TEMP" && wget -q https://raw.githubusercontent.com/enjoy-digital/litex/master/litex_setup.py \
             && "$RUNNER_TEMP/venv/bin/python" litex_setup.py --clone-depth=1 init install > litex_setup.log 2>&1 \
             || { tail -30 litex_setup.log; exit 1; })
-          (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --out "$RUNNER_TEMP/vivado_job")
+          (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --out "$RUNNER_TEMP/vivado_job" \
+            --configs "${{ inputs.vivado_configs }}")
           du -sh "$RUNNER_TEMP/vivado_job"
       - name: vivado -- run on AWS
         if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
@@ -333,6 +341,12 @@ jobs:
             (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --parse --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job") \
               | tee "aws_runs/$RUN_ID/summary.txt" || true
             echo "::notice title=vivado::$(sed 's/%/%25/g' "aws_runs/$RUN_ID/summary.txt" | awk '{printf "%s%%0A", $0}')"
+            if [ "${{ inputs.vivado_check }}" = "true" ] && ! (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" \
+                 bench/fabric/vivado.py --parse --check --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job" > /dev/null); then
+              echo "::error title=timing not met::$(tail -1 "aws_runs/$RUN_ID/summary.txt")"; rc=1
+            fi
+          elif [ "${{ inputs.vivado_check }}" = "true" ]; then
+            echo "::error title=timing not met::no reports came back"; rc=1
           fi
           echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $rc
