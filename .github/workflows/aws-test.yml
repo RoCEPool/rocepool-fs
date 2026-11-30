@@ -306,10 +306,12 @@ jobs:
           git clone -q https://github.com/RoCEPool/exiom-native-fiber.git "$RUNNER_TEMP/exiom"
           git -C "$RUNNER_TEMP/exiom" checkout -q "${{ inputs.exiom_ref }}"
           echo "::notice title=exiom-native-fiber::$(git -C "$RUNNER_TEMP/exiom" log --oneline -1)"
-          python3 -m pip install -q setuptools
+          python3 -m venv "$RUNNER_TEMP/venv"   # the system Python takes no pip installs (PEP 668)
+          "$RUNNER_TEMP/venv/bin/pip" install -q setuptools
           (cd "$RUNNER_TEMP" && wget -q https://raw.githubusercontent.com/enjoy-digital/litex/master/litex_setup.py \
-            && python3 litex_setup.py --clone-depth=1 init install --user > /dev/null)
-          (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. python3 bench/fabric/vivado.py --out "$RUNNER_TEMP/vivado_job")
+            && "$RUNNER_TEMP/venv/bin/python" litex_setup.py --clone-depth=1 init install > litex_setup.log 2>&1 \
+            || { tail -30 litex_setup.log; exit 1; })
+          (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --out "$RUNNER_TEMP/vivado_job")
           du -sh "$RUNNER_TEMP/vivado_job"
       - name: vivado -- run on AWS
         if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
@@ -322,7 +324,7 @@ jobs:
             --bundle "$RUNNER_TEMP/vivado_job" --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" \
             --progress-every 150 --progress-hook "bash tools/aws_push_reports.sh $RUN_ID" 2>&1 | tee aws_run.log || rc=$?
           if [ -d "aws_runs/$RUN_ID/job" ]; then
-            (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. python3 bench/fabric/vivado.py --parse --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job") \
+            (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --parse --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job") \
               | tee "aws_runs/$RUN_ID/summary.txt" || true
             echo "::notice title=vivado::$(sed 's/%/%25/g' "aws_runs/$RUN_ID/summary.txt" | awk '{printf "%s%%0A", $0}')"
           fi
