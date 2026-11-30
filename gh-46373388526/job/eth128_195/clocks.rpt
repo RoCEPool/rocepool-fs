@@ -1,0 +1,53 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Mon Nov 30 07:57:40 2026
+| Host              : ip-172-31-42-206 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_clock_interaction -file eth128_195/clocks.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Clock Interaction Report
+
+Clock Interaction Table
+-----------------------
+
+                                                                WNS                             TNS Failing  TNS Total    WNS Path         Clock-Pair           Inter-Clock          
+From Clock                      To Clock                        Clock Edges  WNS(ns)   TNS(ns)    Endpoints    Endpoints  Requirement(ns)  Classification       Constraints          
+------------------------------  ------------------------------  -----------  -------  --------  -----------  -----------  ---------------  -------------------  -------------------  
+GTYE4_CHANNEL_TXOUTCLKPCS[0]_2  GTYE4_CHANNEL_TXOUTCLKPCS[0]_2  rise - rise     2.12      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[0]_3  GTYE4_CHANNEL_TXOUTCLKPCS[0]_3  rise - rise     2.03      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[1]_2  GTYE4_CHANNEL_TXOUTCLKPCS[1]_2  rise - rise     2.12      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[1]_3  GTYE4_CHANNEL_TXOUTCLKPCS[1]_3  rise - rise     1.81      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[2]_2  GTYE4_CHANNEL_TXOUTCLKPCS[2]_2  rise - rise     1.78      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[2]_3  GTYE4_CHANNEL_TXOUTCLKPCS[2]_3  rise - rise     2.15      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[3]_2  GTYE4_CHANNEL_TXOUTCLKPCS[3]_2  rise - rise     1.63      0.00            0           34             3.10  Clean                Timed                
+GTYE4_CHANNEL_TXOUTCLKPCS[3]_3  GTYE4_CHANNEL_TXOUTCLKPCS[3]_3  rise - rise     1.92      0.00            0           34             3.10  Clean                Timed                
+init_clk                        init_clk                        rise - rise     8.28      0.00            0          842            10.00  Clean                Partial False Path   
+init_clk                        rxoutclk_out[0]_2                                                         0            5                   Ignored              False Path           
+init_clk                        rxoutclk_out[0]_3                                                         0            5                   Ignored              Asynchronous Groups  
+init_clk                        txoutclk_out[0]_2                                                         0            5                   Ignored              False Path           
+init_clk                        txoutclk_out[0]_3                                                         0            5                   Ignored              Asynchronous Groups  
+rxoutclk_out[0]_2               init_clk                                                                  0            5                   Ignored              False Path           
+rxoutclk_out[0]_2               rxoutclk_out[0]_2               rise - rise     0.93      0.00            0          973             3.10  Clean                Partial False Path   
+rxoutclk_out[0]_2               txoutclk_out[0]_2                                                         0            5                   Ignored              False Path           
+rxoutclk_out[0]_3               init_clk                                                                  0            5                   Ignored              Asynchronous Groups  
+rxoutclk_out[0]_3               rxoutclk_out[0]_3               rise - rise     1.25      0.00            0          973             3.10  Clean                Partial False Path   
+rxoutclk_out[0]_3               txoutclk_out[0]_3                                                         0            5                   Ignored              False Path           
+sys_clk                         sys_clk                         rise - rise    -2.20  -1601.52         1477        73536             5.12  Clean                Timed                
+sys_clk                         txoutclk_out[0]_2               rise - rise    -2.42    -43.18           18           18       Unexpanded  No Common Clock      Timed (unsafe)       
+sys_clk                         txoutclk_out[0]_3                                                         0           18                   Ignored              Asynchronous Groups  
+txoutclk_out[0]_2               init_clk                                                                  0            8                   Ignored              False Path           
+txoutclk_out[0]_2               rxoutclk_out[0]_2                                                         0            1                   Ignored              False Path           
+txoutclk_out[0]_2               sys_clk                         rise - rise    -2.44  -2294.14         1054         1054       Unexpanded  No Common Clock      Timed (unsafe)       
+txoutclk_out[0]_2               txoutclk_out[0]_2               rise - rise    -0.03     -0.03            1        17327             3.10  Clean                Partial False Path   
+txoutclk_out[0]_3               init_clk                                                                  0            8                   Ignored              Asynchronous Groups  
+txoutclk_out[0]_3               rxoutclk_out[0]_3                                                         0            1                   Ignored              False Path           
+txoutclk_out[0]_3               sys_clk                                                                   0         1055                   Ignored              Asynchronous Groups  
+txoutclk_out[0]_3               txoutclk_out[0]_3               rise - rise     0.02      0.00            0        17333             3.10  Clean                Partial False Path   
+
+

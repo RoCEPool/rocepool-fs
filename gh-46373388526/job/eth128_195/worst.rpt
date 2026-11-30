@@ -1,0 +1,89 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Mon Nov 30 07:57:40 2026
+| Host              : ip-172-31-42-206 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 1 -nworst 1 -sort_by slack -file eth128_195/worst.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (VIOLATED) :        -2.442ns  (required time - arrival time)
+  Source:                 eth_rxport0_dropped_reg[19]/C
+                            (rising edge-triggered cell FDRE clocked by txoutclk_out[0]_2  {rise@0.000ns fall@1.551ns period=3.103ns})
+  Destination:            part_reg[8]/D
+                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.560ns period=5.120ns})
+  Path Group:             sys_clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            0.001ns  (sys_clk rise@102.400ns - txoutclk_out[0]_2 rise@102.399ns)
+  Data Path Delay:        3.851ns  (logic 0.445ns (11.555%)  route 3.406ns (88.445%))
+  Logic Levels:           3  (LUT4=1 LUT5=1 LUT6=1)
+  Clock Path Skew:        1.429ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    3.081ns = ( 105.481 - 102.400 ) 
+    Source Clock Delay      (SCD):    1.651ns = ( 104.050 - 102.399 ) 
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.046ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.060ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      1.436ns (routing 0.408ns, distribution 1.028ns)
+  Clock Net Delay (Destination): 2.386ns (routing 1.376ns, distribution 1.010ns)
+  Clock Domain Crossing:  Inter clock paths are considered valid unless explicitly excluded by timing constraints such as set_clock_groups or set_false_path.
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock txoutclk_out[0]_2 rise edge)
+                                                    102.399   102.399 r  
+    GTYE4_CHANNEL_X0Y0   GTYE4_CHANNEL                0.000   102.399 r  cmac_usplus_0/inst/cmac_usplus_0_gt_i/inst/gen_gtwizard_gtye4_top.cmac_usplus_0_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_channel_container[0].gen_enabled_channel.gtye4_channel_wrapper_inst/channel_inst/gtye4_channel_gen.gen_gtye4_channel_inst[0].GTYE4_CHANNEL_PRIM_INST/TXOUTCLK
+                         net (fo=2, routed)           0.085   102.484    cmac_usplus_0/inst/cmac_gtwiz_userclk_tx_inst/txoutclk_out[0]
+    BUFG_GT_X0Y6         BUFG_GT (Prop_BUFG_GT_I_O)
+                                                      0.130   102.614 r  cmac_usplus_0/inst/cmac_gtwiz_userclk_tx_inst/gen_gtwiz_userclk_tx_main.bufg_gt_usrclk_inst/O
+    X0Y1 (CLOCK_ROOT)    net (fo=4954, routed)        1.436   104.050    eth0_clk
+    SLICE_X14Y103        FDRE                                         r  eth_rxport0_dropped_reg[19]/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X14Y103        FDRE (Prop_DFF_SLICEL_C_Q)
+                                                      0.079   104.129 r  eth_rxport0_dropped_reg[19]/Q
+                         net (fo=2, routed)           1.585   105.715    eth_rxport0_dropped_reg[19]
+    SLICE_X14Y100        LUT4 (Prop_B6LUT_SLICEL_I1_O)
+                                                      0.148   105.863 r  part[8]_i_9/O
+                         net (fo=1, routed)           0.882   106.745    part[8]_i_9_n_0
+    SLICE_X14Y100        LUT5 (Prop_C6LUT_SLICEL_I4_O)
+                                                      0.096   106.841 r  part[8]_i_3/O
+                         net (fo=1, routed)           0.890   107.731    part[8]_i_3_n_0
+    SLICE_X14Y100        LUT6 (Prop_D6LUT_SLICEL_I1_O)
+                                                      0.122   107.853 r  part[8]_i_1/O
+                         net (fo=1, routed)           0.049   107.902    p_585_out[8]
+    SLICE_X14Y100        FDRE                                         r  part_reg[8]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock sys_clk rise edge)  102.400   102.400 r  
+    BH26                                              0.000   102.400 r  sys_clk (IN)
+                         net (fo=0)                   0.000   102.400    sys_clk_IBUF_inst/I
+    BH26                 INBUF (Prop_INBUF_HPIOB_M_PAD_O)
+                                                      0.385   102.785 r  sys_clk_IBUF_inst/INBUF_INST/O
+                         net (fo=1, routed)           0.000   102.785    sys_clk_IBUF_inst/OUT
+    BH26                 IBUFCTRL (Prop_IBUFCTRL_HPIOB_M_I_O)
+                                                      0.000   102.785 r  sys_clk_IBUF_inst/IBUFCTRL_INST/O
+                         net (fo=1, routed)           0.286   103.071    sys_clk_IBUF
+    BUFGCE_X0Y94         BUFGCE (Prop_BUFCE_BUFGCE_I_O)
+                                                      0.024   103.095 r  sys_clk_IBUF_BUFG_inst/O
+    X1Y1 (CLOCK_ROOT)    net (fo=36976, routed)       2.386   105.481    sys_clk_IBUF_BUFG
+    SLICE_X14Y100        FDRE                                         r  part_reg[8]/C
+                         clock pessimism              0.000   105.481    
+                         clock uncertainty           -0.046   105.434    
+    SLICE_X14Y100        FDRE (Setup_DFF_SLICEL_C_D)
+                                                      0.025   105.459    part_reg[8]
+  -------------------------------------------------------------------
+                         required time                        105.459    
+                         arrival time                        -107.902    
+  -------------------------------------------------------------------
+                         slack                                 -2.442    
+
+
+
+

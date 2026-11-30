@@ -1,0 +1,5 @@
+create_clock -period 5.1200 -name sys_clk [get_ports sys_clk]
+create_clock -period 10.000 -name init_clk [get_ports init_clk]
+create_clock -period 6.206 -name gt0_ref [get_ports gt0_refclk_p]
+create_clock -period 6.206 -name gt1_ref [get_ports gt1_refclk_p]
+set_clock_groups -asynchronous -group [get_clocks sys_clk] -group [get_clocks init_clk] -group [get_clocks -include_generated_clocks gt0_ref] -group [get_clocks -include_generated_clocks gt1_ref]
