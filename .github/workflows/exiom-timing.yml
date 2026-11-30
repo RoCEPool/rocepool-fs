@@ -1,11 +1,11 @@
 name: exiom-timing
-# Nightly: when the wide data path of RoCEPool/exiom-native-fiber changed on its main branch in
-# the last 25 hours, its whole-chip Vivado timing runs once (aws-test in vivado mode, through
+# Weekly: when the wide data path of RoCEPool/exiom-native-fiber changed on its main branch in
+# the last week (7 days and an hour), its whole-chip Vivado timing runs once (aws-test in vivado mode, through
 # this repository's AWS credentials: one r6i.2xlarge, about $0.3–1, at most max_hours). The
 # aws-test run fails, and GitHub notifies, unless every configuration routes with WNS >= 0.
 on:
   schedule:
-    - cron: "17 18 * * *"   # 03:17 in Tokyo
+    - cron: "17 18 * * 0"   # Mondays 03:17 in Tokyo
   workflow_dispatch:
     inputs:
       force:
@@ -24,14 +24,14 @@ jobs:
         run: |
           git clone -q https://github.com/RoCEPool/exiom-native-fiber.git exiom
           paths="exiom/wide.py exiom/roce_wide.py exiom/eth_ports.py bench/fabric/vivado.py"
-          log=$(git -C exiom log --since="25 hours ago" --oneline -- $paths)
+          log=$(git -C exiom log --since="169 hours ago" --oneline -- $paths)
           echo "$log"
           if [ -n "$log" ] || [ "${{ inputs.force }}" = "true" ]; then
             echo "run=1" >> "$GITHUB_OUTPUT"
             echo "sha=$(git -C exiom rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-            echo "::notice title=exiom-timing::changes since yesterday, timing runs on $(git -C exiom log --oneline -1)"
+            echo "::notice title=exiom-timing::changes this week, timing runs on $(git -C exiom log --oneline -1)"
           else
-            echo "::notice title=exiom-timing::no change of the wide data path in 25 hours, nothing run"
+            echo "::notice title=exiom-timing::no change of the wide data path this week, nothing run"
           fi
       - name: whole-chip timing (aws-test, vivado mode)
         if: steps.changes.outputs.run == '1'
