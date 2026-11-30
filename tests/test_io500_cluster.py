@@ -431,6 +431,12 @@ class IO500ClusterTests(unittest.TestCase):
         # the storage host's cores split between its 4 servers' endpoints
         cores = os.cpu_count()
         self.assertEqual(sorted(report["server_endpoints"].values()), [max(2, cores // 4)] * 4)
+        # and it reaches the storage host: the launch over ssh (the rehearsal's
+        # sshd starts each command in a clean environment, as sshd does)
+        # carries it -- it did not on AWS (gh-46337858054)
+        for srv in report["servers"]:
+            self.assertIn(f"ROCE_OFI_SERVER_EPS={max(2, cores // 4)}", srv["cmd"][-1], srv["cmd"])
+        self.assertTrue(report["server_endpoints_check"]["ok"], report["server_endpoints_check"])
         self.assertEqual(sorted(int(s["env"]["ROCEPOOL_PIN_OFFSET"]) for s in report["servers"]),
                          [j * cores // 4 for j in range(4)])   # each its own start in the host's cores
         # the rehearsed hosts share one kernel: each host's procstat sees every
@@ -549,6 +555,16 @@ class NodeSetTests(unittest.TestCase):
         self.assertEqual(k([{"cores": 8}], 1), 1)                    # small hosts: as before
         self.assertEqual(k([{"cores": 96}, {"cores": 32}], 1), 2)    # the smallest storage host decides
         self.assertEqual(k([], 1), 1)
+
+    def test_endpoint_mismatches(self):
+        from tools.io500_run import endpoint_mismatches
+        servers = [{"addr": "a:1", "env": {"ROCE_OFI_SERVER_EPS": "8"}}, {"addr": "b:1", "env": {"ROCE_OFI_SERVER_EPS": "8"}},
+                   {"addr": "c:1", "env": {}}]
+        snaps = [{"servers": {"a:1": {"transport": {"endpoints": 12}}, "b:1": {"transport": {"endpoints": 8}},
+                              "c:1": {"transport": {"endpoints": 12}}}},
+                 {"servers": {"a:1": {"error": "peer unreachable"}}}]
+        self.assertEqual(endpoint_mismatches(servers, snaps), [{"addr": "a:1", "set": 8, "running": 12}])
+        self.assertEqual(endpoint_mismatches(servers, [{"servers": {"a:1": {"kind": "ost"}}}]), [])  # softverbs: no count
 
     def test_hostfile_holds_the_client_nodes_only(self):
         import tempfile

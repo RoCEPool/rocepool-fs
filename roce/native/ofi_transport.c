@@ -521,7 +521,26 @@ struct bufpool {
     uint64_t registered_bytes;
     struct pchunk *chunks;
     uint32_t nchunks;
+    int capped;   /* the NIC refused more registered memory: the pool stays at n */
 };
+static _Atomic unsigned long long g_pool_refusals;   /* registrations refused, all pools */
+
+/* the NIC refused this pool's next registration (EFA: REG_MR -ENOMEM when
+ * a host's registered memory runs out -- 2+4 on i3en.12xlarge with 6
+ * servers a host, gh-46337858054): the pool keeps what it has. Retrying
+ * every 50 ms (pool_get's wait) only filled the kernel log, and the threads
+ * waiting for a buffer the pool's sizing had promised them waited 30 s */
+static void pool_cap(struct bufpool *p, const char *why) {  /* caller holds p->lock */
+    atomic_fetch_add(&g_pool_refusals, 1);
+    if (p->capped || !p->n) return;
+    p->capped = 1;
+    p->max = p->n;
+    fprintf(stderr, "ofi_transport: %s at %u buffers (%llu MiB registered): this pool stays at that size\n", why, p->n,
+            (unsigned long long)(p->registered_bytes >> 20));
+}
+static int pool_low(struct bufpool *p) {
+    return p && p->capped && __atomic_load_n(&p->nfree, __ATOMIC_RELAXED) < 2;
+}
 static struct bufpool *g_pools;
 static pthread_mutex_t g_pools_lk = PTHREAD_MUTEX_INITIALIZER;
 
@@ -553,6 +572,16 @@ static int pool_grow(struct bufpool *p) {  /* caller holds p->lock */
     uint32_t k = p->max - p->n;
     if (k > 4) k = 4;
     if (!k) return -1;
+    /* ROCE_TEST_POOL_REG_LIMIT=N: a server pool's registrations fail past N
+     * frames -- the NIC refusing memory (EFA: REG_MR -ENOMEM, 2+4 on
+     * i3en.12xlarge, gh-46337858054), for tests */
+    static long reg_limit = -2;
+    if (reg_limit == -2) { const char *e = getenv("ROCE_TEST_POOL_REG_LIMIT"); reg_limit = e && *e ? atol(e) : -1; }
+    if (reg_limit >= 0 && p->role == POOL_SERVER && p->n + k > (uint32_t)reg_limit) {
+        set_error("fi_mr_reg: Cannot allocate memory (ROCE_TEST_POOL_REG_LIMIT)");
+        pool_cap(p, "the NIC refused more memory (ROCE_TEST_POOL_REG_LIMIT)");
+        return -1;
+    }
     size_t len = p->frame * k;
     void *base = NULL;
     if (p->role == POOL_SERVER && g_chunk_alloc) base = g_chunk_alloc(len, g_chunk_user);
@@ -566,7 +595,11 @@ static int pool_grow(struct bufpool *p) {  /* caller holds p->lock */
     if (!base) {
         base = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (base == MAP_FAILED) { set_error("mmap %zu: %s", len, strerror(errno)); return -1; }
-        if (mr_reg(p->d, base, len, &c.mr, &c.desc, &key)) { munmap(base, len); return -1; }
+        if (mr_reg(p->d, base, len, &c.mr, &c.desc, &key)) {
+            munmap(base, len);
+            pool_cap(p, "the NIC refused more registered memory");
+            return -1;
+        }
     }
     if (p->role == POOL_SERVER && g_chunk_notify) g_chunk_notify(base, len, g_chunk_user);
     c.base = base;
@@ -687,10 +720,13 @@ void roce_bufpool_stats(uint64_t *registered_bytes, uint32_t *buffers, uint32_t 
 }
 
 static __thread struct bufpool *tl_reply_pool;
+struct worker;
+static __thread struct worker *tl_defer_ok;  /* this thread's worker: it can hold replies */
+static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int timeout_ms);
 void *roce_reply_alloc(size_t len) {
     struct bufpool *p = tl_reply_pool;
     if (p && len > SMALL_FRAME - REP_HDR && len + HEADROOM <= p->frame) {
-        struct rbuf *b = pool_get(p, 30000);
+        struct rbuf *b = worker_pool_get(tl_defer_ok, p, 30000);
         if (b) return b->addr + HEADROOM;
     }
     return malloc(len ? len : 1);
@@ -1738,7 +1774,6 @@ static __thread roce_reply_ready_fn tl_defer_fn;
 static __thread roce_reply_fill_fn tl_defer_fill;
 static __thread void *tl_defer_obj;
 static __thread uint64_t tl_defer_token;
-static __thread struct worker *tl_defer_ok;  /* this thread's worker: it can hold replies */
 
 struct roce_server {
     roce_request_handler handler;
@@ -1869,6 +1904,27 @@ static void big_reap(struct worker *w) {
     tl_nbig = k;
 }
 
+/* A buffer for an endpoint thread. What the thread holds itself -- its
+ * large replies in flight, its replies held for a tier read -- comes back
+ * only through its own reaping: waiting on the pool's condition alone, it
+ * waited 30 s for itself once the pool could not grow (the NIC refusing
+ * registrations). So it reaps while it waits, as tx_slot does. */
+static __thread int tl_reaping;   /* in defer_reap: not again from inside it */
+static void defer_reap(struct worker *w, int all);
+static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int timeout_ms) {
+    struct rbuf *b = pool_get(p, 0);
+    if (b || !w) return b ? b : pool_get(p, timeout_ms);
+    long end = now_ms() + timeout_ms;
+    for (;;) {
+        big_reap(w);
+        if (tl_tx) tx_reap(w);
+        if (!tl_reaping) defer_reap(w, 0);
+        if ((b = pool_get(p, 0))) return b;
+        if (now_ms() > end) { set_error("buffer pool exhausted"); return NULL; }
+        if (ep_wait(w->e, 1, -1) == -1) return NULL;   /* progresses the sends' completions */
+    }
+}
+
 /* Send a reply (hdr + payload) to `to`. Releases the peer (peer_admit's
  * hold) once the reply has left -- later, for a reply sent async. Returns
  * 2 when it keeps `resp` (a large reply in flight: the caller must not
@@ -1910,14 +1966,14 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
         desc = tl_small ? tl_small_desc : e->small_desc;
         if (rlen) memcpy(start + REP_HDR, resp, rlen);
     } else {
-        own = pool_get(w->pool, 30000);
+        own = worker_pool_get(w, w->pool, 30000);
         if (!own) { peer_release(w->s, to); return -1; }
         start = own->addr;
         desc = own->desc;
         memcpy(start + REP_HDR, resp, rlen);
     }
     memcpy(start, &h, REP_HDR);
-    if (rlen + REP_HDR > SMALL_FRAME && (pooled || own) && tl_nbig < w->s->big_tx) {
+    if (rlen + REP_HDR > SMALL_FRAME && (pooled || own) && tl_nbig < w->s->big_tx && !pool_low(w->pool)) {
         struct bigtx *b = calloc(1, sizeof(*b));
         if (b && !do_send(e, start, REP_HDR + rlen, desc, to, &b->op)) {
             b->own = own;
@@ -1981,7 +2037,8 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
 int roce_server_defer_reply(roce_reply_ready_fn ready, void *obj, uint64_t token, size_t reply_len) {
     if (!tl_defer_ok || !tl_tx) return -1;
     if (reply_len + REP_HDR > SMALL_FRAME &&
-        (reply_len > tl_defer_ok->s->max_frame || tl_dq_big >= tl_defer_ok->s->defer_big)) return -1;
+        (reply_len > tl_defer_ok->s->max_frame || tl_dq_big >= tl_defer_ok->s->defer_big ||
+         pool_low(tl_defer_ok->pool))) return -1;   /* a capped pool nearly empty: read it now, hold nothing */
     if (tl_dq_n >= DEFER_MAX) { __atomic_add_fetch(&tl_defer_ok->st_defer_full, 1, __ATOMIC_RELAXED); return -1; }
     tl_defer_fn = ready;
     tl_defer_fill = NULL;
@@ -1996,6 +2053,8 @@ void roce_server_defer_fill(roce_reply_fill_fn fill) { tl_defer_fill = fill; }
  * server could not handle it -- when it never will be); with `all`, wait
  * for every one (the worker stopping) */
 static void defer_reap(struct worker *w, int all) {
+    if (tl_reaping) return;
+    tl_reaping = 1;
     long end = all ? now_ms() + 2000 : 0;
     for (;;) {
         int k = 0;
@@ -2019,7 +2078,7 @@ static void defer_reap(struct worker *w, int all) {
             free(d);
         }
         tl_dq_n = k;
-        if (!all || !tl_dq_n) return;
+        if (!all || !tl_dq_n) { tl_reaping = 0; return; }
         ep_wait(w->e, 1, -1);
         tx_reap(w);
     }
@@ -2057,7 +2116,7 @@ static void handle_slot_admitted(struct worker *w, int i, const struct req_hdr *
     const uint8_t *frame = msg + REQ_HDR;
     struct rbuf *fb = NULL;
     if (h.nsrc) {
-        fb = pool_get(w->pool, 30000);
+        fb = worker_pool_get(w, w->pool, 30000);
         if (!fb) { send_reply(w, to, h.tag, 2, NULL, 0); return; }
         /* like the RC transport: the inline part is placed so that the
          * first bulk source (a PUT's or WRITE_AT's data) starts on a page
@@ -2069,7 +2128,7 @@ static void handle_slot_admitted(struct worker *w, int i, const struct req_hdr *
         memcpy(fbase, msg + REQ_HDR, h.inline_len);
         /* pipelined: the reads complete into the pull's own ops, and the
          * thread goes on to the next request (pulls_reap serves this one) */
-        struct pull *pl = w->s->pull_pipe > 1 ? calloc(1, sizeof(*pl)) : NULL;
+        struct pull *pl = w->s->pull_pipe > 1 && !pool_low(w->pool) ? calloc(1, sizeof(*pl)) : NULL;
         struct op stack_ops[RT_MAX_SRC];
         struct op *ops = pl ? pl->ops : stack_ops;
         struct op *pp[RT_MAX_SRC];
@@ -2767,7 +2826,8 @@ size_t roce_server_stats_json(roce_server_t *s, char *out, size_t out_len) {
                      "\"pull_local_n\": %llu, \"pull_local_ns\": %llu, \"pull_local_bytes\": %llu, "
                      "\"pull_remote_n\": %llu, \"pull_remote_ns\": %llu, \"pull_remote_bytes\": %llu, "
                      "\"deferred_replies\": %llu, \"defer_full\": %llu, "
-                     "\"pull_pipeline\": %d, \"pull_pipeline_max\": %llu, \"big_replies\": %d, \"big_replies_async\": %llu",
+                     "\"pull_pipeline\": %d, \"pull_pipeline_max\": %llu, \"big_replies\": %d, \"big_replies_async\": %llu, "
+                     "\"pool_registrations_refused\": %llu",
                      s->nw, threads, (unsigned long long)r, (unsigned long long)q, (unsigned long long)b,
                      (unsigned long long)tw, (unsigned long long)as, (unsigned long long)rf, (unsigned long long)up,
                      (unsigned long long)ad, (unsigned long long)hd, (unsigned long long)sd, (unsigned long long)rp,
@@ -2775,7 +2835,8 @@ size_t roce_server_stats_json(roce_server_t *s, char *out, size_t out_len) {
                      (unsigned long long)pn[0], (unsigned long long)pns[0], (unsigned long long)pb[0],
                      (unsigned long long)pn[1], (unsigned long long)pns[1], (unsigned long long)pb[1],
                      (unsigned long long)df, (unsigned long long)dff,
-                     s->pull_pipe, (unsigned long long)ppm, s->big_tx, (unsigned long long)bga);
+                     s->pull_pipe, (unsigned long long)ppm, s->big_tx, (unsigned long long)bga,
+                     (unsigned long long)atomic_load(&g_pool_refusals));
     return n > 0 && (size_t)n < out_len ? (size_t)n : 0;
 }
 

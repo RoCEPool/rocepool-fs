@@ -311,7 +311,8 @@ ts = [threading.Thread(target=work, args=(t,)) for t in range(nthreads)]
 dt = time.time() - t0
 st = json.loads(RoCETransport().send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
 print("RESULT " + json.dumps({"bad": bad, "seconds": round(dt, 2), "async_tier_reads": st.get("async_tier_reads"),
-                              "tier_reads": st.get("tier_reads"), "deferred": st["transport"].get("deferred")}))
+                              "tier_reads": st.get("tier_reads"), "deferred": st["transport"].get("deferred"),
+                              "refused": st["transport"].get("pool_registrations_refused")}))
 '''
 
 
@@ -355,6 +356,21 @@ class OfiLargeTierReadTests(unittest.TestCase):
         line = next((ln for ln in r.stdout.splitlines() if ln.startswith("RESULT ")), None)
         self.assertIsNotNone(line, r.stdout + r.stderr)
         return json.loads(line[7:])
+
+    def test_a_pool_the_nic_will_not_grow_does_not_stall(self):
+        # 2+4 on i3en.12xlarge (gh-46337858054): 6 servers a host, EFA
+        # refused registrations (REG_MR -ENOMEM) mid-run; an endpoint thread
+        # then waited 30 s on the pool for buffers only it could free (its
+        # own large replies in flight and held ones), every request, and the
+        # clients timed out. Here the pool may not grow past 4 frames
+        # (ROCE_TEST_POOL_REG_LIMIT): the same 36 x 1 MiB + pieces, 12
+        # clients, every byte right and no wait of seconds.
+        for lim in ("8", "4"):
+            r = self.run_once(23620 + int(lim), {"ROCE_TEST_POOL_REG_LIMIT": lim})
+            print(f"\n    pool capped at {lim} frames: {r}", file=sys.stderr)
+            self.assertEqual(r["bad"], [])
+            self.assertGreater(r["refused"], 0)
+            self.assertLess(r["seconds"], 5.0)
 
     def test_large_tier_reads_overlap(self):
         held = self.run_once(23600, {})

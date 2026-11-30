@@ -170,6 +170,42 @@ def efa_max_qp() -> int | None:
     return min(qps) if qps else None
 
 
+def efa_mr_limits() -> dict:
+    """What an EFA device lets a host register (ibv_devinfo -v: max_mr,
+    max_mr_size), the smallest of the host's devices. 2+4 on i3en.12xlarge
+    (gh-46337858054) ran out of registrations mid-run (REG_MR -ENOMEM) with
+    6 servers a host; these sizes are what to budget against. {} without EFA."""
+    import subprocess
+    base = "/sys/class/infiniband"
+    try:
+        devs = [d for d in os.listdir(base)
+                if os.path.basename(os.path.realpath(os.path.join(base, d, "device", "driver"))) == "efa"]
+    except OSError:
+        return {}
+    out: dict = {}
+    for d in devs:
+        try:
+            r = subprocess.run(["ibv_devinfo", "-v", "-d", d], capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        for k, v in devinfo_fields(r.stdout, ("max_mr", "max_mr_size")).items():
+            out[k] = min(out.get(k, v), v)
+    return out
+
+
+def devinfo_fields(devinfo: str, names: tuple) -> dict:
+    """integer fields (decimal or 0x hex) of `ibv_devinfo -v` output"""
+    out = {}
+    for line in devinfo.splitlines():
+        k, _, v = line.strip().partition(":")
+        if k.strip() in names:
+            try:
+                out[k.strip()] = int(v.strip().split()[0], 0)
+            except (ValueError, IndexError):
+                pass
+    return out
+
+
 def max_qp_of(devinfo: str) -> int | None:
     """max_qp from `ibv_devinfo -v` output"""
     for line in devinfo.splitlines():
@@ -205,6 +241,8 @@ def facts(ip: str | None) -> dict:
     except Exception:  # noqa: BLE001
         pass
     out["efa_max_qp"] = efa_max_qp()
+    mr = efa_mr_limits()
+    out["efa_max_mr"], out["efa_max_mr_size"] = mr.get("max_mr"), mr.get("max_mr_size")
     out["efa_devices"] = len(efa_devices())
     if ip:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
