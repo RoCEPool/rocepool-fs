@@ -1,0 +1,44 @@
+{
+  "roce128_195": {
+    "bytes_per_beat": 128,
+    "target_mhz": 195.3125,
+    "stage": "routed",
+    "wns": 0.587,
+    "tns": 0.0,
+    "failing": 0,
+    "fmax_mhz": 220.6,
+    "met": true,
+    "gbps": 200.0,
+    "LUT": 34512.0,
+    "FF": 23037.0,
+    "LUTRAM": 1721.0,
+    "BRAM": 62.0,
+    "worst": {
+      "source": "dest_consume_reg[0]/C",
+      "destination": "slow_dat_reg[159]/CE",
+      "levels": "5  (BUFGCE=1 LUT2=1 MUXF7=1 MUXF8=1 RAMD64E=1)",
+      "data_path": "4.428ns  (logic 0.494ns (11.156%)  route 3.934ns (88.844%))"
+    }
+  },
+  "roce64_390": {
+    "bytes_per_beat": 64,
+    "target_mhz": 390.625,
+    "stage": "routed",
+    "wns": -0.792,
+    "tns": -3469.592,
+    "failing": 10690,
+    "fmax_mhz": 298.3,
+    "met": false,
+    "gbps": 152.7,
+    "LUT": 23028.0,
+    "FF": 17249.0,
+    "LUTRAM": 1097.0,
+    "BRAM": 33.0,
+    "worst": {
+      "source": "fsm0_state_reg[2]_replica/C",
+      "destination": "pt_reg_1_bram_0/ADDRBWRADDR[14]",
+      "levels": "14  (CARRY8=6 LUT2=2 LUT5=1 LUT6=3 MUXF7=1 MUXF8=1)",
+      "data_path": "2.998ns  (logic 1.400ns (46.697%)  route 1.598ns (53.303%))"
+    }
+  }
+}

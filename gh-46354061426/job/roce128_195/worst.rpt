@@ -1,0 +1,80 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Mon Nov 30 04:53:11 2026
+| Host              : ip-172-31-1-43 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 1 -nworst 1 -sort_by slack -file roce128_195/worst.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             0.587ns  (required time - arrival time)
+  Source:                 dest_consume_reg[0]/C
+                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.560ns period=5.120ns})
+  Destination:            slow_dat_reg[159]/CE
+                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.560ns period=5.120ns})
+  Path Group:             sys_clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            5.120ns  (sys_clk rise@5.120ns - sys_clk rise@0.000ns)
+  Data Path Delay:        4.428ns  (logic 0.494ns (11.156%)  route 3.934ns (88.844%))
+  Logic Levels:           5  (BUFGCE=1 LUT2=1 MUXF7=1 MUXF8=1 RAMD64E=1)
+  Clock Path Skew:        -0.010ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.020ns = ( 5.140 - 5.120 ) 
+    Source Clock Delay      (SCD):    0.030ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock sys_clk rise edge)    0.000     0.000 r  
+                                                      0.000     0.000 r  sys_clk (IN)
+                         net (fo=26592, unset)        0.030     0.030    sys_clk
+    SLICE_X77Y125        FDRE                                         r  dest_consume_reg[0]/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X77Y125        FDRE (Prop_HFF_SLICEM_C_Q)
+                                                      0.079     0.109 r  dest_consume_reg[0]/Q
+                         net (fo=11, routed)          0.266     0.375    storage_6_reg_0_255_0_0/DPRA0
+    SLICE_X77Y124        RAMD64E (Prop_D6LUT_SLICEM_RADR0_O)
+                                                      0.145     0.520 r  storage_6_reg_0_255_0_0/DP.A/O
+                         net (fo=1, routed)           0.025     0.545    storage_6_reg_0_255_0_0/DPO0
+    SLICE_X77Y124        MUXF7 (Prop_F7MUX_CD_SLICEM_I0_O)
+                                                      0.062     0.607 r  storage_6_reg_0_255_0_0/F7.DPA/O
+                         net (fo=1, routed)           0.000     0.607    storage_6_reg_0_255_0_0/DPO4
+    SLICE_X77Y124        MUXF8 (Prop_F8MUX_BOT_SLICEM_I0_O)
+                                                      0.030     0.637 r  storage_6_reg_0_255_0_0/F8.DP/O
+                         net (fo=7, routed)           0.328     0.966    dest_fifo_out_payload_slow
+    SLICE_X75Y113        LUT2 (Prop_H6LUT_SLICEL_I0_O)
+                                                      0.150     1.116 r  slow_rsp_i_1/O
+                         net (fo=2, routed)           1.862     2.977    slow_rsp0_bufg_place
+    BUFGCE_X0Y62         BUFGCE (Prop_BUFCE_BUFGCE_I_O)
+                                                      0.028     3.005 r  slow_rsp_i_1_bufg_place/O
+                         net (fo=1024, routed)        1.453     4.458    slow_rsp0
+    SLICE_X67Y119        FDRE                                         r  slow_dat_reg[159]/CE
+  -------------------------------------------------------------------    -------------------
+
+                         (clock sys_clk rise edge)    5.120     5.120 r  
+                                                      0.000     5.120 r  sys_clk (IN)
+                         net (fo=26592, unset)        0.020     5.140    sys_clk
+    SLICE_X67Y119        FDRE                                         r  slow_dat_reg[159]/C
+                         clock pessimism              0.000     5.140    
+                         clock uncertainty           -0.035     5.105    
+    SLICE_X67Y119        FDRE (Setup_EFF2_SLICEL_C_CE)
+                                                     -0.060     5.045    slow_dat_reg[159]
+  -------------------------------------------------------------------
+                         required time                          5.045    
+                         arrival time                          -4.458    
+  -------------------------------------------------------------------
+                         slack                                  0.587    
+
+
+
+
