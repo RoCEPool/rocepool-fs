@@ -37,6 +37,10 @@ on:
       layout_stonewall:
         description: "with layouts: seconds per write phase, or valid (official 300 s procedure)"
         default: "60"
+      list_efa_types:
+        description: "with probe_only: list every EFA instance type offered in the region (network, vCPU, memory, NVMe) -- free"
+        type: boolean
+        default: false
       max_hours:
         description: the instances delete themselves after this, whatever happens
         default: "5"
@@ -221,6 +225,32 @@ jobs:
           epending=$(aws service-quotas list-requested-service-quota-change-history-by-quota --service-code ec2 --quota-code L-0263D0A3 \
                     --query 'RequestedQuotas[].[DesiredValue,Status,Created]' --output text 2>/dev/null | tr '\t\n' ' ;' | cut -c1-300)
           echo "::notice title=Elastic IPs::quota $eq, $eused allocated in $AWS_DEFAULT_REGION; requests: ${epending:-none}"
+      - name: list EFA instance types (free)
+        if: ${{ inputs.probe_only && inputs.list_efa_types }}
+        run: |
+          aws ec2 describe-instance-type-offerings --location-type region --query 'InstanceTypeOfferings[].InstanceType' --output text \
+            | tr '\t' '\n' | sort -u > offered.txt
+          aws ec2 describe-instance-types --filters Name=network-info.efa-supported,Values=true --output json > efa_types.json
+          python3 - <<'PY'
+          import json
+          offered = set(open("offered.txt").read().split())
+          rows = []
+          for t in json.load(open("efa_types.json"))["InstanceTypes"]:
+              n = t["InstanceType"]
+              ni = t["NetworkInfo"]
+              peak = sum(c.get("PeakBandwidthInGbps") or c.get("BaselineBandwidthInGbps") or 0 for c in ni.get("NetworkCards", []))
+              st = t.get("InstanceStorageInfo") or {}
+              disks = st.get("Disks") or [{}]
+              rows.append((peak, n, t["VCpuInfo"]["DefaultVCpus"], t["MemoryInfo"]["SizeInMiB"] // 1024, ni.get("NetworkPerformance"),
+                           (ni.get("EfaInfo") or {}).get("MaximumEfaInterfaces"), st.get("TotalSizeInGB", 0),
+                           f'{disks[0].get("Count", 0)}x{disks[0].get("SizeInGB", 0)}', ",".join(t.get("ProcessorInfo", {}).get("SupportedArchitectures", [])),
+                           t.get("BareMetal"), n in offered))
+          rows.sort(key=lambda r: (-r[0], r[1]))
+          print("EFA-TYPE type | peak Gbps | vCPU | GiB | network | EFA ifaces | NVMe GB | disks | arch | metal | offered in region")
+          for r in rows:
+              print("EFA-TYPE " + " | ".join(str(x) for x in (r[1], r[0], *r[2:])))
+          print(f"EFA-TYPE total {len(rows)} types, {sum(r[-1] for r in rows)} offered here")
+          PY
       - name: terminate the given instances
         if: ${{ inputs.terminate_ids != '' }}
         run: |
