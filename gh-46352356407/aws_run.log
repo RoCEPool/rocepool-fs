@@ -1,0 +1,35 @@
+[aws 04:19:21] AMI ami-07c09b8ff27b60aaf 2026-06-12 FPGA Developer AMI (Ubuntu) - 1.19.2-prod-rhng4b6alkhdq
+[aws 04:19:21] AMI ami-0d2e4b8559d75536c 2026-06-12 FPGA Developer AMI (Ubuntu) - 1.18.1-prod-rhng4b6alkhdq
+[aws 04:19:21] AMI ami-049fd0feaa77f15e6 2026-06-11 FPGA Developer AMI (Ubuntu) - 1.16.2-prod-byisb4uqt2pwc
+[aws 04:19:21] AMI ami-0d57ce2d96bfe1ae4 2026-06-11 FPGA Developer AMI (Ubuntu) - 1.17.1-prod-rhng4b6alkhdq
+[aws 04:19:21] using ami-07c09b8ff27b60aaf (FPGA Developer AMI (Ubuntu) - 1.19.2-prod-rhng4b6alkhdq), login ubuntu, root disk 120 GiB
+[aws 04:19:22] run-instances r6i.2xlarge (dry run): would succeed
+[aws 04:19:27] instance i-0783ef0257e70ebb3 (r6i.2xlarge, 200 GiB), terminates itself in 240 min
+[aws 04:20:26] 3.142.212.212 answers SSH
+[aws 04:20:26] 8 |                total        used        free      shared  buff/cache   available | Mem:              61           0          61           0           0          60 | /dev/root       193G   71G  123G  37% /
+[aws 04:30:28] terminated i-0783ef0257e70ebb3
+[aws 04:31:15] deleted security group sg-0273ad9114cff12d7
+[aws 04:31:16] deleted key pair rp-vivado-gh-46352356407
+Traceback (most recent call last):
+  File "/home/runner/work/rocepool-fs/rocepool-fs/tools/aws_vivado.py", line 220, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/runner/work/rocepool-fs/rocepool-fs/tools/aws_vivado.py", line 215, in main
+    return r.go()
+           ^^^^^^
+  File "/home/runner/work/rocepool-fs/rocepool-fs/tools/aws_vivado.py", line 155, in go
+    self.ssh(ip, user, "cd job && nohup setsid bash run.sh > run.out 2>&1 < /dev/null &")
+  File "/home/runner/work/rocepool-fs/rocepool-fs/tools/aws_vivado.py", line 84, in ssh
+    r = subprocess.run(["ssh", "-i", self.key_file, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 550, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 1209, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/subprocess.py", line 2116, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+  File "/usr/lib/python3.12/subprocess.py", line 1253, in _check_timeout
+    raise TimeoutExpired(
+subprocess.TimeoutExpired: Command '['ssh', '-i', 'aws_runs/gh-46352356407/ssh_key', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', '-o', 'LogLevel=ERROR', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=30', 'ubuntu@3.142.212.212', 'cd job && nohup setsid bash run.sh > run.out 2>&1 < /dev/null &']' timed out after 600 seconds
