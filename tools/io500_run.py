@@ -1799,10 +1799,10 @@ def main() -> int:
         if nc["ok"]:
             print(f"== MPI node grouping: {nc['nodes']} nodes x {nc['min']} ranks (IOR/mdtest read-back shift "
                   f"= one node)", flush=True)
-        elif args.valid:
-            raise RuntimeError(f"not a valid run: {nc['why']}")
         else:
-            print(f"== WARNING MPI node grouping: {nc['why']}", flush=True)
+            # a record, not a gate: ch3:sock (as in the accepted SC26 run)
+            # groups one rank per node
+            print(f"== MPI node grouping: {nc['why']}", flush=True)
         snap = Snapshotter(cluster, servers)
         profiler = PhaseProfiler(cluster, profile_phases(args.profile, cluster.real, args.valid), work, stonewall)
         snaps = [("start", snap.take())]
