@@ -451,6 +451,33 @@ class IO500ClusterTests(unittest.TestCase):
         self.assertTrue(nc["ok"], nc)
         self.assertEqual((nc["nodes"], nc["world"]), (2, report["ranks"]))
 
+    def test_probes_all_failing_rehearsed(self):
+        """every client probe dies of a Bus error (ROCEPOOL_TEST_PROBE_FAIL),
+        on an instance type without hardware RDMA read: the run uses RPC
+        reads, says why, and records each host's state from the moment the
+        probe died (6 x i3en.12xlarge, gh-46646451390, fell back to one-sided)"""
+        rep = os.path.join(self.tmp, "probefail.json")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fakes", "cluster_rehearsal.py"), "3", rep,
+                            *SMALL, "--client", "intercept", "--direct-read", "auto", "--no-pause",
+                            "--ost-tier", "file:" + os.path.join(self.tmp, "rp_pf_{n}.tier") + ":1"],
+                           capture_output=True, text=True, timeout=1200,
+                           env=dict(os.environ, ROCEPOOL_TEST_PROBE_FAIL="1", ROCEPOOL_INSTANCE_TYPE="i3en.12xlarge"))
+        with open(rep) as f:
+            report = json.load(f)
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+        cp = report["client_probe"]
+        self.assertTrue(cp["all_failed"])
+        self.assertEqual(cp["fallback"], {"hw_rdma_read": False, "chosen_direct_read": False})
+        self.assertFalse(report["direct_read"])
+        self.assertIn("RPC reads (hardware RDMA read: no)", r.stdout)
+        for res in cp["results"]:
+            self.assertIn("Bus error (core dumped)", res["crash"]["lines"])
+            self.assertEqual(sorted(res["crash"]["hosts"]), ["0", "1", "2"])
+            for st in res["crash"]["hosts"].values():
+                self.assertIn("--- meminfo", st)
+                self.assertIn("--- /dev/shm", st)
+        self.assertGreater(report["score"]["score"], 0)   # the real run still ran
+
     def test_layouts_in_one_session_rehearsed(self):
         """roce_onsite --bench layouts on the real multi-host path: 3c then
         2+1 on the same 3 hosts, each a full IO500 that leaves nothing
