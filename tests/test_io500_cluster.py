@@ -528,6 +528,56 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class SizingTests(unittest.TestCase):
+    """mdtest's n and the read mode when the probes tell nothing (6 x
+    i3en.12xlarge converged, gh-46646451390: 1 M files a rank ran out at 263 s,
+    INVALID; both probes crashed and the run fell back to one-sided reads)"""
+
+    def test_mdtest_n_outlasts_the_stonewall(self):
+        from tools.io500_run import md_files_floor, md_n_from_probes, MD_RANK_CEILING
+        n = md_files_floor(300)
+        self.assertEqual(n, int(MD_RANK_CEILING * 300 * 1.5))
+        # the failed run's rate, 732 k/s over 192 ranks: n lasts far past 300 s
+        self.assertGreater(n * 192 / 732e3, 2 * 300)
+        # the probes measured faster than the floor covers: n follows them
+        probes = [{"returncode": 0, "phases": {"mdtest-easy-write": {"value": 4000.0},
+                                               "mdtest-hard-write": {"value": 300.0}}},
+                  {"returncode": 1, "phases": {"mdtest-easy-write": {"value": 9000.0}}}]   # a failed one: ignored
+        e, h, seen = md_n_from_probes(probes, 300, 192, n, n)
+        self.assertEqual(e, int(4000e3 * 300 * 1.5 / 192) + 1)
+        self.assertEqual(h, n)                        # the floor already covers 300 k/s
+        self.assertEqual(seen, {"mdtest-easy-write": 4000.0, "mdtest-hard-write": 300.0})
+        self.assertEqual(md_n_from_probes([], 300, 192, 7, 8)[:2], (7, 8))
+
+    def test_crash_lines_and_host_state(self):
+        from tools.io500_run import crash_lines, host_state
+        out = ("[RESULT] ior-easy-write 16.3 GiB/s : time 13.6 seconds\n"
+               "rocepool: crash pid 77 SIGBUS code 0x2 addr 0x7f00 mapping: 7f00-7f10 rw-s 0 0:5 9 /dev/shm/fi_shm_ep_3\n"
+               "Bus error (core dumped)\nall fine\n")
+        died = crash_lines(out)
+        self.assertEqual(len(died), 2)
+        self.assertIn("/dev/shm/fi_shm_ep_3", died[0])
+
+        class C:   # two hosts, one whose shell fails: still a record for both
+            nodes = [type("N", (), {"index": 0}), type("N", (), {"index": 1})]
+
+            def run(self, i, argv, env, **kw):
+                if i == 1:
+                    raise OSError("ssh: no route")
+                return subprocess.run(argv, capture_output=True, text=True, timeout=60)
+        st = host_state(C(), {})
+        self.assertIn("--- meminfo", st["0"])
+        self.assertIn("MemAvailable", st["0"])
+        self.assertIn("not collected", st["1"])
+
+    def test_hardware_rdma_read(self):
+        from tools.io500_run import hw_rdma_read
+        self.assertFalse(hw_rdma_read("i3en.12xlarge"))     # libfabric emulates it with the target's CPU
+        self.assertTrue(hw_rdma_read("m6idn.32xlarge"))
+        self.assertTrue(hw_rdma_read("hpc6id.32xlarge"))
+        self.assertIsNone(hw_rdma_read(None))
+
+
 class NodeSetTests(unittest.TestCase):
     """--storage-nodes / --client-nodes: which nodes run the servers and
     which the ranks (tools/io500_run.parse_nodes, Cluster.mpi_files)"""
