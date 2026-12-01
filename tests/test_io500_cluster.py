@@ -597,6 +597,15 @@ class SizingTests(unittest.TestCase):
         self.assertIn("MemAvailable", st["0"])
         self.assertIn("not collected", st["1"])
 
+    def test_mdt_inline_budget_fits_mdtest_hard(self):
+        from tools.io500_run import mdt_inline_gib
+        # 6 x i3en.12xlarge converged: 373 GiB, a 74.7 GiB OST RAM cache, 32 ranks a host
+        per = mdt_inline_gib(373, 76533 / 1024, 32)
+        self.assertAlmostEqual(per, 0.30 * 373)
+        self.assertGreater(6 * per * 2**30, 100.6e6 * 4096 * 1.5)   # the 100.6 M hard files that spilled, with room
+        self.assertEqual(mdt_inline_gib(92, 18, 16), 0.30 * 92)    # small hosts: the cap
+        self.assertEqual(mdt_inline_gib(64, 40, 32), 0.15 * 64)    # nothing to spare: the old 15% floor
+
     def test_hardware_rdma_read(self):
         from tools.io500_run import hw_rdma_read
         self.assertFalse(hw_rdma_read("i3en.12xlarge"))     # libfabric emulates it with the target's CPU

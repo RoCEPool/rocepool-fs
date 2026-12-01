@@ -915,6 +915,18 @@ def md_n_from_probes(results: list, stonewall: int, ranks: int, easy_n: int, har
     return e, h, best
 
 
+def mdt_inline_gib(mem_gib: float, ost_cache_gib: float, rank_gib: float) -> float:
+    """what one storage host's MDTs may hold of inline file bytes (mdtest-
+    hard's 3901-byte files): the host's memory less its OSTs' RAM cache, the
+    ranks it also runs (converged) and 15% for everything else, between 15%
+    and 30% of the host (the budget counts file bytes, not each entry's own
+    overhead: a 92 GiB host once failed with its MDTs past 50 GiB). A fixed 15% let 6 x i3en.12xlarge (gh-46646451390)
+    spill the last 8% of 100.6 M hard files to the OSTs, and each of their
+    deletes waited for an OST log flush: mdtest-hard-delete ran at 0.61 x."""
+    room = mem_gib * 0.85 - ost_cache_gib - rank_gib
+    return max(0.15 * mem_gib, min(0.30 * mem_gib, room))
+
+
 def hw_rdma_read(instance_type: str | None) -> bool | None:
     """does this instance type's EFA do RDMA read in hardware (True), is it
     known not to (False), or unknown (None, no instance type)"""
@@ -1458,6 +1470,11 @@ def main() -> int:
             # MDTs' pinned lookup tables, page cache in use) split over its OSTs
             ram_mib = 64 if not cluster.real else int(min(min(f["mem_gib"] * 0.2, f.get("mem_avail_gib", f["mem_gib"]) * 0.25)
                                                           for f in sfacts) * 1024 / args.osts_per_node)
+        # the MDTs' inline budget per storage host: what it can spare after
+        # its OSTs' RAM cache and, converged, its ranks (about 1 GiB each)
+        host_inline_gib = (mdt_inline_gib(min(f["mem_gib"] for f in sfacts), ram_mib * args.osts_per_node / 1024,
+                                          args.ranks_per_node * (0 if dedicated else 1.0))
+                           if cluster.real and sfacts else 0.0)
         local_k: dict = {}
         for k, s in enumerate(x for x in servers if x["kind"] == "ost"):
             # {n}: every OST its own file, numbered across the cluster (the
@@ -1486,7 +1503,7 @@ def main() -> int:
             rates = load_rates(args.rates_from)
             hard_kiops = rates.get("mdtest-hard-write") or 150.0
             files = min(hard_kiops * 1000 * stonewall * 1.3, md_hard_n * ranks)
-            inline_gib = min(f["mem_gib"] for f in sfacts) * 0.15 * n_storage  # the MDTs' inline budgets, all storage hosts
+            inline_gib = host_inline_gib * n_storage  # the MDTs' inline budgets, all storage hosts
             reserve = max(0.0, files * 4096 / 2**30 - inline_gib) * 1.25
             reserve = min(reserve, 0.5 * budget)
             budget -= reserve
@@ -1538,7 +1555,7 @@ def main() -> int:
         # the MDT): bounded, or millions of them outgrow the host -- 15% of
         # the smallest host's RAM over its MDTs; beyond it files go striped
         if cluster.real and facts:
-            inl_mib = int(min(f["mem_gib"] for f in sfacts) * 0.15 * 1024 / max(1, args.mdts_per_node))
+            inl_mib = int(host_inline_gib * 1024 / max(1, args.mdts_per_node))
             for s in servers:
                 if s["kind"] == "mdt":
                     s["env"]["ROCEPOOL_MDT_INLINE_BUDGET_MIB"] = str(inl_mib)
