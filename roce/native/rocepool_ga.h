@@ -185,10 +185,12 @@ int rpga_path(rpga_t *ga, int ost, int *endpoint, uint64_t *failovers);
  * mapping starts zeroed. Not shared between processes (private memory);
  * rpga_map_sync writes every dirty page back; rpga_unmap(m, 1) also frees
  * the OST regions. NULL + errno if userfaultfd or the regions are not
- * available. */
+ * available. ROCEPOOL_GA_MAP_THREADS: fault threads (default 8);
+ * ROCEPOOL_GA_MAP_STATS_SEC=N: a stats line on stderr every N s. */
 typedef struct rpga_map rpga_map_t;
 typedef struct {
     uint64_t faults, wp_faults, reads, zero_fills, writebacks, evictions, resident, cache_pages, page;
+    uint64_t threads, waits, fault_ns_total, fault_ns_max;   /* fault threads; faults that waited for another */
     int write_protect;   /* 1: first writes are seen (clean pages are not written back) */
     int error;           /* the fault thread's first error (negative errno), 0 if none */
 } rpga_map_stats_t;

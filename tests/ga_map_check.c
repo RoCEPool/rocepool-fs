@@ -12,6 +12,9 @@
  *           need no read from an OST)
  *   reread  reads the whole mapping twice without writing: clean pages are
  *           never written back
+ *   random  every thread updates random words of the whole mapping (all
+ *           threads share every page: word w belongs to thread w % T) for
+ *           a few rounds, keeping its own copy; then every word is checked
  * Prints one JSON line of the stats, "ok": true/false. */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -46,6 +49,36 @@ static void *checker(void *arg) {
     uint64_t from = share * (uint64_t)t, to = t == g_threads - 1 ? g_size : from + share;
     for (uint64_t o = from; o + 8 <= to; o += 8)
         if (*(uint64_t *)(g_base + o) != word_at(o)) { g_bad = 1; break; }
+    return NULL;
+}
+
+#define UPDATES 40000   /* per thread */
+static uint64_t g_words;
+
+static void *randomer(void *arg) {
+    long t = (long)arg;
+    uint64_t rnd = 0x9e3779b97f4a7c15ull * (uint64_t)(t + 1), mine = 0, cnt = g_words / (uint64_t)g_threads;
+    for (uint64_t i = 0; i < UPDATES; i++) {
+        rnd ^= rnd << 13; rnd ^= rnd >> 7; rnd ^= rnd << 17;
+        uint64_t w = (rnd % cnt) * (uint64_t)g_threads + (uint64_t)t;   /* one of this thread's words */
+        uint64_t *q = (uint64_t *)g_base + w;
+        *q = *q * 31 + w + 1;                                            /* depends on what was there */
+        mine++;
+    }
+    (void)mine;
+    return NULL;
+}
+
+/* the same updates, on plain memory: the expected words */
+static uint64_t *g_expect;
+static void *expecter(void *arg) {
+    long t = (long)arg;
+    uint64_t rnd = 0x9e3779b97f4a7c15ull * (uint64_t)(t + 1), cnt = g_words / (uint64_t)g_threads;
+    for (uint64_t i = 0; i < UPDATES; i++) {
+        rnd ^= rnd << 13; rnd ^= rnd >> 7; rnd ^= rnd << 17;
+        uint64_t w = (rnd % cnt) * (uint64_t)g_threads + (uint64_t)t;
+        g_expect[w] = g_expect[w] * 31 + w + 1;
+    }
     return NULL;
 }
 
@@ -86,6 +119,17 @@ int main(int argc, char **argv) {
         t_check = now() - t1;
         ok = !g_bad;
         if (ok && rpga_map_sync(m)) ok = 0;
+    } else if (!strcmp(mode, "random")) {
+        g_words = g_size / 8 / (uint64_t)g_threads * (uint64_t)g_threads;
+        g_expect = calloc(g_words, 8);
+        run(randomer);
+        t_write = now() - t0;
+        run(expecter);
+        double t1 = now();
+        for (uint64_t w = 0; w < g_words; w++) if (((uint64_t *)g_base)[w] != g_expect[w]) { ok = 0; break; }
+        t_check = now() - t1;
+        if (ok && rpga_map_sync(m)) ok = 0;
+        free(g_expect);
     } else if (!strcmp(mode, "sparse")) {
         uint64_t step = g_size / 8;
         for (uint64_t o = 0; o < g_size; o += step) *(uint64_t *)(g_base + o) = word_at(o);
@@ -104,11 +148,13 @@ int main(int argc, char **argv) {
     if (s.error) ok = 0;
     printf("{\"ok\": %s, \"faults\": %llu, \"wp_faults\": %llu, \"reads\": %llu, \"zero_fills\": %llu, "
            "\"writebacks\": %llu, \"evictions\": %llu, \"resident\": %llu, \"cache_pages\": %llu, \"page\": %llu, "
-           "\"write_protect\": %d, \"error\": %d, \"write_s\": %.3f, \"check_s\": %.3f}\n",
+           "\"write_protect\": %d, \"error\": %d, \"write_s\": %.3f, \"check_s\": %.3f, \"threads\": %llu, "
+           "\"waits\": %llu, \"fault_us_avg\": %.1f}\n",
            ok ? "true" : "false", (unsigned long long)s.faults, (unsigned long long)s.wp_faults,
            (unsigned long long)s.reads, (unsigned long long)s.zero_fills, (unsigned long long)s.writebacks,
            (unsigned long long)s.evictions, (unsigned long long)s.resident, (unsigned long long)s.cache_pages,
-           (unsigned long long)s.page, s.write_protect, s.error, t_write, t_check);
+           (unsigned long long)s.page, s.write_protect, s.error, t_write, t_check, (unsigned long long)s.threads,
+           (unsigned long long)s.waits, s.faults ? (double)s.fault_ns_total / (double)s.faults / 1000.0 : 0.0);
     rpga_unmap(m, 1);
     rpga_close(ga);
     return ok ? 0 : 1;
