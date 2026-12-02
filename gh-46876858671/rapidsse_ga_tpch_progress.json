@@ -1,0 +1,183 @@
+{
+  "sf": "50",
+  "se_size_gib": 371,
+  "partitions": 32,
+  "threads": 64,
+  "reference": "duckdb",
+  "nodes": 2,
+  "real": true,
+  "ost_ga_mib": 380928,
+  "runs": {
+    "shm": {
+      "rc": 1,
+      "wall_s": 688.7,
+      "report": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-121110_c8877569fb",
+      "queries": {
+        "01": {
+          "class": "EXECUTED",
+          "ms": 1258
+        },
+        "02": {
+          "class": "EXECUTED",
+          "ms": 837
+        },
+        "03": {
+          "class": "EXECUTED",
+          "ms": 1488
+        },
+        "04": {
+          "class": "EXECUTED",
+          "ms": 688
+        },
+        "05": {
+          "class": "EXECUTED",
+          "ms": 879
+        },
+        "06": {
+          "class": "EXECUTED",
+          "ms": 551
+        },
+        "07": {
+          "class": "EXECUTED",
+          "ms": 1244
+        },
+        "08": {
+          "class": "EXECUTED",
+          "ms": 1329
+        },
+        "09": {
+          "class": "EXECUTED",
+          "ms": 2788
+        },
+        "10": {
+          "class": "EXECUTED",
+          "ms": 2223
+        },
+        "11": {
+          "class": "EXECUTED",
+          "ms": 835
+        },
+        "12": {
+          "class": "EXECUTED",
+          "ms": 658
+        },
+        "13": {
+          "class": "EXECUTED",
+          "ms": 990
+        },
+        "14": {
+          "class": "EXECUTED",
+          "ms": 653
+        },
+        "15": {
+          "class": "EXECUTED",
+          "ms": 1090
+        },
+        "16": {
+          "class": "EXECUTED",
+          "ms": 2443
+        },
+        "17": {
+          "class": "EXECUTED",
+          "ms": 643
+        },
+        "18": {
+          "class": "EXECUTED",
+          "ms": 1600
+        },
+        "19": {
+          "class": "EXECUTED",
+          "ms": 932
+        },
+        "20": {
+          "class": "EXECUTED",
+          "ms": 1733
+        },
+        "21": {
+          "class": "EXECUTED",
+          "ms": 1118
+        },
+        "22": {
+          "class": "EXECUTED",
+          "ms": 601
+        }
+      },
+      "load_s": 18.2,
+      "pass": "21/22",
+      "total_query_ms": 26581,
+      "results_dir": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-121110_c8877569fb/round1/results",
+      "cache": "shm"
+    },
+    "ga50": {
+      "rc": 1,
+      "wall_s": 120.5,
+      "report": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-122201_c8877569fb",
+      "queries": {},
+      "load_s": 0.3,
+      "pass": "0/22",
+      "total_query_ms": 0,
+      "results_dir": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-122201_c8877569fb/round1/results",
+      "cache": "50% (189952 MiB)",
+      "same_as_baseline": {
+        "compared": 0
+      }
+    }
+  },
+  "steps": [
+    {
+      "step": "rapidsse",
+      "at": "12:09:31",
+      "tree": "/root/rocepool/.bench_cache/rapidsse-roce",
+      "commit": "c8877569fb"
+    },
+    {
+      "step": "dbgen",
+      "at": "12:10:30",
+      "data": "/var/tmp/rse_ga_tpch/sf50",
+      "seconds": 58.3
+    },
+    {
+      "step": "rocepool",
+      "at": "12:10:32",
+      "osts": "172.31.4.136:19951,172.31.7.244:19951",
+      "ga_osts": "172.31.7.244:19951",
+      "ost_ga_mib": 380928
+    },
+    {
+      "step": "run shm",
+      "at": "12:10:32",
+      "cache": "all (shm)"
+    },
+    {
+      "step": "done shm",
+      "at": "12:22:01",
+      "load_s": 18.2,
+      "total_query_ms": 26581,
+      "passed": "21/22",
+      "same": null,
+      "ga_map": null
+    },
+    {
+      "step": "run ga50",
+      "at": "12:22:01",
+      "cache": "50%"
+    },
+    {
+      "step": "done ga50",
+      "at": "12:24:02",
+      "load_s": 0.3,
+      "total_query_ms": 0,
+      "passed": "0/22",
+      "same": {
+        "compared": 0
+      },
+      "ga_map": null
+    },
+    {
+      "step": "run ga25",
+      "at": "12:24:02",
+      "cache": "25%"
+    }
+  ],
+  "ga_osts": "172.31.7.244:19951"
+}
