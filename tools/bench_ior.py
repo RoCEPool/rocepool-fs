@@ -42,20 +42,12 @@ CACHE = os.path.join(ROOT, ".bench_cache")
 MPICH_PREFIX = os.path.join(CACHE, "mpich")
 IOR_SRC = os.path.join(CACHE, "ior_src")
 MPICH_TARBALL_URL = "https://github.com/pmodels/mpich/releases/download/v4.2.3/mpich-4.2.3.tar.gz"
-# ch3:nemesis, not ch3:sock: sock has no shared-memory path, so
-# MPI_Comm_split_type(MPI_COMM_TYPE_SHARED) gives every rank a node of its
-# own. IOR and mdtest size their read-back shift (-C/-Q, mdtest -N) with
-# that: on the 6-host run (gh-41438027754) they saw "192 nodes, 1 task per
-# node" and shifted by 1 rank, so 31 of 32 ranks read what their own host
-# wrote (IO500 rule 2). nemesis groups the ranks of a host correctly.
-MPICH_DEVICE = "ch3:nemesis"
-# nemesis waits by polling, and MPICH's Linux default is not to yield at
-# all: on a host shared with the storage servers, ranks waiting in a
-# barrier or at a phase's stonewall took the cores the servers needed (a
-# CPU-bound task beside 3 waiting ranks on 2 cores ran at half speed).
-# usleep(0) every MPIR_CVAR_POLLS_BEFORE_YIELD polls (io500_run sets 10)
-# is a scheduling point: the same task ran at full speed. (ch3:sock blocks
-# instead, but cannot group a node's ranks.)
+# ch3:sock, the device of the accepted SC26 submission (gh-41438027754).
+# With it MPI_Comm_split_type(MPI_COMM_TYPE_SHARED) gives every rank a node
+# of its own, so IOR/mdtest shift their read-back by one rank; io500_run
+# records that grouping (rank_hosts.txt) but does not change it.
+MPICH_DEVICE = "ch3:sock"
+# (ch3:sock blocks while waiting; --enable-yield only matters for nemesis.)
 MPICH_CONFIGURE = ["--disable-fortran", f"--with-device={MPICH_DEVICE}", "--with-datatype-engine=dataloop",
                    "--enable-yield=usleep"]
 SHARED_CHECK_SRC = r"""
