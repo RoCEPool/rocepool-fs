@@ -141,7 +141,12 @@ jobs:
         if: always()
         run: |
           mkdir -p out
-          scp -r -i key -o StrictHostKeyChecking=no "ubuntu@$HOST:/data/tpch/{status.txt,res.log,run.log,matrix.md,report,build.log,console.log}" out/ 2>/dev/null || true
+          # one tar over ssh: scp (SFTP) does not expand {a,b} on the remote side, so the first
+          # SF100 run collected nothing
+          ssh -i key -o StrictHostKeyChecking=no -o BatchMode=yes "ubuntu@$HOST" \
+            'cd /data/tpch && tar czf - --ignore-failed-read status.txt res.log run.log matrix.md report build.log console.log 2>/dev/null' \
+            | tar xzf - -C out || true
+          ls -la out
           cat out/matrix.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()
