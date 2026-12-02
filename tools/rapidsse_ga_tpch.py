@@ -204,6 +204,7 @@ def main() -> int:
     ga_mib = a.ost_ga_mib or (se * 1024 // len(holders) + 1024)
     rep = {"sf": a.sf, "se_size_gib": se, "partitions": parts, "threads": threads, "reference": reference,
            "nodes": len(cluster.nodes), "real": cluster.real, "ost_ga_mib": ga_mib, "runs": {}}
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     progress = a.out + "_progress.json"
 
     def step(name, **kw):
@@ -246,7 +247,7 @@ def main() -> int:
             step(f"run {name}", cache=f"{pct}%" if pct is not None else "all (shm)")
             r = harness_run(cluster, env, rse, data, a.sf, se, parts, threads, reference, a.timeout, extra,
                             f"{a.out}_{name}.log")
-            r["cache"] = f"{pct}% ({se * pct // 100} GiB)" if pct is not None else "shm"
+            r["cache"] = f"{pct}% ({se * 1024 * pct // 100} MiB)" if pct is not None else "shm"
             if name != "shm" and "shm" in rep["runs"]:
                 r["same_as_baseline"] = identical(rep["runs"]["shm"].get("results_dir"), r.get("results_dir"))
             rep["runs"][name] = r
