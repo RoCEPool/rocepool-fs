@@ -214,8 +214,11 @@ rpga_map_t *rpga_map(rpga_t *ga, const char *name, uint64_t size, size_t page, s
         int rc = rpga_alloc(ga, o, rn, per_ost, 0, &m->region[o]);
         if (rc) { err = -rc; goto fail; }
     }
-    m->base = mmap(NULL, m->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    /* *base given: there (an application whose pointers assume a fixed address) */
+    m->base = mmap(*base, m->size, PROT_READ | PROT_WRITE,
+                   MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | (*base ? MAP_FIXED_NOREPLACE : 0), -1, 0);
     if (m->base == MAP_FAILED) { m->base = NULL; err = errno; goto fail; }
+    if (*base && m->base != *base) { munmap(m->base, m->size); m->base = NULL; err = EEXIST; goto fail; }
     m->uffd = (int)syscall(SYS_userfaultfd, O_CLOEXEC | O_NONBLOCK);
     if (m->uffd < 0) { err = errno; goto fail; }
     struct uffdio_api api = {.api = UFFD_API, .features = UFFD_FEATURE_PAGEFAULT_FLAG_WP};

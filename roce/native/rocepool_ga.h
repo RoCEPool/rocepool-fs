@@ -175,7 +175,8 @@ int rpga_commit(rpga_t *ga, rpga_addr_t addr);
 int rpga_path(rpga_t *ga, int ost, int *endpoint, uint64_t *failovers);
 
 /* Mapped regions (rocepool_ga_map.c): `size` bytes of global memory at
- * ordinary addresses (*base), for code that keeps pointers into one big
+ * ordinary addresses (*base; if *base is not NULL on entry the mapping is
+ * placed there, or fails with EEXIST), for code that keeps pointers into one big
  * region (an in-memory engine's buffer pool) and should run unchanged.
  * Page p (`page` bytes, a multiple of 4 KiB; 0: 64 KiB) lives on OST p % n
  * in the region "<name>.<ost>"; this host keeps at most `cache` bytes of

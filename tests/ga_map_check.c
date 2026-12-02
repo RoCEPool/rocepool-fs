@@ -72,7 +72,7 @@ int main(int argc, char **argv) {
     if (!ga) { printf("{\"ok\": false, \"why\": \"rpga_open\"}\n"); return 1; }
     char name[64];
     snprintf(name, sizeof name, "mapchk-%s-%d", mode, (int)getpid());
-    void *b;
+    void *b = NULL;
     rpga_map_t *m = rpga_map(ga, name, g_size, 0, cache, &b);
     if (!m) { printf("{\"ok\": false, \"why\": \"rpga_map: %s\"}\n", strerror(errno)); return 1; }
     g_base = b;
