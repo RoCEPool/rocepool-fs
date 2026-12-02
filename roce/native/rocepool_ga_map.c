@@ -10,8 +10,13 @@
  *  - the range is anonymous private memory (MAP_NORESERVE) registered with
  *    userfaultfd for missing pages and, where the kernel has it, write
  *    protection;
- *  - page p (`page` bytes, a multiple of 4 KiB) lives on OST p % n at offset
- *    (p / n) * page of one region per OST ("<name>.<ost>");
+ *  - page p (`page` bytes, a multiple of 4 KiB) lives on OST p % n, as page
+ *    p / n of that OST's share; the share is cut into chunks of
+ *    ROCEPOOL_GA_MAP_CHUNK_MIB (default 1024), one region each
+ *    ("<name>.<ost>.<chunk>"), allocated when a page of it is first written
+ *    back -- a page never written back is zero and needs none. (One region
+ *    per OST, all at once, made the OST populate and register 371 GiB inside
+ *    one request: the client timed out -- gh-46887865773.)
  *  - a missing page is read from its OST (one rpga_read into the fault
  *    thread's registered bounce buffer) -- or zero-filled if it was never
  *    written back -- and placed write-protected (UFFDIO_COPY_MODE_WP); a
@@ -63,7 +68,9 @@ struct rpga_map {
     uint64_t size, npages;
     size_t page, cache_pages;
     int n;                       /* OSTs */
-    rpga_addr_t *region;         /* per OST: its region's first byte */
+    rpga_addr_t *region;         /* per OST and chunk: its region's first byte (0: not yet) */
+    uint64_t chunk_pages, nchunks;   /* pages per chunk; chunks per OST */
+    pthread_mutex_t alloc_mu;
     int uffd, wp;                /* wp: the kernel write-protects for us */
     int stop_pipe[2];
     int nthreads;
@@ -89,8 +96,30 @@ static uint64_t now_ns(void) {
     return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
 }
 
+static size_t chunk_of(const rpga_map_t *m, uint64_t p) {
+    uint64_t li = p / (uint64_t)m->n;           /* the page's place in its OST's share */
+    return (size_t)(p % (uint64_t)m->n) * m->nchunks + li / m->chunk_pages;
+}
+
 static rpga_addr_t page_addr(const rpga_map_t *m, uint64_t p) {
-    return m->region[p % (uint64_t)m->n] + (p / (uint64_t)m->n) * m->page;
+    uint64_t li = p / (uint64_t)m->n;
+    return m->region[chunk_of(m, p)] + (li % m->chunk_pages) * m->page;
+}
+
+/* the region page p lives in, allocated on first need (any thread) */
+static int ensure_region(rpga_map_t *m, uint64_t p) {
+    size_t c = chunk_of(m, p);
+    pthread_mutex_lock(&m->alloc_mu);
+    int rc = 0;
+    if (!m->region[c]) {
+        char rn[160];
+        snprintf(rn, sizeof rn, "%s.%d.%zu", m->name, (int)(p % (uint64_t)m->n), c % m->nchunks);
+        rpga_addr_t a = 0;
+        rc = rpga_alloc(m->ga, (int)(p % (uint64_t)m->n), rn, m->chunk_pages * m->page, 0, &a);
+        if (!rc) m->region[c] = a;
+    }
+    pthread_mutex_unlock(&m->alloc_mu);
+    return rc;
 }
 
 static uint8_t *page_ptr(const rpga_map_t *m, uint64_t p) { return m->base + p * m->page; }
@@ -117,6 +146,8 @@ static void note_err(rpga_map_t *m, int rc, uint64_t p) {
 /* page p is resident and write-protected (no write can change it): copy it
  * out and write it to its OST (no lock held) */
 static int write_back(rpga_map_t *m, int t, uint64_t p) {
+    int rc = ensure_region(m, p);
+    if (rc) return rc;
     memcpy(m->bounce[t], page_ptr(m, p), m->page);
     return rpga_write(m->ga, page_addr(m, p), m->mem[t], 0, m->page);
 }
@@ -290,14 +321,15 @@ static void release(rpga_map_t *m, int free_regions) {
     if (m->uffd >= 0) close(m->uffd);
     if (m->stop_pipe[0] >= 0) { close(m->stop_pipe[0]); close(m->stop_pipe[1]); }
     if (m->base) munmap(m->base, m->size);
-    for (int o = 0; m->region && free_regions && o < m->n; o++)
-        if (m->region[o]) rpga_free(m->ga, m->region[o]);
+    for (size_t c = 0; m->region && free_regions && c < (size_t)m->n * m->nchunks; c++)
+        if (m->region[c]) rpga_free(m->ga, m->region[c]);
     for (int t = 0; t < MAX_THREADS; t++) {
         if (m->mem[t]) rpga_deregister(m->mem[t]);
         free(m->bounce[t]);
     }
     free(m->clock); free(m->state); free(m->region);
     pthread_mutex_destroy(&m->mu);
+    pthread_mutex_destroy(&m->alloc_mu);
     pthread_cond_destroy(&m->stats_cv);
     free(m);
 }
@@ -326,7 +358,14 @@ rpga_map_t *rpga_map(rpga_t *ga, const char *name, uint64_t size, size_t page, s
     pthread_mutex_init(&m->mu, NULL);
     pthread_cond_init(&m->stats_cv, NULL);
     int err = 0;
-    m->region = calloc((size_t)m->n, sizeof *m->region);
+    pthread_mutex_init(&m->alloc_mu, NULL);
+    const char *ch = getenv("ROCEPOOL_GA_MAP_CHUNK_MIB");
+    uint64_t chunk = (ch && *ch ? strtoull(ch, NULL, 10) : 1024) << 20;
+    m->chunk_pages = chunk / page ? chunk / page : 1;
+    uint64_t share = (m->npages + (uint64_t)m->n - 1) / (uint64_t)m->n;   /* pages per OST */
+    if (m->chunk_pages > share) m->chunk_pages = share;
+    m->nchunks = (share + m->chunk_pages - 1) / m->chunk_pages;
+    m->region = calloc((size_t)m->n * m->nchunks, sizeof *m->region);
     m->state = calloc(m->npages, 1);
     m->clock = calloc(m->cache_pages, sizeof *m->clock);
     if (!m->region || !m->state || !m->clock) { err = ENOMEM; goto fail; }
@@ -336,11 +375,10 @@ rpga_map_t *rpga_map(rpga_t *ga, const char *name, uint64_t size, size_t page, s
         m->mem[t] = rpga_register_host(ga, m->bounce[t], page);
         if (!m->mem[t]) { err = EIO; goto fail; }
     }
-    uint64_t per_ost = ((m->npages + (uint64_t)m->n - 1) / (uint64_t)m->n) * page;
-    for (int o = 0; o < m->n; o++) {
-        char rn[128];
-        snprintf(rn, sizeof rn, "%s.%d", name, o);
-        int rc = rpga_alloc(ga, o, rn, per_ost, 0, &m->region[o]);
+    /* the OSTs answer before any page is placed: one small chunk now (the regions
+     * of the rest come with their first write-back) */
+    {
+        int rc = ensure_region(m, 0);
         if (rc) { err = -rc; goto fail; }
     }
     /* *base given: there (an application whose pointers assume a fixed address) */

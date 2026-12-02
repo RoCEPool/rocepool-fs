@@ -286,7 +286,7 @@ def main() -> int:
         ga_env["ROCEPOOL_KV_LIB"] = kv
         probe = ("import sys, ctypes; sys.path.insert(0, %r); from roce.ga import GlobalMemory\n"
                  "ga = GlobalMemory(%r.split(','))\n"
-                 "addr = ga.alloc(1 << 20, name='rapidsse-ga-probe')\n"
+                 "addr = ga.alloc(1 << 30, name='rapidsse-ga-probe') + (1 << 30) - (1 << 20)\n"   # a whole chunk, as rpga_map allocates them
                  "buf = ctypes.create_string_buffer(b'x' * (1 << 20)); b = ga.register_host(ctypes.addressof(buf), 1 << 20)\n"
                  "b.write(addr, offset=0, length=1 << 20); ctypes.memset(buf, 0, 1 << 20); b.read(addr, offset=0, length=1 << 20)\n"
                  "assert buf.raw[:1 << 20] == b'x' * (1 << 20); ga.free(addr); print('GA PROBE OK', ga.stats())\n") % (ROOT, ga_osts)

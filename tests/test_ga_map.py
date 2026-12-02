@@ -14,7 +14,11 @@ Checked, with 1 and with 8 fault threads:
   a cache an eighth of the mapping: pages are written back and read again
   hundreds of thousands of times while other threads write to them, and
   every word ends right;
-- the periodic stats line (ROCEPOOL_GA_MAP_STATS_SEC) on stderr.
+- the periodic stats line (ROCEPOOL_GA_MAP_STATS_SEC) on stderr;
+- regions come in chunks with their first write-back: a sparse mapping far
+  larger than all the OSTs' global memory works (one region per OST at once
+  had the OST populate and register 371 GiB inside one request, and the
+  client timed out -- gh-46887865773).
 """
 import json
 import os
@@ -82,6 +86,12 @@ class MappedRegionTests(unittest.TestCase):
             r, _ = self.check_run("fill", 256, 32, 4, threads=th)
             self.assertEqual(r["writebacks"], 4096, r)   # 256 MiB of 64 KiB pages, each once
             self.assertEqual(r["reads"], 4096, r)        # and each read back once by the check
+
+    def test_sparse_mapping_larger_than_the_osts_memory(self):
+        # 8 GiB mapped over 4 OSTs of 512 MiB global memory each; sparse writes touch
+        # 8 pages (their chunks only), 1 MiB chunks
+        r, _ = self.check_run("sparse", 8192, 64, 4, threads=8, ROCEPOOL_GA_MAP_CHUNK_MIB="1")
+        self.assertEqual(r["reads"], 0, r)
 
     def test_threads_updating_shared_pages_through_a_small_cache(self):
         r, err = self.check_run("random", 128, 16, 8, threads=8, ROCEPOOL_GA_MAP_STATS_SEC="1")
