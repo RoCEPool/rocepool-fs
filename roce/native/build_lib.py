@@ -25,14 +25,17 @@ LIBFABRIC_TAG = "v2.1.0"
 
 
 def backend() -> str:
+    """softverbs (the in-process emulator), ofi (libfabric: EFA, tcp) or verbs (a real
+    RDMA NIC or Soft-RoCE through rdma-core: the transport build.sh builds as
+    libroce_transport.so on such hosts, for the libraries that link one in)"""
     b = os.environ.get("ROCEPOOL_BACKEND", "softverbs")
-    if b not in ("softverbs", "ofi"):
-        raise ValueError(f"ROCEPOOL_BACKEND={b}: softverbs or ofi")
+    if b not in ("softverbs", "ofi", "verbs"):
+        raise ValueError(f"ROCEPOOL_BACKEND={b}: softverbs, ofi or verbs")
     return b
 
 
 def _outdir() -> str:
-    d = os.path.join(NATIVE, "softverbs" if backend() == "softverbs" else "ofi")
+    d = os.path.join(NATIVE, backend())
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -88,11 +91,32 @@ def _libdir(prefix: str) -> str:
     return os.path.join(prefix, "lib")
 
 
+def find_rdma_core() -> tuple[list[str], list[str]]:
+    """(compile flags, link flags) for rdma-core's libibverbs / librdmacm, found where
+    build.sh finds them: ROCE_RDMA_CORE, the system's headers, or its source build in
+    ~/.cache/rocepool (ROCEPOOL_CACHE)"""
+    cache = os.environ.get("ROCEPOOL_CACHE", os.path.expanduser("~/.cache/rocepool"))
+    cands = [os.environ.get("ROCE_RDMA_CORE", "")] + sorted(glob.glob(os.path.join(cache, "rdma-core-*", "build")),
+                                                            reverse=True)
+    for d in cands:
+        if d and os.path.exists(os.path.join(d, "include", "infiniband", "verbs.h")):
+            lib = os.path.join(d, "lib64") if os.path.isdir(os.path.join(d, "lib64")) and \
+                not os.path.exists(os.path.join(d, "lib", "libibverbs.so")) else os.path.join(d, "lib")
+            return ["-I", os.path.join(d, "include")], ["-L", lib, f"-Wl,-rpath,{lib}", "-libverbs", "-lrdmacm"]
+    if os.path.exists("/usr/include/infiniband/verbs.h") and os.path.exists("/usr/include/rdma/rdma_cma.h"):
+        return [], ["-libverbs", "-lrdmacm"]
+    raise RuntimeError("ROCEPOOL_BACKEND=verbs: no rdma-core headers (run roce/native/build.sh, which installs or "
+                       "builds them, or set ROCE_RDMA_CORE)")
+
+
 def _transport() -> tuple[list[str], list[str], list[str]]:
     """(transport sources, compile flags, link flags) of the backend"""
     if backend() == "softverbs":
         return ([os.path.join(NATIVE, "roce_transport.c"), os.path.join(NATIVE, "softverbs", "softverbs.c")],
                 ["-I", os.path.join(NATIVE, "test_stubs")], [])
+    if backend() == "verbs":
+        cflags, ldflags = find_rdma_core()
+        return [os.path.join(NATIVE, "roce_transport.c")], cflags, ldflags
     prefix = ensure_libfabric()
     lib = _libdir(prefix)
     return ([os.path.join(NATIVE, "ofi_transport.c")], ["-I", os.path.join(prefix, "include")],
@@ -140,7 +164,7 @@ def _stale(out: str, sources: list[str]) -> bool:
 
 # ---- the transport library (+ native servers), loaded by Python ----------------
 def _lib_path() -> str:
-    name = "libroce_transport_softverbs.so" if backend() == "softverbs" else "libroce_transport_ofi.so"
+    name = f"libroce_transport_{backend()}.so"
     return os.path.join(_outdir(), name)
 
 

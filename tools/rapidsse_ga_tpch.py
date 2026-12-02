@@ -148,12 +148,18 @@ def harness_run(cluster, base_env: dict, rse: str, data: str, sf: str, se_size_g
     for q, cls, ms in re.findall(r"^\s+Q(\d+) (\w+)\s+(\d+|-) ms", text, re.M):
         res["queries"][q] = {"class": cls, "ms": int(ms) if ms.isdigit() else None}
     res["total_query_ms"] = sum(v["ms"] or 0 for v in res["queries"].values())
+    res["log_tail"] = text[-2500:]
     if rep:
         stats = []
         for nl in glob.glob(os.path.join(rep, "**", "node.log"), recursive=True):
             stats += [l for l in open(nl, errors="replace") if " stats {" in l and l.startswith("rpga_map")]
         if stats:
             res["ga_map"] = json.loads(stats[-1].split(" stats ", 1)[1])
+        notes = []
+        for nl in glob.glob(os.path.join(rep, "**", "node.log"), recursive=True):
+            notes += [l.rstrip() for l in open(nl, errors="replace")
+                      if re.search(r"rpga_|Region[: ]|FATAL|Segmentation|Abort|core dumped", l)]
+        res["node_log_notes"] = notes[-30:]
         res["results_dir"] = os.path.join(rep, "round1", "results")
     return res
 
@@ -253,6 +259,16 @@ def main() -> int:
     env = cluster.env()
     if sim:
         env["ROCEPOOL_RPC_TIMEOUT_MS"] = "60000"
+    # the global address library RapidsSE loads, built for the cluster's transport (on real
+    # hosts ROCEPOOL_BACKEND=ofi comes with the cluster's environment, not with this process's:
+    # built without it, it was the in-process emulator and reached no OST -- gh-46876858671)
+    os.environ.update({k: v for k, v in env.items() if k.startswith(("ROCEPOOL_BACKEND", "ROCE_", "FI_"))})
+    if cluster.real and "ROCEPOOL_BACKEND" not in env:
+        # the transport the servers run on (build.sh's choice, libroce_transport.so): an EFA
+        # device means libfabric, anything else rdma-core verbs (Soft-RoCE included)
+        efa = any(os.path.basename(os.path.realpath(os.path.join(d, "device", "driver"))) == "efa"
+                  or os.path.basename(d).startswith("efa") for d in glob.glob("/sys/class/infiniband/*"))
+        os.environ["ROCEPOOL_BACKEND"] = "ofi" if efa else "verbs"
     from roce.native.build_lib import ensure_kv_lib
     kv = ensure_kv_lib()[0]
     rp = RocepoolMount(cluster, env, a.out + "_work", MNT, "ram", ost_env={"ROCEPOOL_OST_GA_MIB": str(ga_mib)})
@@ -261,12 +277,24 @@ def main() -> int:
         osts = rp.osts.split(",")
         ga_osts = ",".join(osts[i] for i in holders)
         rep["ga_osts"] = ga_osts
-        step("rocepool", osts=rp.osts, ga_osts=ga_osts, ost_ga_mib=ga_mib)
+        step("rocepool", osts=rp.osts, ga_osts=ga_osts, ost_ga_mib=ga_mib, ga_lib=kv,
+             backend=os.environ.get("ROCEPOOL_BACKEND", "softverbs"))
         # node 0 runs RapidsSE (this process is node 0 on real hosts; on a simulated
         # cluster the region's OSTs are reached over the simulated network all the same)
         ga_env = {k: env[k] for k in ("ROCE_TRANSPORT_LIB", "ROCEPOOL_BACKEND", "ROCE_PROVIDER", "FI_PROVIDER")
                   if k in env}
         ga_env["ROCEPOOL_KV_LIB"] = kv
+        probe = ("import sys, ctypes; sys.path.insert(0, %r); from roce.ga import GlobalMemory\n"
+                 "ga = GlobalMemory(%r.split(','))\n"
+                 "addr = ga.alloc(1 << 20, name='rapidsse-ga-probe')\n"
+                 "buf = ctypes.create_string_buffer(b'x' * (1 << 20)); b = ga.register_host(ctypes.addressof(buf), 1 << 20)\n"
+                 "b.write(addr, offset=0, length=1 << 20); ctypes.memset(buf, 0, 1 << 20); b.read(addr, offset=0, length=1 << 20)\n"
+                 "assert buf.raw[:1 << 20] == b'x' * (1 << 20); ga.free(addr); print('GA PROBE OK', ga.stats())\n") % (ROOT, ga_osts)
+        pr = cluster.run(0, [sys.executable, "-c", probe], dict(env, **ga_env), capture_output=True, text=True,
+                         timeout=300)
+        step("ga probe", rc=pr.returncode, out=(pr.stdout + pr.stderr)[-1500:])
+        if pr.returncode or "GA PROBE OK" not in pr.stdout:
+            raise RuntimeError("node 0 cannot use the OSTs' global memory: " + (pr.stdout + pr.stderr)[-1500:])
         runs = ([] if a.skip_baseline else [("shm", None)]) + [(f"ga{c}", int(c)) for c in a.caches.split(",") if c]
         for name, pct in runs:
             extra = dict(ga_env)
