@@ -114,7 +114,11 @@ jobs:
           path: status
       - name: Follow the run (status to branch tpch-sf100-status every 150 s)
         run: |
-          S="ssh -i key -o StrictHostKeyChecking=no -o ConnectTimeout=15 ubuntu@$HOST"
+          # no -e here: an ssh that fails (sshd not up yet, a dropped connection) must not end
+          # the follow loop -- the first run did, 90 s after launch, before sshd was up
+          set +e
+          S="ssh -i key -o StrictHostKeyChecking=no -o ConnectTimeout=15 -o BatchMode=yes ubuntu@$HOST"
+          for i in $(seq 1 60); do $S true 2>/dev/null && break; echo "waiting for ssh ($i)"; sleep 10; done
           cd status
           git config user.name "tpch-sf100-aws"; git config user.email "actions@users.noreply.github.com"
           git checkout -q --orphan tpch-sf100-status; git rm -rq . 2>/dev/null || true
