@@ -1546,8 +1546,10 @@ def main() -> int:
         # replies once the bytes are on its tier and the log record appended;
         # fsync, close and exit wait for a commit barrier on every OST written
         # (an OST restart in between fails them with EIO). ior-hard-write runs
-        # IOR with -e (fsync at close). ROCEPOOL_OST_ASYNC=0: every write synced.
-        if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "1") != "0":
+        # IOR with -e (fsync at close). Opt-in (ROCEPOOL_OST_ASYNC=1): the
+        # IO500 path keeps the accepted SC26 run's every-write-synced OSTs --
+        # on, the stat/read/delete phases ran 4-8% slower locally.
+        if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "0") == "1":
             env["ROCEPOOL_OST_ASYNC"] = "1"
             report["durable"]["ost_async"] = True
             print("== OST commit: stripe writes durable at fsync/close (a commit barrier per OST written)", flush=True)
@@ -1678,8 +1680,12 @@ def main() -> int:
         # (create_write, ROCEPOOL_DEFER_CREATE): a file is seen by other
         # processes from its first write, at the latest its close -- which
         # is persisted before it returns (rules 2 and 6). Never O_EXCL,
-        # O_TRUNC or O_APPEND opens (IOR's shared file). =0 turns it off.
-        defer_create = os.environ.get("ROCEPOOL_DEFER_CREATE", "1")
+        # O_TRUNC or O_APPEND opens (IOR's shared file). Opt-in
+        # (ROCEPOOL_DEFER_CREATE=1): the IO500 path keeps the accepted SC26
+        # run's create-then-write; on, mdtest-hard-write ran 1.47x but the
+        # stat/read/delete phases 4-8% slower locally.
+        # (--agent on batches create_writes, so it turns them on)
+        defer_create = os.environ.get("ROCEPOOL_DEFER_CREATE", "1" if args.agent == "on" else "0")
         report["defer_create"] = defer_create == "1"
         # the node agent (--agent on): the ranks' create_writes go to it over
         # a UNIX socket at AGENT_DIR (a directory of each host's own; on a
