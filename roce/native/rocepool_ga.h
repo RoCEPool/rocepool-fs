@@ -174,6 +174,28 @@ int rpga_commit(rpga_t *ga, rpga_addr_t addr);
 /* the path in use (index of its endpoint, -1: none) and the moves so far */
 int rpga_path(rpga_t *ga, int ost, int *endpoint, uint64_t *failovers);
 
+/* Mapped regions (rocepool_ga_map.c): `size` bytes of global memory at
+ * ordinary addresses (*base), for code that keeps pointers into one big
+ * region (an in-memory engine's buffer pool) and should run unchanged.
+ * Page p (`page` bytes, a multiple of 4 KiB; 0: 64 KiB) lives on OST p % n
+ * in the region "<name>.<ost>"; this host keeps at most `cache` bytes of
+ * pages (0: all), reading a missing page from its OST on first access
+ * (userfaultfd), writing a dirty page back before dropping it. A fresh
+ * mapping starts zeroed. Not shared between processes (private memory);
+ * rpga_map_sync writes every dirty page back; rpga_unmap(m, 1) also frees
+ * the OST regions. NULL + errno if userfaultfd or the regions are not
+ * available. */
+typedef struct rpga_map rpga_map_t;
+typedef struct {
+    uint64_t faults, wp_faults, reads, zero_fills, writebacks, evictions, resident, cache_pages, page;
+    int write_protect;   /* 1: first writes are seen (clean pages are not written back) */
+    int error;           /* the fault thread's first error (negative errno), 0 if none */
+} rpga_map_stats_t;
+rpga_map_t *rpga_map(rpga_t *ga, const char *name, uint64_t size, size_t page, size_t cache, void **base);
+int rpga_map_sync(rpga_map_t *m);
+void rpga_map_stats(rpga_map_t *m, rpga_map_stats_t *s);
+int rpga_unmap(rpga_map_t *m, int free_regions);
+
 #ifdef __cplusplus
 }
 #endif

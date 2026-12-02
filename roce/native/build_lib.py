@@ -218,7 +218,8 @@ def ensure_kv_lib() -> tuple[str, str]:
     srcs, cflags, ldflags = _transport()
     core = [KV_MAIN, os.path.join(NATIVE, "rocepool_client.c"), DEVMEM, os.path.join(NATIVE, "rocepool_lmc.c"),
             os.path.join(NATIVE, "rocepool_ga.c"),    # the global address client library (rocepool_ga.h) too,
-            os.path.join(NATIVE, "rocepool_ga_exiom.c")]   # with its exiom memory server backend
+            os.path.join(NATIVE, "rocepool_ga_exiom.c"),   # with its exiom memory server backend
+            os.path.join(NATIVE, "rocepool_ga_map.c")]     # and mapped regions (rpga_map)
     all_src = core + ALL_TRANSPORTS + [os.path.join(NATIVE, "rocepool_kv.h"), os.path.join(NATIVE, "rocepool_lmc.h"),
                                        os.path.join(NATIVE, "rocepool_ga.h"), os.path.join(NATIVE, "rocepool_ga_exiom.h")]
     for out, extra in ((lib, ["-fPIC", "-shared"]), (bench, ["-DRPKV_BENCH"])):
