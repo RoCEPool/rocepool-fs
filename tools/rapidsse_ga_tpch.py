@@ -141,8 +141,24 @@ def harness_run(cluster, base_env: dict, rse: str, data: str, sf: str, se_size_g
     m = re.search(r"^report: (\S+)", text, re.M)
     rep = os.path.join(rse, m.group(1)) if m else None
     res = {"rc": r.returncode, "wall_s": round(time.monotonic() - t0, 1), "report": rep, "queries": {}}
-    lm = re.search(r"load: ([\d.]+) s", text)
+    # RapidsSE's load line (the "DuckDB load:" line above it is DuckDB's -- gh-46900772815 took that one)
+    lm = re.search(r"^  load: ([\d.]+) s", text, re.M)
     res["load_s"] = float(lm.group(1)) if lm else None
+    dm = re.search(r"DuckDB load: ([\d.]+) s", text)
+    if dm:
+        res["duckdb_load_s"] = float(dm.group(1))
+    # DuckDB's own query times (the reference run records them in source.json) and RapidsSE's ratio to them
+    try:
+        src = json.load(open(os.path.join(rse, "tests", "tpch_sf1_correctness", "reference", "expected_results",
+                                          "source.json")))
+        dt = {k.lstrip("Qq").zfill(2): v for k, v in (src.get("times_ms") or {}).items()}
+        if dt:
+            res["duckdb_query_ms"] = dt
+            res["duckdb_total_query_ms"] = round(sum(dt.values()))
+    except (OSError, ValueError):
+        pass
+    if rep and os.path.exists(os.path.join(rep, "matrix.md")):
+        res["matrix_md"] = open(os.path.join(rep, "matrix.md"), errors="replace").read()[-6000:]
     pm = re.search(r"round 1: (\d+)/(\d+) PASS", text)
     res["pass"] = f"{pm.group(1)}/{pm.group(2)}" if pm else None
     for q, cls, ms in re.findall(r"^\s+Q(\d+) (\w+)\s+(\d+|-) ms", text, re.M):
@@ -180,8 +196,13 @@ def write_report(rep: dict, path: str) -> None:
              f"Region {rep['se_size_gib']} GiB; {rep['partitions']} partitions, {rep['threads']} threads; "
              f"{len(rep['ga_osts'].split(','))} OSTs hold the pages ({rep.get('ost_ga_mib')} MiB each); "
              f"reference {rep['reference']}.", "",
-             "| Run | Local cache | Load s | 22 queries ms | vs baseline | Pass | Results vs baseline | "
-             "Faults | Read MiB | Written MiB | Fault us avg |", "|---|---|---:|---:|---:|---|---|---:|---:|---:|---:|"]
+             "| Run | Local cache | Load s | 22 queries ms | vs baseline | vs DuckDB | Pass | Results vs baseline | "
+             "Faults | Read MiB | Written MiB | Fault us avg |", "|---|---|---:|---:|---:|---:|---|---|---:|---:|---:|---:|"]
+    duck = next((r.get("duckdb_total_query_ms") for r in rep["runs"].values() if r.get("duckdb_total_query_ms")), None)
+    dload = next((r.get("duckdb_load_s") for r in rep["runs"].values() if r.get("duckdb_load_s")), None)
+    if duck or dload:
+        lines.insert(4, f"DuckDB on node 0: load {dload} s, 22 queries {duck} ms.")
+        lines.insert(5, "")
     base = rep["runs"].get("shm", {}).get("total_query_ms") or 0
     for name, r in rep["runs"].items():
         g = r.get("ga_map") or {}
@@ -189,7 +210,8 @@ def write_report(rep: dict, path: str) -> None:
         sa = "-" if name == "shm" else (f"identical ({same.get('compared')})" if same.get("compared") and not
                                         same.get("differ") else f"differ: {', '.join(same.get('differ') or []) or '?'}")
         ratio = f"{r.get('total_query_ms', 0) / base:.2f}" if base and name != "shm" else "-"
-        lines.append(f"| {name} | {r.get('cache', '-')} | {r.get('load_s')} | {r.get('total_query_ms')} | {ratio} | "
+        vd = f"{r.get('total_query_ms', 0) / duck:.2f}" if duck else "-"
+        lines.append(f"| {name} | {r.get('cache', '-')} | {r.get('load_s')} | {r.get('total_query_ms')} | {ratio} | {vd} | "
                      f"{r.get('pass')} | {sa} | {g.get('faults', '-')} | {g.get('read_mib', '-')} | "
                      f"{g.get('written_mib', '-')} | {g.get('fault_us_avg', '-')} |")
     with open(path + ".md", "w") as f:
