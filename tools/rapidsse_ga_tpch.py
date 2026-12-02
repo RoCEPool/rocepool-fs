@@ -245,7 +245,9 @@ def main() -> int:
             if pct is not None:
                 extra.update(ROCEPOOL_GA_MAP_OSTS=ga_osts, ROCEPOOL_GA_MAP_CACHE_MIB=str(se * 1024 * pct // 100))
             step(f"run {name}", cache=f"{pct}%" if pct is not None else "all (shm)")
-            r = harness_run(cluster, env, rse, data, a.sf, se, parts, threads, reference, a.timeout, extra,
+            # DuckDB's answers once: later runs over the same data set reuse them
+            ref = "reuse" if reference == "duckdb" and rep["runs"] else reference
+            r = harness_run(cluster, env, rse, data, a.sf, se, parts, threads, ref, a.timeout, extra,
                             f"{a.out}_{name}.log")
             r["cache"] = f"{pct}% ({se * 1024 * pct // 100} MiB)" if pct is not None else "shm"
             if name != "shm" and "shm" in rep["runs"]:
@@ -253,9 +255,12 @@ def main() -> int:
             rep["runs"][name] = r
             step(f"done {name}", load_s=r.get("load_s"), total_query_ms=r.get("total_query_ms"), passed=r.get("pass"),
                  same=r.get("same_as_baseline"), ga_map=r.get("ga_map"))
-            subprocess.run(["git", "-C", rse, "checkout", "--", os.path.join("tests", "tpch_sf1_correctness", "reference"),
-                            "dbgen/dbgen"], capture_output=True)
     finally:
+        # the harness writes its reference answers and a report index into the tree: put them back
+        subprocess.run(["git", "-C", rse, "checkout", "--", os.path.join("tests", "tpch_sf1_correctness", "reference"),
+                        os.path.join("tests", "tpch_sf1_correctness", "reports", "LATEST.json"),
+                        os.path.join("tests", "tpch_sf1_correctness", "reports", "LATEST.md"), "dbgen/dbgen"],
+                       capture_output=True)
         write_report(rep, a.out)
         rp.stop()
         cluster.down()
