@@ -442,5 +442,39 @@ class LayoutTests(unittest.TestCase):
                 roce_onsite.layouts_step("c.json", {}, {"nodes": [{}] * 6}, lambda *a, **k: True,
                                          environ={"ROCEPOOL_LAYOUTS": "6c", "ROCEPOOL_LAYOUT_STONEWALL": "valid"})
             shutil.rmtree(tmp, ignore_errors=True)
-        self.assertIn("--valid", calls[0])
-        self.assertNotIn("--stonewall", calls[0])
+        # as the SC26 run was sized: a quick run of the layout, then the
+        # valid run (no quick report here: it sizes without speeds)
+        self.assertEqual(calls[0][calls[0].index("--stonewall") + 1], roce_onsite.LAYOUT_QUICK_SW)
+        self.assertIn("--valid", calls[1])
+        self.assertNotIn("--stonewall", calls[1])
+        self.assertNotIn("--rates-from", calls[1])
+
+    def test_valid_layout_sized_from_its_quick_run(self):
+        """the valid run gets the quick run's report as --rates-from, and the
+        client choice the quick run's probe made"""
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if "--stonewall" in cmd:
+                with open(cmd[cmd.index("--report") + 1], "w") as f:
+                    json.dump({"direct_read": False, "phases": {"mdtest-hard-write": {"value": 315.0},
+                                                               "ior-hard-write": {"value": 6.9}}}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.layouts_step("c.json", {}, {"nodes": [{}] * 6}, lambda *a, **k: True,
+                                         environ={"ROCEPOOL_LAYOUTS": "6c,4+2", "ROCEPOOL_LAYOUT_STONEWALL": "valid"})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(len(calls), 4)   # quick + valid per layout
+        q, v = calls[0], calls[1]
+        self.assertEqual(q[q.index("--direct-read") + 1], "auto")
+        self.assertTrue(v[v.index("--rates-from") + 1].endswith("onsite_layout_6c_quick.json"))
+        self.assertEqual(v[v.index("--direct-read") + 1], "off")
+        self.assertTrue(calls[3][calls[3].index("--rates-from") + 1].endswith("onsite_layout_4p2_quick.json"))
