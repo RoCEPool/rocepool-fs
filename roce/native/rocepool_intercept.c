@@ -56,6 +56,9 @@
 #include <time.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <execinfo.h>
+#include <signal.h>
+#include <sys/syscall.h>
 
 /* ---------------------------------------------------------------- libc */
 #define REAL(name) static typeof(name) *real_##name
@@ -89,7 +92,87 @@ static void load_libc(void);
  * on a descriptor that is not ours before any path under the prefix is
  * seen (a plain `tail` reads stdin first). */
 static void read_prefix(void);
-__attribute__((constructor)) static void intercept_ctor(void) { pthread_once(&g_libc_once, load_libc); read_prefix(); }
+/* ROCEPOOL_CRASH_REPORT (default on): a rank that dies of SIGBUS or SIGSEGV
+ * says where -- the faulting address, the mapping it falls in (a
+ * /dev/shm segment of MPI's or libfabric's, a file, anonymous memory),
+ * and a backtrace -- then dies of the same signal. 6 x i3en.12xlarge
+ * converged (gh-46646451390): both client probes died of "Bus error" and
+ * nothing said where. Raw system calls only: open/read/write here are
+ * this library's own. */
+static void crash_puts(const char *t) { syscall(SYS_write, 2, t, strlen(t)); }
+static void crash_hex(const char *k, unsigned long v) {
+    char b[40]; int n = 0; const char *h = "0123456789abcdef";
+    char d[20]; int m = 0;
+    do { d[m++] = h[v & 15]; v >>= 4; } while (v && m < 16);
+    for (const char *q = k; *q && n < 20; q++) b[n++] = *q;
+    b[n++] = '0'; b[n++] = 'x';
+    while (m) b[n++] = d[--m];
+    b[n] = 0;
+    crash_puts(b);
+}
+static void crash_mapping(unsigned long addr) {
+    /* the /proc/self/maps line whose range holds addr */
+    char buf[8192], line[512];
+    int fd = (int)syscall(SYS_openat, AT_FDCWD, "/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return;
+    size_t ln = 0;
+    for (;;) {
+        long r = syscall(SYS_read, fd, buf, sizeof(buf));
+        if (r <= 0) break;
+        for (long i = 0; i < r; i++) {
+            if (buf[i] != '\n') { if (ln < sizeof(line) - 1) line[ln++] = buf[i]; continue; }
+            line[ln] = 0;
+            unsigned long lo = 0, hi = 0; char *q = line;
+            while (*q && *q != '-') { lo = lo * 16 + (unsigned long)(*q <= '9' ? *q - '0' : (*q | 32) - 'a' + 10); q++; }
+            if (*q == '-') q++;
+            while (*q && *q != ' ') { hi = hi * 16 + (unsigned long)(*q <= '9' ? *q - '0' : (*q | 32) - 'a' + 10); q++; }
+            if (addr >= lo && addr < hi) { crash_puts(" mapping: "); crash_puts(line); syscall(SYS_close, fd); return; }
+            ln = 0;
+        }
+    }
+    crash_puts(" mapping: none (unmapped)");
+    syscall(SYS_close, fd);
+}
+static void crash_handler(int sig, siginfo_t *si, void *uc) {
+    (void)uc;
+    char pid[16]; int n = 0; long p = (long)syscall(SYS_getpid); char d[16]; int m = 0;
+    do { d[m++] = (char)('0' + p % 10); p /= 10; } while (p && m < 15);
+    while (m) pid[n++] = d[--m];
+    pid[n] = 0;
+    crash_puts("rocepool: crash pid "); crash_puts(pid);
+    crash_puts(sig == SIGBUS ? " SIGBUS" : " SIGSEGV");
+    crash_hex(" code ", (unsigned long)si->si_code);
+    crash_hex(" addr ", (unsigned long)si->si_addr);
+    crash_mapping((unsigned long)si->si_addr);
+    crash_puts("\n");
+    void *bt[48];
+    int k = backtrace(bt, 48);
+    backtrace_symbols_fd(bt, k, 2);
+    signal(sig, SIG_DFL);   /* SA_RESETHAND did it already; die of the same signal */
+    raise(sig);
+}
+static void install_crash_report(void) {
+    const char *e = getenv("ROCEPOOL_CRASH_REPORT");
+    if (e && *e == '0') return;
+    void *warm[2];
+    backtrace(warm, 2);   /* loads libgcc's unwinder now, not inside the handler */
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = crash_handler;
+    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    sigemptyset(&sa.sa_mask);
+    struct sigaction old;
+    for (int sg = 0; sg < 2; sg++) {
+        int s2 = sg ? SIGSEGV : SIGBUS;
+        if (sigaction(s2, NULL, &old) == 0 && old.sa_handler == SIG_DFL) sigaction(s2, &sa, NULL);   /* never over a handler already there */
+    }
+}
+
+__attribute__((constructor)) static void intercept_ctor(void) {
+    pthread_once(&g_libc_once, load_libc);
+    read_prefix();
+    install_crash_report();
+}
 static int g_ready;
 static pid_t g_pid;
 /* ROCEPOOL_INTERCEPT_LOG: a one-line summary at exit (tests read it) */

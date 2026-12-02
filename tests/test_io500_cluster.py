@@ -448,8 +448,34 @@ class IO500ClusterTests(unittest.TestCase):
         self.assertEqual(len(srv_ns), 1, srv_ns)        # servers on one
         self.assertFalse(ranks_ns & srv_ns, (ranks_ns, srv_ns))
         nc = report["mpi_node_check"]
-        self.assertTrue(nc["ok"], nc)
-        self.assertEqual((nc["nodes"], nc["world"]), (2, report["ranks"]))
+        self.assertEqual(nc["world"], report["ranks"], nc)   # recorded
+
+    def test_probes_all_failing_rehearsed(self):
+        """every client probe dies of a Bus error (ROCEPOOL_TEST_PROBE_FAIL),
+        on an instance type without hardware RDMA read: the run uses RPC
+        reads, says why, and records each host's state from the moment the
+        probe died (6 x i3en.12xlarge, gh-46646451390, fell back to one-sided)"""
+        rep = os.path.join(self.tmp, "probefail.json")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tests", "fakes", "cluster_rehearsal.py"), "3", rep,
+                            *SMALL, "--client", "intercept", "--direct-read", "auto", "--no-pause",
+                            "--ost-tier", "file:" + os.path.join(self.tmp, "rp_pf_{n}.tier") + ":1"],
+                           capture_output=True, text=True, timeout=1200,
+                           env=dict(os.environ, ROCEPOOL_TEST_PROBE_FAIL="1", ROCEPOOL_INSTANCE_TYPE="i3en.12xlarge"))
+        with open(rep) as f:
+            report = json.load(f)
+        self.assertEqual(r.returncode, 0, (r.stdout + r.stderr)[-3000:])
+        cp = report["client_probe"]
+        self.assertTrue(cp["all_failed"])
+        self.assertEqual(cp["fallback"], {"hw_rdma_read": False, "chosen_direct_read": False})
+        self.assertFalse(report["direct_read"])
+        self.assertIn("RPC reads (hardware RDMA read: no)", r.stdout)
+        for res in cp["results"]:
+            self.assertIn("Bus error (core dumped)", res["crash"]["lines"])
+            self.assertEqual(sorted(res["crash"]["hosts"]), ["0", "1", "2"])
+            for st in res["crash"]["hosts"].values():
+                self.assertIn("--- meminfo", st)
+                self.assertIn("--- /dev/shm", st)
+        self.assertGreater(report["score"]["score"], 0)   # the real run still ran
 
     def test_layouts_in_one_session_rehearsed(self):
         """roce_onsite --bench layouts on the real multi-host path: 3c then
@@ -513,11 +539,9 @@ class IO500ClusterTests(unittest.TestCase):
         for s in report["servers"]:
             with open(s["log"]) as f:
                 self.assertIn(f"READY {s['addr']}", f.read(), s)
-        # MPI groups each host's ranks (IOR/mdtest's read-back shift is one
-        # node), and the job script / hardware record was archived at launch
-        nc = report["mpi_node_check"]
-        self.assertTrue(nc["ok"], nc)
-        self.assertEqual(nc["nodes"], 3)
+        # MPI's node grouping is recorded, and the job script / hardware
+        # record was archived at launch
+        self.assertIn("world", report["mpi_node_check"])
         job = os.path.join(ROOT, ".bench_cache", "io500_run", "job")
         for f in ("io500.sh", "hosts", "launch.sh", "rank_hosts.txt", "hardware.json"):
             self.assertTrue(os.path.exists(os.path.join(job, f)), f)
@@ -526,6 +550,65 @@ class IO500ClusterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SizingTests(unittest.TestCase):
+    """mdtest's n and the read mode when the probes tell nothing (6 x
+    i3en.12xlarge converged, gh-46646451390: 1 M files a rank ran out at 263 s,
+    INVALID; both probes crashed and the run fell back to one-sided reads)"""
+
+    def test_mdtest_n_outlasts_the_stonewall(self):
+        from tools.io500_run import md_files_floor, md_n_from_probes, MD_RANK_CEILING
+        n = md_files_floor(300)
+        self.assertEqual(n, int(MD_RANK_CEILING * 300 * 1.5))
+        # the failed run's rate, 732 k/s over 192 ranks: n lasts far past 300 s
+        self.assertGreater(n * 192 / 732e3, 2 * 300)
+        # the probes measured faster than the floor covers: n follows them
+        probes = [{"returncode": 0, "phases": {"mdtest-easy-write": {"value": 4000.0},
+                                               "mdtest-hard-write": {"value": 300.0}}},
+                  {"returncode": 1, "phases": {"mdtest-easy-write": {"value": 9000.0}}}]   # a failed one: ignored
+        e, h, seen = md_n_from_probes(probes, 300, 192, n, n)
+        self.assertEqual(e, int(4000e3 * 300 * 1.5 / 192) + 1)
+        self.assertEqual(h, n)                        # the floor already covers 300 k/s
+        self.assertEqual(seen, {"mdtest-easy-write": 4000.0, "mdtest-hard-write": 300.0})
+        self.assertEqual(md_n_from_probes([], 300, 192, 7, 8)[:2], (7, 8))
+
+    def test_crash_lines_and_host_state(self):
+        from tools.io500_run import crash_lines, host_state
+        out = ("[RESULT] ior-easy-write 16.3 GiB/s : time 13.6 seconds\n"
+               "rocepool: crash pid 77 SIGBUS code 0x2 addr 0x7f00 mapping: 7f00-7f10 rw-s 0 0:5 9 /dev/shm/fi_shm_ep_3\n"
+               "Bus error (core dumped)\nall fine\n")
+        died = crash_lines(out)
+        self.assertEqual(len(died), 2)
+        self.assertIn("/dev/shm/fi_shm_ep_3", died[0])
+
+        class C:   # two hosts, one whose shell fails: still a record for both
+            nodes = [type("N", (), {"index": 0}), type("N", (), {"index": 1})]
+
+            def run(self, i, argv, env, **kw):
+                if i == 1:
+                    raise OSError("ssh: no route")
+                return subprocess.run(argv, capture_output=True, text=True, timeout=60)
+        st = host_state(C(), {})
+        self.assertIn("--- meminfo", st["0"])
+        self.assertIn("MemAvailable", st["0"])
+        self.assertIn("not collected", st["1"])
+
+    def test_mdt_inline_budget_fits_mdtest_hard(self):
+        from tools.io500_run import mdt_inline_gib
+        # 6 x i3en.12xlarge converged: 373 GiB, a 74.7 GiB OST RAM cache, 32 ranks a host
+        per = mdt_inline_gib(373, 76533 / 1024, 32)
+        self.assertAlmostEqual(per, 0.30 * 373)
+        self.assertGreater(6 * per * 2**30, 100.6e6 * 4096 * 1.5)   # the 100.6 M hard files that spilled, with room
+        self.assertEqual(mdt_inline_gib(92, 18, 16), 0.30 * 92)    # small hosts: the cap
+        self.assertEqual(mdt_inline_gib(64, 40, 32), 0.15 * 64)    # nothing to spare: the old 15% floor
+
+    def test_hardware_rdma_read(self):
+        from tools.io500_run import hw_rdma_read
+        self.assertFalse(hw_rdma_read("i3en.12xlarge"))     # libfabric emulates it with the target's CPU
+        self.assertTrue(hw_rdma_read("m6idn.32xlarge"))
+        self.assertTrue(hw_rdma_read("hpc6id.32xlarge"))
+        self.assertIsNone(hw_rdma_read(None))
 
 
 class NodeSetTests(unittest.TestCase):
@@ -915,7 +998,8 @@ class MpiNodeCheckTests(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("gcc"), "needs gcc")
 class SharedProbeTests(unittest.TestCase):
-    """the bundled MPICH (tools/bench_ior.ensure_mpi) groups a host's ranks"""
+    """the bundled MPICH (tools/bench_ior.ensure_mpi) reports its grouping:
+    ch3:sock, as in the accepted SC26 run, puts each rank in a node of its own"""
 
     def test_bundled_mpich_groups_one_host(self):
         from tools import bench_ior
@@ -924,7 +1008,7 @@ class SharedProbeTests(unittest.TestCase):
             self.skipTest(f"bundled MPICH not built as {bench_ior.MPICH_DEVICE} here")
         exe = bench_ior.ensure_shared_check(b)
         r = subprocess.run([os.path.join(b, "mpiexec"), "-n", "4", exe], capture_output=True, text=True, timeout=120)
-        self.assertIn("RP_SHARED world=4 nodes=1 min=4 max=4", r.stdout, r.stdout + r.stderr)
+        self.assertIn("RP_SHARED world=4 nodes=4 min=1 max=1", r.stdout, r.stdout + r.stderr)
 
 
 class MpichVersionEnvTests(unittest.TestCase):

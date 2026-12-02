@@ -497,6 +497,9 @@ def layout_summary(rows: list[dict]) -> list[dict]:
     return out
 
 
+LAYOUT_QUICK_SW = "60"   # the quick run before each valid layout (as the standard procedure's quick run)
+
+
 def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ, out_dir: str | None = None) -> None:
     """Several layouts of the same hosts, one after another in one session
     (ROCEPOOL_LAYOUTS, e.g. 6c,4c,4+2,2+2): converged (every node client and
@@ -526,10 +529,37 @@ def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
         out = os.path.join(out_dir, fname)
         begin(name, f"IO500 layout {tag} ({k + 1}/{len(layouts)}): clients on nodes {cl}, servers on nodes {st}"
                     f" ({'300 s per phase: about an hour' if sw == 'valid' else sw + ' s per write phase'})")
-        cmd = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--report", out, "--project", "auto",
-               "--client", client, "--direct-read", direct, "--storage-nodes", st, "--client-nodes", cl, *timing,
-               *more]
+        base = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--project", "auto",
+                "--storage-nodes", st, "--client-nodes", cl]
         t0 = time.monotonic()
+        rates = []
+        if sw == "valid":
+            # as the accepted SC26 run was sized: a quick run of this layout
+            # first, whose write speeds size the valid run's data (mdtest
+            # file counts, the OST room for mdtest-hard's spilled files, the
+            # ior-easy / ior-hard split). Without them the valid run guessed
+            # (150 kIOPS, 75/20): mdtest-easy-write ran out at 263 s and
+            # mdtest-hard's files spilled to the OSTs (6c, gh-46646451390).
+            qout = os.path.join(out_dir, fname.replace(".json", "_quick.json"))
+            begin(name + "-quick", f"IO500 layout {tag}: quick run ({LAYOUT_QUICK_SW} s per write phase) "
+                                   f"whose write speeds size the valid run")
+            q = subprocess.run([*base, "--report", qout, "--client", client, "--direct-read", direct,
+                                "--stonewall", LAYOUT_QUICK_SW, *more],
+                               capture_output=True, text=True, timeout=3 * 3600, env=dict(env, ROCEPOOL_CLUSTER=cfile))
+            try:
+                with open(qout) as f:
+                    qrep = json.load(f)
+                if k == 0 and "direct_read" in qrep:   # the quick run probed the client: the valid run reuses it
+                    direct = "on" if qrep["direct_read"] else "off"
+                rates = ["--rates-from", qout]
+                step(name + "-quick", PASS, f"write speeds for sizing: " + ", ".join(
+                    f"{ph} {(qrep.get('phases') or {}).get(ph, {}).get('value', 0):.2f}"
+                    for ph in ("ior-easy-write", "ior-hard-write", "mdtest-easy-write", "mdtest-hard-write")),
+                     report_file=os.path.basename(qout))
+            except (OSError, ValueError):
+                step(name + "-quick", WARN, "no quick report: the valid run sizes its data without measured speeds "
+                                            + (q.stdout + q.stderr)[-800:])
+        cmd = [*base, "--report", out, "--client", client, "--direct-read", direct, *timing, *rates, *more]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=6 * 3600, env=dict(env, ROCEPOOL_CLUSTER=cfile))
         row = {"layout": tag, "storage_nodes": st, "client_nodes": cl, "returncode": p.returncode,
                "wall_s": round(time.monotonic() - t0), "report": fname}

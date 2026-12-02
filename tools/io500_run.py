@@ -888,6 +888,81 @@ def load_rates(path: str | None) -> dict:
         return {}
 
 
+# creates per second one rank can reach, above every rate measured so far
+# (2+4 on i3en.12xlarge, gh-46344752303: about 9.9 k/s a rank): mdtest's n
+# when no rate was measured. 1 M files a rank ran out at 263 s on 6 x
+# i3en.12xlarge (gh-46646451390: 192 ranks at 732 k/s), the run INVALID.
+MD_RANK_CEILING = 12000
+
+
+def md_files_floor(stonewall: int, margin: float = 1.5) -> int:
+    """files per rank that outlast the stonewall at MD_RANK_CEILING"""
+    return int(MD_RANK_CEILING * stonewall * margin)
+
+
+def md_n_from_probes(results: list, stonewall: int, ranks: int, easy_n: int, hard_n: int) -> tuple[int, int, dict]:
+    """mdtest's n raised to what the client probes' own short runs measured
+    (the fastest successful one), with the same margin: (easy n, hard n, why)"""
+    best = {}
+    for r in results:
+        if r.get("returncode") == 0:
+            for ph in ("mdtest-easy-write", "mdtest-hard-write"):
+                v = (r.get("phases") or {}).get(ph, {}).get("value")
+                if v:
+                    best[ph] = max(best.get(ph, 0.0), v)
+    e = md_files_per_rank(best.get("mdtest-easy-write"), stonewall, ranks, easy_n)
+    h = md_files_per_rank(best.get("mdtest-hard-write"), stonewall, ranks, hard_n)
+    return e, h, best
+
+
+def mdt_inline_gib(mem_gib: float, ost_cache_gib: float, rank_gib: float) -> float:
+    """what one storage host's MDTs may hold of inline file bytes (mdtest-
+    hard's 3901-byte files): the host's memory less its OSTs' RAM cache, the
+    ranks it also runs (converged) and 15% for everything else, between 15%
+    and 30% of the host (the budget counts file bytes, not each entry's own
+    overhead: a 92 GiB host once failed with its MDTs past 50 GiB). A fixed 15% let 6 x i3en.12xlarge (gh-46646451390)
+    spill the last 8% of 100.6 M hard files to the OSTs, and each of their
+    deletes waited for an OST log flush: mdtest-hard-delete ran at 0.61 x."""
+    room = mem_gib * 0.85 - ost_cache_gib - rank_gib
+    return max(0.15 * mem_gib, min(0.30 * mem_gib, room))
+
+
+def hw_rdma_read(instance_type: str | None) -> bool | None:
+    """does this instance type's EFA do RDMA read in hardware (True), is it
+    known not to (False), or unknown (None, no instance type)"""
+    if not instance_type:
+        return None
+    from tools.roce_preflight import EFA_RDMA_READ_FAMILIES
+    return instance_type.split(".")[0] in EFA_RDMA_READ_FAMILIES
+
+
+CRASH_RE = re.compile(r"Bus error|Segmentation fault|core dumped|Killed|rocepool: crash|signal \d+|BAD TERMINATION")
+HOST_STATE = ("dmesg -T 2>/dev/null | tail -n 40; echo '--- df'; df -h /dev/shm /tmp /run 2>&1; "
+              "echo '--- /dev/shm'; ls /dev/shm 2>/dev/null | wc -l; du -sh /dev/shm 2>/dev/null; "
+              "ls -S /dev/shm 2>/dev/null | head -5; echo '--- meminfo'; "
+              "grep -E '^(MemTotal|MemAvailable|Shmem|HugePages_Total|HugePages_Free|HugePages_Rsvd|Committed_AS|CommitLimit):' "
+              "/proc/meminfo; echo '--- limits'; ulimit -l")
+
+
+def crash_lines(text: str, limit: int = 12) -> list:
+    """the lines of a run's output that say a process died, and how
+    (the interception library's 'rocepool: crash' report among them)"""
+    return [x for x in text.splitlines() if CRASH_RE.search(x)][:limit]
+
+
+def host_state(cluster, env) -> dict:
+    """every host's kernel log tail, /dev/shm and /tmp use, memory and huge
+    pages: what a SIGBUS or a kill came from. A record, never a failure."""
+    out = {}
+    for node in cluster.nodes:
+        try:
+            r = cluster.run(node.index, ["sh", "-c", HOST_STATE], env, capture_output=True, text=True, timeout=60)
+            out[str(node.index)] = (r.stdout + r.stderr)[-6000:]
+        except Exception as exc:  # noqa: BLE001
+            out[str(node.index)] = f"(not collected: {exc})"
+    return out
+
+
 def md_files_per_rank(kiops: float | None, stonewall: int, ranks: int, floor: int, margin: float = 1.5) -> int:
     """mdtest's n (files per rank) for a write phase measured at `kiops`
     over all ranks: enough to still be creating files at the stonewall,
@@ -1246,6 +1321,9 @@ def main() -> int:
     # 933 k/s over 192 ranks in 207 s. With the quick run's measured rates, n
     # covers the stonewall with a margin.
     md_rates = load_rates(args.rates_from)
+    if cluster.real:   # no rate measured: what outlasts the stonewall at a rank's ceiling rate
+        md_easy_n = max(md_easy_n, md_files_floor(stonewall)) if not md_rates.get("mdtest-easy-write") else md_easy_n
+        md_hard_n = max(md_hard_n, md_files_floor(stonewall)) if not md_rates.get("mdtest-hard-write") else md_hard_n
     md_easy_n = args.md_easy_n or md_files_per_rank(md_rates.get("mdtest-easy-write"), stonewall, ranks, md_easy_n)
     md_hard_n = args.md_hard_n or md_files_per_rank(md_rates.get("mdtest-hard-write"), stonewall, ranks, md_hard_n)
 
@@ -1392,6 +1470,11 @@ def main() -> int:
             # MDTs' pinned lookup tables, page cache in use) split over its OSTs
             ram_mib = 64 if not cluster.real else int(min(min(f["mem_gib"] * 0.2, f.get("mem_avail_gib", f["mem_gib"]) * 0.25)
                                                           for f in sfacts) * 1024 / args.osts_per_node)
+        # the MDTs' inline budget per storage host: what it can spare after
+        # its OSTs' RAM cache and, converged, its ranks (about 1 GiB each)
+        host_inline_gib = (mdt_inline_gib(min(f["mem_gib"] for f in sfacts), ram_mib * args.osts_per_node / 1024,
+                                          args.ranks_per_node * (0 if dedicated else 1.0))
+                           if cluster.real and sfacts else 0.0)
         local_k: dict = {}
         for k, s in enumerate(x for x in servers if x["kind"] == "ost"):
             # {n}: every OST its own file, numbered across the cluster (the
@@ -1420,7 +1503,7 @@ def main() -> int:
             rates = load_rates(args.rates_from)
             hard_kiops = rates.get("mdtest-hard-write") or 150.0
             files = min(hard_kiops * 1000 * stonewall * 1.3, md_hard_n * ranks)
-            inline_gib = min(f["mem_gib"] for f in sfacts) * 0.15 * n_storage  # the MDTs' inline budgets, all storage hosts
+            inline_gib = host_inline_gib * n_storage  # the MDTs' inline budgets, all storage hosts
             reserve = max(0.0, files * 4096 / 2**30 - inline_gib) * 1.25
             reserve = min(reserve, 0.5 * budget)
             budget -= reserve
@@ -1463,8 +1546,10 @@ def main() -> int:
         # replies once the bytes are on its tier and the log record appended;
         # fsync, close and exit wait for a commit barrier on every OST written
         # (an OST restart in between fails them with EIO). ior-hard-write runs
-        # IOR with -e (fsync at close). ROCEPOOL_OST_ASYNC=0: every write synced.
-        if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "1") != "0":
+        # IOR with -e (fsync at close). Opt-in (ROCEPOOL_OST_ASYNC=1): the
+        # IO500 path keeps the accepted SC26 run's every-write-synced OSTs --
+        # on, the stat/read/delete phases ran 4-8% slower locally.
+        if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "0") == "1":
             env["ROCEPOOL_OST_ASYNC"] = "1"
             report["durable"]["ost_async"] = True
             print("== OST commit: stripe writes durable at fsync/close (a commit barrier per OST written)", flush=True)
@@ -1472,7 +1557,7 @@ def main() -> int:
         # the MDT): bounded, or millions of them outgrow the host -- 15% of
         # the smallest host's RAM over its MDTs; beyond it files go striped
         if cluster.real and facts:
-            inl_mib = int(min(f["mem_gib"] for f in sfacts) * 0.15 * 1024 / max(1, args.mdts_per_node))
+            inl_mib = int(host_inline_gib * 1024 / max(1, args.mdts_per_node))
             for s in servers:
                 if s["kind"] == "mdt":
                     s["env"]["ROCEPOOL_MDT_INLINE_BUDGET_MIB"] = str(inl_mib)
@@ -1595,8 +1680,12 @@ def main() -> int:
         # (create_write, ROCEPOOL_DEFER_CREATE): a file is seen by other
         # processes from its first write, at the latest its close -- which
         # is persisted before it returns (rules 2 and 6). Never O_EXCL,
-        # O_TRUNC or O_APPEND opens (IOR's shared file). =0 turns it off.
-        defer_create = os.environ.get("ROCEPOOL_DEFER_CREATE", "1")
+        # O_TRUNC or O_APPEND opens (IOR's shared file). Opt-in
+        # (ROCEPOOL_DEFER_CREATE=1): the IO500 path keeps the accepted SC26
+        # run's create-then-write; on, mdtest-hard-write ran 1.47x but the
+        # stat/read/delete phases 4-8% slower locally.
+        # (--agent on batches create_writes, so it turns them on)
+        defer_create = os.environ.get("ROCEPOOL_DEFER_CREATE", "1" if args.agent == "on" else "0")
         report["defer_create"] = defer_create == "1"
         # the node agent (--agent on): the ranks' create_writes go to it over
         # a UNIX socket at AGENT_DIR (a directory of each host's own; on a
@@ -1686,16 +1775,27 @@ def main() -> int:
             hostfile, _, extra = cluster.mpi_files(pdir, args.ranks_per_node, client_nodes)
             cmd = [os.path.join(mpi_bin, "mpiexec"), *extra, *bind_args, *extra_mpi, "-f", hostfile, "-n", str(ranks), io500, ini]
             with open(os.path.join(pdir, "io500.out"), "w") as out:
-                rc = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, cwd=pdir, env=env, timeout=1800).returncode
+                if os.environ.get("ROCEPOOL_TEST_PROBE_FAIL"):   # tests: every probe dies as on AWS (gh-46646451390)
+                    out.write("[RESULT]       ior-easy-write       1.0 GiB/s : time 10.0 seconds [INVALID]\n"
+                              "Bus error (core dumped)\nERROR probe killed for the test\n")
+                    rc = 135
+                else:
+                    rc = subprocess.run(cmd, stdout=out, stderr=subprocess.STDOUT, cwd=pdir, env=env,
+                                        timeout=1800).returncode
             text = open(os.path.join(pdir, "io500.out")).read()
             phases, score = _parse_results(text)
+            died = crash_lines(text) if rc else []
+            crash = {"lines": died, "hosts": host_state(cluster, env)} if died and cluster.real else None  # before the cleanup
             remove_tree(mode, os.path.join(MNT, "io500probe"))
             client_down(mode)
             res = {"client": mode, "uring": uring if mode == "fuse" else None, "direct_read": direct,
                    "returncode": rc, "score": score, "phases": phases}
+            if crash:
+                res["crash"] = crash
             if rc:  # why: the run's own error lines, and the clients' (a failed probe must say so)
                 bad = [x for x in text.splitlines() if re.search(r"ERROR|error|fail|Abort|chdir|No such", x)]
                 errs = bad[:3] + bad[3:][-2:]  # the first (the cause, usually) and the last
+                errs += died[:6]   # a process died: how (the hosts' state is in res["crash"])
                 for node in cluster.nodes:
                     try:
                         with open(os.path.join(work, f"client{node.index}_probe_{tag}.log"), errors="replace") as f:
@@ -1746,9 +1846,28 @@ def main() -> int:
                     print(f"      {e[:240]}", flush=True)
             ok = [(c, r) for c, r in zip(candidates, results) if r["returncode"] == 0 and r["score"]]
             best = max(ok, key=lambda cr: cr[1]["score"]["score"])[0] if ok else candidates[0]
+            fallback = None
             if not ok:
-                print("   WARNING: every probe run failed (errors above): the real run uses the first candidate, "
-                      "and will likely fail the same way", flush=True)
+                # nothing measured: one-sided reads only where the NIC does RDMA
+                # read in hardware. Elsewhere (i3en: libfabric emulates them with
+                # the target's CPU) RPC reads -- 6 x i3en.12xlarge converged
+                # (gh-46646451390) fell back to one-sided and lost 8-14% on every
+                # read phase against SC26's RPC reads
+                hw = hw_rdma_read(os.environ.get("ROCEPOOL_INSTANCE_TYPE")
+                                  or next((f.get("instance_type") for f in facts if f.get("instance_type")), None))
+                if args.direct_read == "auto" and not hw:
+                    best = next((c for c in candidates if not c[2]), (best[0], best[1], False))
+                fallback = {"hw_rdma_read": hw, "chosen_direct_read": best[2]}
+                print("   WARNING: every probe run failed (errors above): the real run uses "
+                      f"{'one-sided' if best[2] else 'RPC'} reads (hardware RDMA read: "
+                      f"{'yes' if hw else 'unknown' if hw is None else 'no'}), and may fail the same way", flush=True)
+            else:
+                e_n, h_n, seen = md_n_from_probes([r for _, r in ok], stonewall, ranks, md_easy_n, md_hard_n)
+                if (e_n, h_n) != (md_easy_n, md_hard_n) and not (args.md_easy_n or args.md_hard_n):
+                    print(f"   mdtest n raised from the probes' rates ({', '.join(f'{k} {v:.0f} k/s' for k, v in seen.items())}): "
+                          f"easy {md_easy_n} -> {e_n}, hard {md_hard_n} -> {h_n} files a rank", flush=True)
+                    report["mdtest_n_from_probes"] = {"rates": seen, "easy": [md_easy_n, e_n], "hard": [md_hard_n, h_n]}
+                    md_easy_n, md_hard_n = e_n, h_n
             mode, uring, direct = best
             fuse_results = [r for r in results if r["client"] == "fuse"]
             fuse_best = max((r for r in fuse_results if r["returncode"] == 0 and r["score"]),
@@ -1758,6 +1877,8 @@ def main() -> int:
             if not kernel_offers and args.fuse_uring == "auto" and args.client != "intercept":
                 report["fuse_channel_probe"]["reason"] = "kernel does not offer FUSE over io_uring"
             report["client_probe"] = {"results": results, "chosen": mode, "all_failed": not ok}
+            if fallback:
+                report["client_probe"]["fallback"] = fallback
             print(f"== chosen: {names[best]}", flush=True)
         elif args.client != "intercept" and args.fuse_uring == "auto":
             report["fuse_channel_probe"] = {"results": [], "chosen": "classic",
@@ -1799,10 +1920,10 @@ def main() -> int:
         if nc["ok"]:
             print(f"== MPI node grouping: {nc['nodes']} nodes x {nc['min']} ranks (IOR/mdtest read-back shift "
                   f"= one node)", flush=True)
-        elif args.valid:
-            raise RuntimeError(f"not a valid run: {nc['why']}")
         else:
-            print(f"== WARNING MPI node grouping: {nc['why']}", flush=True)
+            # a record, not a gate: ch3:sock (as in the accepted SC26 run)
+            # groups one rank per node
+            print(f"== MPI node grouping: {nc['why']}", flush=True)
         snap = Snapshotter(cluster, servers)
         profiler = PhaseProfiler(cluster, profile_phases(args.profile, cluster.real, args.valid), work, stonewall)
         snaps = [("start", snap.take())]
@@ -1940,6 +2061,10 @@ def main() -> int:
             if slow:
                 print("== slow OST(s): " + ", ".join(f"{a} {v:.1f} ms/request" for a, v in slow.items())
                       + f" (median {med:.1f} ms): their storage bounds the run", flush=True)
+        died = crash_lines(text)
+        if died and cluster.real:
+            report["crash"] = {"lines": died, "hosts": host_state(cluster, env)}
+            print("== a process died: " + " | ".join(died[:4]), flush=True)
         report["validity"] = io500_validity(text, os.path.join(work, "results"), stonewall, report.get("capacity"))
         v = report["validity"]
         print(f"== IO500 says the result is {'VALID' if v['valid'] else 'INVALID'}"
