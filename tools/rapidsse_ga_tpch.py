@@ -52,6 +52,30 @@ def mem_gib() -> int:
         return int(next(l for l in f if l.startswith("MemTotal")).split()[1]) // (1 << 20)
 
 
+# what RapidsSE-RoCE's aws/run_scale.sh installs on a fresh Ubuntu 24.04 host (its build:
+# bison, flex, cpio for ANTLR's headers, uuid/ssl/zlib, Java for the JDBC shell; DuckDB for
+# the reference answers) -- the list that passed its clean-container dry run
+APT_PACKAGES = ("build-essential cmake git git-lfs pkg-config autoconf automake libtool bison flex libssl-dev "
+                "zlib1g-dev uuid-dev openjdk-17-jre-headless python3 python3-pip curl util-linux bc unzip tar gzip "
+                "xz-utils clang cpio file wget patch rsync perl m4 gawk procps python3-dev binutils").split()
+
+
+def install_deps() -> None:
+    """A real host (aws_cluster --command): the packages RapidsSE's build and the harness need."""
+    if not shutil.which("apt-get"):
+        return
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+    log("== installing RapidsSE's build and harness packages (apt)")
+    subprocess.run(["apt-get", "update", "-qq"], env=env, stdout=subprocess.DEVNULL)
+    r = subprocess.run(["apt-get", "install", "-y", "-qq", *APT_PACKAGES], env=env, capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("apt-get install failed: " + (r.stdout + r.stderr)[-1500:])
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "--break-system-packages", "-q", "duckdb"],
+                       capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError("pip install duckdb failed: " + (r.stdout + r.stderr)[-1500:])
+
+
 def prepare_rapidsse(dest: str, ref: str, jobs: int) -> str:
     """RapidsSE-RoCE at `ref`, built the way its aws/run_scale.sh builds it."""
     if not os.path.isdir(os.path.join(dest, ".git")):
@@ -68,7 +92,10 @@ def prepare_rapidsse(dest: str, ref: str, jobs: int) -> str:
                                 "CPPFLAGS=-std=c++17 -w -O2 -D__LINUX__", "CFLAGS=-w -O2"],
                                cwd=os.path.join(dest, "src"), stdout=out, stderr=subprocess.STDOUT)
         if r.returncode or not os.access(exe, os.X_OK):
-            raise RuntimeError(f"RapidsSE build failed: see {dest}/build.log")
+            # the reason here, in this output (the build log stays on the host)
+            text = open(os.path.join(dest, "build.log"), errors="replace").read()
+            hits = [l for l in text.splitlines() if re.search(r"error:|\*\*\*|not found|No such file|CMake Error", l)]
+            raise RuntimeError("RapidsSE build failed:\n" + "\n".join(hits[:25]) + "\n--- tail ---\n" + text[-2000:])
     if "ROCEPOOL_GA_MAP_OSTS" not in open(exe, "rb").read().decode("latin-1"):
         raise RuntimeError(f"{exe} has no ROCEPOOL_GA_MAP_OSTS switch: build RapidsSE-RoCE branch ga-region")
     sh(["make", "-s", "-C", os.path.join(dest, "dbgen"), "dbgen"], stdout=subprocess.DEVNULL)
@@ -185,8 +212,7 @@ def main() -> int:
     from tools.rapidsse_tpch import real_hosts_bootstrap
     peers = real_hosts_bootstrap()           # on aws_cluster --command hosts: the rocepool cluster file
     if peers or os.environ.get("ROCEPOOL_CLUSTER"):
-        for pkg in ("duckdb",):
-            subprocess.run([sys.executable, "-m", "pip", "install", "--break-system-packages", "-q", pkg], check=False)
+        install_deps()
     cluster = Cluster.current(a.nodes)
     ncpu = os.cpu_count() or 2
     sim = not cluster.real
@@ -200,6 +226,8 @@ def main() -> int:
             reference = "duckdb"
         except ImportError:
             reference = "official"
+    if reference == "official" and float(a.sf) != 1 and cluster.real:
+        raise RuntimeError(f"no DuckDB here, and the official answers are SF1's: SF{a.sf} could not be checked")
     holders = list(range(1, len(cluster.nodes))) or [0]
     ga_mib = a.ost_ga_mib or (se * 1024 // len(holders) + 1024)
     rep = {"sf": a.sf, "se_size_gib": se, "partitions": parts, "threads": threads, "reference": reference,
