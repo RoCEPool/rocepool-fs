@@ -1,0 +1,197 @@
+{
+  "sf": "50",
+  "se_size_gib": 371,
+  "partitions": 32,
+  "threads": 64,
+  "reference": "duckdb",
+  "nodes": 2,
+  "real": true,
+  "ost_ga_mib": 380928,
+  "runs": {
+    "shm": {
+      "rc": 1,
+      "wall_s": 692.4,
+      "report": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-131624_c8877569fb",
+      "queries": {
+        "01": {
+          "class": "EXECUTED",
+          "ms": 1194
+        },
+        "02": {
+          "class": "EXECUTED",
+          "ms": 839
+        },
+        "03": {
+          "class": "EXECUTED",
+          "ms": 1483
+        },
+        "04": {
+          "class": "EXECUTED",
+          "ms": 596
+        },
+        "05": {
+          "class": "EXECUTED",
+          "ms": 873
+        },
+        "06": {
+          "class": "EXECUTED",
+          "ms": 547
+        },
+        "07": {
+          "class": "EXECUTED",
+          "ms": 1221
+        },
+        "08": {
+          "class": "EXECUTED",
+          "ms": 1321
+        },
+        "09": {
+          "class": "EXECUTED",
+          "ms": 2744
+        },
+        "10": {
+          "class": "EXECUTED",
+          "ms": 2199
+        },
+        "11": {
+          "class": "EXECUTED",
+          "ms": 837
+        },
+        "12": {
+          "class": "EXECUTED",
+          "ms": 661
+        },
+        "13": {
+          "class": "EXECUTED",
+          "ms": 1033
+        },
+        "14": {
+          "class": "EXECUTED",
+          "ms": 653
+        },
+        "15": {
+          "class": "EXECUTED",
+          "ms": 1090
+        },
+        "16": {
+          "class": "EXECUTED",
+          "ms": 2391
+        },
+        "17": {
+          "class": "EXECUTED",
+          "ms": 645
+        },
+        "18": {
+          "class": "EXECUTED",
+          "ms": 1594
+        },
+        "19": {
+          "class": "EXECUTED",
+          "ms": 911
+        },
+        "20": {
+          "class": "EXECUTED",
+          "ms": 1762
+        },
+        "21": {
+          "class": "EXECUTED",
+          "ms": 1103
+        },
+        "22": {
+          "class": "EXECUTED",
+          "ms": 602
+        }
+      },
+      "load_s": 18.9,
+      "pass": "21/22",
+      "total_query_ms": 26299,
+      "log_tail": "1. data set\n2. reference results\n   DuckDB load: 18.9 s\n   DuckDB 2.0.1\n3. RapidsSE, round 1 of 1\n  load: 259.0 s\n  Q01 EXECUTED          1194 ms  \n  Q02 EXECUTED           839 ms  \n  Q03 EXECUTED          1483 ms  \n  Q04 EXECUTED           596 ms  \n  Q05 EXECUTED           873 ms  \n  Q06 EXECUTED           547 ms  \n  Q07 EXECUTED          1221 ms  \n  Q08 EXECUTED          1321 ms  \n  Q09 EXECUTED          2744 ms  \n  Q10 EXECUTED          2199 ms  \n  Q11 EXECUTED           837 ms  \n  Q12 EXECUTED           661 ms  \n  Q13 EXECUTED          1033 ms  \n  Q14 EXECUTED           653 ms  \n  Q15 EXECUTED          1090 ms  \n  Q16 EXECUTED          2391 ms  \n  Q17 EXECUTED           645 ms  \n  Q18 EXECUTED          1594 ms  \n  Q19 EXECUTED           911 ms  \n  Q20 EXECUTED          1762 ms  \n  Q21 EXECUTED          1103 ms  \n  Q22 EXECUTED           602 ms  \n   round 1: 21/22 PASS\nreport: tests/tpch_sf1_correctness/reports/20261202-131624_c8877569fb\n",
+      "node_log_notes": [],
+      "results_dir": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-131624_c8877569fb/round1/results",
+      "cache": "shm"
+    },
+    "ga50": {
+      "rc": 1,
+      "wall_s": 120.1,
+      "report": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-132718_c8877569fb",
+      "queries": {},
+      "load_s": 0.3,
+      "pass": "0/22",
+      "total_query_ms": 0,
+      "log_tail": "1. data set\n2. reference results\n   reusing the DuckDB results of /var/tmp/rse_ga_tpch/sf50 (DuckDB 2.0.1)\n   DuckDB 2.0.1\n3. RapidsSE, round 1 of 1\n  load: 0.3 s\n  count(*) of region: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of nation: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of supplier: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of customer: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of part: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of partsupp: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of orders: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n  count(*) of lineitem: no number after 0 s (rc 1, timeout 600 s): Could not connect to SE node 127.0.0.1:9123. Please check if SE node is running at the address mentioned.\n   round 1: 0/22 PASS\nreport: tests/tpch_sf1_correctness/reports/20261202-132718_c8877569fb\n",
+      "node_log_notes": [
+        "Exception eFK=4:FATAL`Region: rpga_map of 398358216704B at 0x204800000000 failed: Input/output error"
+      ],
+      "results_dir": "/root/rocepool/.bench_cache/rapidsse-roce/tests/tpch_sf1_correctness/reports/20261202-132718_c8877569fb/round1/results",
+      "cache": "50% (189952 MiB)",
+      "same_as_baseline": {
+        "compared": 0
+      }
+    }
+  },
+  "steps": [
+    {
+      "step": "rapidsse",
+      "at": "13:14:39",
+      "tree": "/root/rocepool/.bench_cache/rapidsse-roce",
+      "commit": "c8877569fb"
+    },
+    {
+      "step": "dbgen",
+      "at": "13:15:37",
+      "data": "/var/tmp/rse_ga_tpch/sf50",
+      "seconds": 58.2
+    },
+    {
+      "step": "rocepool",
+      "at": "13:15:45",
+      "osts": "172.31.40.249:19951,172.31.37.99:19951",
+      "ga_osts": "172.31.37.99:19951",
+      "ost_ga_mib": 380928,
+      "ga_lib": "/root/rocepool/roce/native/verbs/librocepool_kv.so",
+      "backend": "verbs"
+    },
+    {
+      "step": "ga probe",
+      "at": "13:15:45",
+      "rc": 0,
+      "out": "GA PROBE OK {'read_direct': 1048576, 'read_rpc': 0, 'write_direct': 1048576, 'write_bounced': 0, 'rpcs': 3}\n"
+    },
+    {
+      "step": "run shm",
+      "at": "13:15:45",
+      "cache": "all (shm)"
+    },
+    {
+      "step": "done shm",
+      "at": "13:27:18",
+      "load_s": 18.9,
+      "total_query_ms": 26299,
+      "passed": "21/22",
+      "same": null,
+      "ga_map": null
+    },
+    {
+      "step": "run ga50",
+      "at": "13:27:18",
+      "cache": "50%"
+    },
+    {
+      "step": "done ga50",
+      "at": "13:29:18",
+      "load_s": 0.3,
+      "total_query_ms": 0,
+      "passed": "0/22",
+      "same": {
+        "compared": 0
+      },
+      "ga_map": null
+    },
+    {
+      "step": "run ga25",
+      "at": "13:29:18",
+      "cache": "25%"
+    }
+  ],
+  "ga_osts": "172.31.37.99:19951"
+}

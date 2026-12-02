@@ -1,0 +1,164 @@
+[aws 13:06:38] account 243478201880 as arn:aws:iam::243478201880:user/rocepool-ci, region us-east-2
+[aws 13:06:39] 2 x r6i.16xlarge: 64 vCPU, 512 GiB, 25 Gigabit, NVMe 0 GB, EFA no
+[aws 13:06:40] vCPU quota 500 >= 128 needed (instances already running count against it too)
+[aws 13:06:53] no r6i.16xlarge capacity in us-east-2a: trying the next
+[aws 13:06:56] no r6i.16xlarge capacity in us-east-2b: trying the next
+[aws 13:06:58] launched i-097b2aeb3030d06f7, i-08f4271ee7bcc919c
+[aws 13:07:15] running: 3.133.58.159 (172.31.40.249), 18.223.117.111 (172.31.37.99)
+[aws 13:08:24] 3.133.58.159: ready (rxe)
+[aws 13:08:24] 18.223.117.111: ready (rxe)
+[aws 13:08:29] command started on 3.133.58.159 (2 hosts); following its progress
+  | == installing git-lfs unzip openjdk-17-jdk-headless
+  | == rocepool cluster setup on the real hosts: --peers root@172.31.37.99=172.31.37.99 --ip 172.31.40.249 --bench none --skip-tests
+  | == rocepool 20261017a run Wed Dec  2 13:08:38 UTC 2026 ==
+  | == 1/4 依赖
+  | == 2/4 编译 + 自检
+  |    模拟器版库、FUSE 客户端、拦截库、KV 库：已编译
+  | == 集群节点：root 免密登录、主机名
+  |    本机：<this host>；其余 1 台
+  |    节点就绪：root@172.31.37.99=172.31.37.99
+  | == 3/4 运行
+  |    节点：本机 + root@172.31.37.99=172.31.37.99
+  |    网卡：Soft-RoCE(rxe) -> verbs 传输后端
+  | [PASS]   kernel   7.0.0-1018-aws: fork() is safe with registered memory
+  | [PASS]   memlock  locked-memory limit 63458 MiB >= 2560 MiB needed
+  | [PASS]   power    governor n/a, no deep idle states enabled
+  | [PASS]   device   1 RDMA device(s): rxe0 (None, fw ) -- none is Broadcom; checks still apply
+  | [PASS]   gid      172.31.40.249 is GID index 1 (RoCE v2) on rxe0 port 1 via ens5
+  | [PASS]   port     rxe0 port 1 ACTIVE/LinkUp, 2.5 Gb/sec (1X SDR)
+  | [PASS]   mtu      ens5 MTU 9001: RoCE MTU 4096
+  | [PASS]   roce_mode rdma_cm default_roce_mode = RoCE v2
+  | [PASS]   lossless rxe0 is Soft-RoCE (rxe): RoCE v2 in the kernel over ens5; loss is recovered by rxe's software retransmit, no PFC/DSCP to configure. Exported ROCE_ACK_TIMEOUT=14
+  | [PASS]   tuning   64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)
+  | [PASS] preflight  rxe0 port 1 (ens5) ip 172.31.40.249; env: {'ROCE_ACK_TIMEOUT': '14', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 64 deep idle states (exit latency > 20 us) (until reboot)']
+  | [ ... ] peers      checking root@172.31.37.99 (SSH, root, RoCE IP, hostname)
+  | [PASS] peers      local: ip-172-31-40-249 172.31.40.249; root@172.31.37.99: ip-172-31-37-99 172.31.37.99
+  | [PASS] build      [build] transport backend: verbs / [build] using system rdma-core headers / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [PASS] transport  pooling, stale-connection recovery, drain, SRQ back-pressure, bounded registration, native OST/MDT parity + CAS atomicity over 172.31.40.249 (17.7s)
+  | [ ... ] spin       measuring the completion busy-poll on this NIC (about 30 s)
+  | [PASS] spin       ROCE_POLL_SPIN_US=20 (measured: 0 us: 1 thr 48052/s p50 21 us, 8 thr 96373/s; 20 us: 1 thr 78795/s p50 11 us, 8 thr 94968/s; 50 us: 1 thr 73746/s p50 14 us, 8 thr 94972/s; 100 us: 1 thr 80594/s p50 11 us, 8 thr 93655/s; 200 us: 1 thr 80365/s p50 11 us, 8 thr 96906/s; 400 us: 1 thr 80245/s p50 11 us, 8 thr 97028/s)
+  | [ ... ] peer       copying this tree to root@172.31.37.99:/tmp/rocepool_onsite, then its preflight and build
+  | [PASS] peer       root@172.31.37.99: rxe0 172.31.37.99; env {'ROCE_ACK_TIMEOUT': '14', 'ROCE_POLL_SPIN_US': '20'}; failing: none
+  | [PASS] peer-build e> for the SPDK backend)
+  | [build] built /tmp/rocepool_onsite/roce/native/libroce_transport.so
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-fuse (native FUSE client)
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-agent (per-node MDT agent)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_intercept.so (LD_PRELOAD interception client)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [ ... ] functional smoke / pool / mpi / hpc / stream phases over RoCE (a few minutes)
+  | [PASS] functional [PASS] smoke [PASS] pool [PASS] mpi [PASS] hpc [PASS] stream
+  | [ ... ] cluster-prep MPI + IO500 (built from deps/ the first time: ~10 min), then this tree and those builds to every peer, their preflight and build
+  | [deps] mpich: unpacked the bundled mpich-4.2.3-ch3.tar.xz
+[aws 13:11:13] progress written back: aws_run.out
+  |     rm -f ./src/include/mpio.h ; \
+  |     ( cd ./src/include &&       \
+  |         ln -s ../mpi/romio/include/mpio.h ) ; \
+  |       |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |                  from src/mpi/coll/barrier/barrier_intra_k_dissemination.c:6:
+  |    50 | int MPIC_Waitall(int numreq, MPIR_Request * requests[], MPI_Status * statuses);
+  |       |     ^~~~~~~~~~~~
+  |     cd /root/rocepool/.bench_cache/mpich/bin && ln -f -s mpiexec.hydra mpiexec ; \
+  |     cd /root/rocepool/.bench_cache/mpich/bin && ln -f -s mpiexec.hydra mpirun ; \
+  |    /root/rocepool/.bench_cache/mpich/lib
+  |    - add LIBDIR to the 'LD_LIBRARY_PATH' environment variable
+  |      during execution
+  |    - add LIBDIR to the 'LD_RUN_PATH' environment variable
+  |      during linking
+  |    - use the '-Wl,-rpath -Wl,LIBDIR' linker flag
+  |    - have your system administrator add LIBDIR to '/etc/ld.so.conf'
+  |     . lib/libpmpi.la ; \
+  |     . lib/libmpi.la ; \
+  | [deps] io500: unpacked the bundled io500-sc26.tar.xz
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |                                     ^
+  |                  from ior.c:15:
+  |     inlined from ‘GetPlatformName’ at ior.c:591:9:
+  |    30 |   return __builtin___sprintf_chk (__s, __USE_FORTIFY_LEVEL - 1,
+  |       |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    31 |                                   __glibc_objsize (__s), __fmt,
+  |       |                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    32 |                                   __va_arg_pack ());
+  |       |                                   ~~~~~~~~~~~~~~~~~
+  | [io500] built io500-sc26_v4 (IOR e4e457852b2f, pfind 27427343bb66)
+  | [PASS] cluster-prep root@172.31.37.99: copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight PASS (rxe0 172.31.37.99)
+  | [PASS] nvme-preflight local: tier file:/rocepool_tier/rocepool_ost_{n}.tier:191 (O_DIRECT write 297 MiB/s); P2P memory none; no NVMe-backed file system with room: the tier goes on / (/dev/root, 383 GiB free; not NVMe -- slower)
+  | [WARN] io500      not run (--bench none); cluster ready: ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json tools/io500_run.py
+  | verdict: WARN   report: onsite_report.json
+  | == 4/4 完成（rc=0）：onsite_report.json 
+  |    注意：没有 IO500 结果（看 onsite_report.json 里 io500 / cluster 步骤的原因）
+  | == 结果包：/root/rocepool/rocepool-results-ip-172-31-40-249-20261202-131304.tar.gz（把这个文件发回来即可）
+[aws 13:13:57] progress written back: aws_run.out
+  |       |              ^~~~~~~~~~~~~~~~~~
+  |       |         ^~~~~~~
+  |       |                 ~~~^
+  |       |                    |
+  |       |                    int
+  |       |                 %02ld
+  |       |              ^~~~~~~~~~~~~~~~~~
+  |       |         ^~~~~~~
+  |       |                      ~~~^
+  |       |                         |
+  |       |                         int
+  |       |                      %02ld
+  |       |              ^~~~~~~~~~~~~~~~~~
+  |       |         ^~~~~~~
+  |       |                           ~~~^
+  |       |                              |
+  |       |                              int
+  |       |                           %02ld
+  |       |                                                            ~~^                          ~
+  |       |                                                              |                          |
+  |       |                                                              long int                   long long int
+  |       |                                                            %lld
+  |       |                                                                  ~^
+  |       |                                                                   |
+  |       |                                                                   int
+  |       |                                                                  %ld
+  |       |                            ~~~~~~~~                                
+  |       |                            |
+  |       |                            long int
+  |       |                                                          ~^
+  |       |                                                           |
+  |       |                                                           int
+  |       |                                                          %ld
+  |       |                                 ~~~~~~~~~~~                
+  |       |                                         |
+  |       |                                         long int
+  |       |                                                                   ^~     ~~~~~~~~
+  |       |                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |       |                                                                                  ~^
+  |       |                                                                                   |
+  |       |                                                                                   int
+  |       |                                                                                  %lld
+  |       |                                            ~~~~~~~~~~~~~                           
+  |       |                                                   |
+  |       |                                                   long long int
+  |       |                                    ~~^               ~~~~~~~~~~~~~~
+  |       |                                      |                      |
+  |       |                                      long int               long long int
+  |       |                                    %lld
+  |       |                                           ~~^                        ~~~~~~~~~~~~~
+  |       |                                             |                               |
+  |       |                                             long int                        long long int
+  |       |                                           %lld
+  |       |                                  ~~^         ~~~~~~~
+  |       |                                    |         |
+  |       |                                    long int  int
+  |       |                                  %d
+  |       |                                      ~~~~^            ~~~~~
+  |       |                                          |            |
+  |       |                                          long int     int
+  |       |                                      %02d
+[aws 13:16:40] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:19:20] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:22:01] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:24:40] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:27:20] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:30:01] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:32:42] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:35:22] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:38:02] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:40:42] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
+[aws 13:43:23] progress written back: aws_run.out, rapidsse_ga_tpch_progress.json
