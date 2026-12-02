@@ -123,7 +123,7 @@ jobs:
                    "hpc6id.32xlarge": 5.70,  # hpc6id: us-east-2 (not offered in us-east-1)
                    "g6e.2xlarge": 2.242, "g6e.8xlarge": 4.529, "g6e.12xlarge": 10.493, "g6.8xlarge": 2.014, "g5.8xlarge": 2.448,
                    "g7.8xlarge": 4.0862,  # g7: us-east-1/2, us-west-2 (GPUDirect RDMA over EFA)
-                   "r6in.32xlarge": 11.157, "r6in.16xlarge": 5.5785}  # RapidsSE, buffer pool in global memory (EFA)
+                   "r6in.32xlarge": 11.157, "r6in.16xlarge": 5.5785, "r6i.16xlarge": 4.032}  # RapidsSE, buffer pool in global memory (EFA)
           price = table.get(t)
           if price is None:
               try:
@@ -199,6 +199,15 @@ jobs:
           if [ "$(echo "$nics" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null)" -gt 1 ] 2>/dev/null; then
             check "ec2 run-instances $t with $(echo "$nics" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))') EFA interfaces (dry run)" \
               aws ec2 run-instances --dry-run --image-id "$ami" --instance-type "$t" --count 1 --network-interfaces "$nics"
+          fi
+          # the type itself: a dry run with EFA interfaces succeeds even on a type without
+          # EFA (r6in.16xlarge, 2026-12-02), so say what the type supports and where it is offered
+          efa=$(aws ec2 describe-instance-types --instance-types "$t" --query 'InstanceTypes[0].NetworkInfo.EfaSupported' --output text 2>/dev/null)
+          zones=$(aws ec2 describe-instance-type-offerings --location-type availability-zone --filters Name=instance-type,Values="$t" \
+                  --query 'InstanceTypeOfferings[].Location' --output text 2>/dev/null | tr '\t' ' ')
+          echo "::notice title=$t::EFA supported: ${efa:-?}; offered in: ${zones:-none} (free capacity shows only at launch)"
+          if [ "${{ inputs.mode }}" = efa ] && [ "$efa" != True ]; then
+            echo "::error title=no EFA::$t has no EFA: --mode efa cannot run on it (use an EFA type, or --mode rxe)"
           fi
           q=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query Quota.Value --output text 2>/dev/null || echo "?")
           pending=$(aws service-quotas list-requested-service-quota-change-history-by-quota --service-code ec2 --quota-code L-1216C47A \
