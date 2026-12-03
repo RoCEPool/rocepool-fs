@@ -1,0 +1,6 @@
+Configuration  Stage          Target   WNS ns sys Fmax   Gb/s     LUT      FF  BRAM  Met
+roce128_195    routed          195.3    0.432    213.3  200.0   41424   27623    62  True
+    worst path: fsm0_state_reg[2]_rep/C -> pt_reg_1_bram_0/ADDRBWRADDR[14] (13  (CARRY8=6 LUT2=1 LUT5=2 LUT6=2 MUXF7=1 MUXF8=1); 4.333ns  (logic 1.167ns (26.931%)  route 3.166ns (73.069%)))
+eth128_195     routed          195.3    0.165    209.7  200.0   50469   47375   120  True
+    other clocks (WNS ns): rxoutclk_out[0]_2 +1.421, txoutclk_out[0]_2 +0.265, rxoutclk_out[0]_3 +1.442, txoutclk_out[0]_3 +0.165, init_clk +8.233
+    worst path: cmac_usplus_1/inst/i_cmac_usplus_1_cmac_cdc_sync_gt_txresetdone_int/s_out_d4_reg/C -> ethtop_eth_rxport1_dropped_reg[0]/R (1  (LUT3=1); 2.691ns  (logic 0.168ns (6.243%)  route 2.523ns (93.757%)))

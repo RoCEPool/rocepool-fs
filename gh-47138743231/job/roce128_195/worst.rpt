@@ -1,0 +1,104 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Thu Dec  3 15:47:51 2026
+| Host              : ip-172-31-41-155 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 1 -nworst 1 -sort_by slack -file roce128_195/worst.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             0.432ns  (required time - arrival time)
+  Source:                 fsm0_state_reg[2]_rep/C
+                            (rising edge-triggered cell FDRE clocked by sys_clk  {rise@0.000ns fall@2.560ns period=5.120ns})
+  Destination:            pt_reg_1_bram_0/ADDRBWRADDR[14]
+                            (rising edge-triggered cell RAMB36E2 clocked by sys_clk  {rise@0.000ns fall@2.560ns period=5.120ns})
+  Path Group:             sys_clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            5.120ns  (sys_clk rise@5.120ns - sys_clk rise@0.000ns)
+  Data Path Delay:        4.333ns  (logic 1.167ns (26.931%)  route 3.166ns (73.069%))
+  Logic Levels:           13  (CARRY8=6 LUT2=1 LUT5=2 LUT6=2 MUXF7=1 MUXF8=1)
+  Clock Path Skew:        0.010ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    0.040ns = ( 5.160 - 5.120 ) 
+    Source Clock Delay      (SCD):    0.030ns
+    Clock Pessimism Removal (CPR):    0.000ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock sys_clk rise edge)    0.000     0.000 r  
+                                                      0.000     0.000 r  sys_clk (IN)
+                         net (fo=31178, unset)        0.030     0.030    sys_clk
+    SLICE_X53Y87         FDRE                                         r  fsm0_state_reg[2]_rep/C
+  -------------------------------------------------------------------    -------------------
+    SLICE_X53Y87         FDRE (Prop_BFF_SLICEM_C_Q)
+                                                      0.078     0.108 r  fsm0_state_reg[2]_rep/Q
+                         net (fo=75, routed)          0.557     0.665    fsm0_state_reg[2]_rep_n_0
+    SLICE_X55Y101        LUT6 (Prop_H6LUT_SLICEL_I0_O)
+                                                      0.124     0.789 r  offa_r[7]_i_75/O
+                         net (fo=64, routed)          0.570     1.359    offa_r[7]_i_75_n_0
+    SLICE_X60Y113        LUT6 (Prop_C6LUT_SLICEM_I4_O)
+                                                      0.088     1.447 r  offa_r[15]_i_67/O
+                         net (fo=1, routed)           0.021     1.468    offa_r[15]_i_67_n_0
+    SLICE_X60Y113        MUXF7 (Prop_F7MUX_CD_SLICEM_I1_O)
+                                                      0.061     1.529 r  offa_r_reg[15]_i_42/O
+                         net (fo=1, routed)           0.000     1.529    offa_r_reg[15]_i_42_n_0
+    SLICE_X60Y113        MUXF8 (Prop_F8MUX_BOT_SLICEM_I0_O)
+                                                      0.030     1.559 r  offa_r_reg[15]_i_23/O
+                         net (fo=1, routed)           0.647     2.206    offa_r_reg[15]_i_23_n_0
+    SLICE_X57Y73         LUT5 (Prop_D6LUT_SLICEM_I4_O)
+                                                      0.122     2.328 r  offa_r[15]_i_14/O
+                         net (fo=1, routed)           0.025     2.353    offa_r[15]_i_14_n_0
+    SLICE_X57Y73         CARRY8 (Prop_CARRY8_SLICEM_S[3]_O[5])
+                                                      0.191     2.544 r  offa_r_reg[15]_i_1/O[5]
+                         net (fo=4, routed)           0.463     3.007    offa__0[13]
+    SLICE_X54Y67         LUT5 (Prop_B6LUT_SLICEL_I4_O)
+                                                      0.051     3.058 r  pt_reg_1_bram_0_i_80/O
+                         net (fo=1, routed)           0.207     3.265    pt_reg_1_bram_0_i_80_n_0
+    SLICE_X55Y67         CARRY8 (Prop_CARRY8_SLICEL_DI[6]_CO[7])
+                                                      0.055     3.320 r  pt_reg_1_bram_0_i_43/CO[7]
+                         net (fo=1, routed)           0.026     3.346    pt_reg_1_bram_0_i_43_n_0
+    SLICE_X55Y68         CARRY8 (Prop_CARRY8_SLICEL_CI_CO[7])
+                                                      0.015     3.361 r  pt_reg_1_bram_0_i_13/CO[7]
+                         net (fo=1, routed)           0.026     3.387    pt_reg_1_bram_0_i_13_n_0
+    SLICE_X55Y69         CARRY8 (Prop_CARRY8_SLICEL_CI_O[1])
+                                                      0.076     3.463 r  pt_reg_1_bram_0_i_4/O[1]
+                         net (fo=2, routed)           0.223     3.686    offb[25]
+    SLICE_X56Y67         LUT2 (Prop_E6LUT_SLICEM_I1_O)
+                                                      0.037     3.723 r  pt_reg_1_bram_0_i_17/O
+                         net (fo=1, routed)           0.014     3.737    pt_reg_1_bram_0_i_17_n_0
+    SLICE_X56Y67         CARRY8 (Prop_CARRY8_SLICEM_S[4]_CO[7])
+                                                      0.156     3.893 r  pt_reg_1_bram_0_i_2/CO[7]
+                         net (fo=1, routed)           0.026     3.919    pt_reg_1_bram_0_i_2_n_0
+    SLICE_X56Y68         CARRY8 (Prop_CARRY8_SLICEM_CI_O[1])
+                                                      0.083     4.002 r  pt_reg_1_bram_0_i_1/O[1]
+                         net (fo=3, routed)           0.361     4.363    pt_b_adr[9]
+    RAMB36_X4Y12         RAMB36E2                                     r  pt_reg_1_bram_0/ADDRBWRADDR[14]
+  -------------------------------------------------------------------    -------------------
+
+                         (clock sys_clk rise edge)    5.120     5.120 r  
+                                                      0.000     5.120 r  sys_clk (IN)
+                         net (fo=31178, unset)        0.040     5.160    sys_clk
+    RAMB36_X4Y12         RAMB36E2                                     r  pt_reg_1_bram_0/CLKBWRCLK
+                         clock pessimism              0.000     5.160    
+                         clock uncertainty           -0.035     5.125    
+    RAMB36_X4Y12         RAMB36E2 (Setup_RAMB36E2_RAMB36_CLKBWRCLK_ADDRBWRADDR[14])
+                                                     -0.329     4.796    pt_reg_1_bram_0
+  -------------------------------------------------------------------
+                         required time                          4.796    
+                         arrival time                          -4.363    
+  -------------------------------------------------------------------
+                         slack                                  0.432    
+
+
+
+
