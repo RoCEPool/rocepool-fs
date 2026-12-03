@@ -339,14 +339,14 @@ class Run:
         for n, ms in ((1, "ms1"), (2, "ms2")):
             links = {e["index"] - 1: f"eni:c{e['cable']}" for e in self.st["enis"] if e["host"] == ms}
             ip = self.st["instances"][ms]["private_ip"]
-            start = (f"cd ~/exiom && sudo setsid ~/venv/bin/python -u bench/u55c_emu/emulator.py "
+            start = (f"cd ~/exiom; nohup sudo setsid ~/venv/bin/python -u bench/u55c_emu/emulator.py "
                      f"--mac 02:00:00:e7:10:0{n} --ip 10.255.0.{n} --link {links[0]} --link {links[1]} "
                      f"--state /nvme/{ms} --port 7471 --listen {ip} --region-bytes {1 << 20} --hbm-bytes {256 << 10} "
                      f"> /nvme/{ms}.out 2>> /nvme/{ms}.err < /dev/null & echo $! > /nvme/{ms}.pid")
             p = self.ssh_prefix(ms)
             mss[ms] = dict(start=f"{p} {shlex.quote(start)}",
                            ready=f"{p} 'grep ready /nvme/{ms}.out 2>/dev/null'",
-                           alive=f"{p} 'pgrep -f \"emulator.py.*--state /nvme/{ms}\" > /dev/null'")
+                           alive=f"{p} 'pgrep -f \"[e]mulator.py.*--state /nvme/{ms}\" > /dev/null'")
         gpus = {}
         for gpu in ("gpu1", "gpu2"):
             paths = []
@@ -383,32 +383,51 @@ class Run:
         cfg = self.config()
         p = subprocess.Popen([sys.executable, "-u", os.path.join(a.exiom, "bench", "u55c_emu", "cluster_run.py"),
                               "--config", cfg, "--out", self.dir], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        last = time.time()
-        deadline = t0 + a.max_hours*3600 - 600
         out = open(os.path.join(self.dir, "cluster_run.txt"), "w")
-        os.set_blocking(p.stdout.fileno(), False)
-        while p.poll() is None:
-            line = p.stdout.readline()
-            if line:
+        def reader():
+            for line in p.stdout:
                 out.write(line)
                 out.flush()
                 print(line, end="", flush=True)
-                continue
+        t = threading.Thread(target=reader, daemon=True)
+        t.start()
+        last = time.time()
+        deadline = t0 + a.max_hours*3600 - 600
+        while p.poll() is None:
+            time.sleep(5)
             if time.time() - last >= a.progress_every:
                 last = time.time()
                 self.hook()
             if time.time() > deadline:
                 log("out of time")
                 p.kill()
-            time.sleep(1)
-        rest = p.stdout.read() or ""
-        out.write(rest)
-        print(rest, end="", flush=True)
+        t.join(timeout=30)
         self.collect()
         log(f"scenario {'passed' if p.returncode == 0 else 'failed'} ({(time.time() - t0) / 60:.1f} min in all)")
         return p.returncode
 
     # Deletion.
+
+    def find(self):
+        """What a run left, by its tags (its state file lost: a cancelled job)."""
+        inst = self.aws("ec2", "describe-instances", "--filters", f"Name=tag:Name,Values={self.name}-*",
+                        "Name=instance-state-name,Values=pending,running,stopping,stopped")
+        for res in inst.get("Reservations", []):
+            for i in res["Instances"]:
+                host = next((t["Value"] for t in i.get("Tags", []) if t["Key"] == "Name"), i["InstanceId"])
+                self.st["instances"][host] = dict(id=i["InstanceId"])
+        for e in self.aws("ec2", "describe-network-interfaces", "--filters",
+                          f"Name=tag:Name,Values={self.name}")["NetworkInterfaces"]:
+            self.st["enis"].append(dict(id=e["NetworkInterfaceId"]))
+        for sn in self.aws("ec2", "describe-subnets", "--filters", f"Name=tag:Name,Values={self.name}")["Subnets"]:
+            self.st["subnets"].append(dict(id=sn["SubnetId"]))
+        sg = self.aws("ec2", "describe-security-groups", "--filters", f"Name=group-name,Values={self.name}")["SecurityGroups"]
+        if sg:
+            self.st["sg"] = sg[0]["GroupId"]
+        if self.aws("ec2", "describe-key-pairs", "--key-names", self.name, check=False, parse=False).returncode == 0:
+            self.st["key"] = self.name
+        log(f"left by {self.name}: {len(self.st['instances'])} instances, {len(self.st['enis'])} ENIs, "
+            f"{len(self.st['subnets'])} subnets, security group {self.st.get('sg', 'none')}, key {self.st.get('key', 'none')}")
 
     def down(self):
         st = self.st
@@ -456,7 +475,9 @@ def main():
         state = os.path.join(r.dir, "u55c_state.json")
         if os.path.exists(state):
             r.st = json.load(open(state))
-            r.down()
+        else:
+            r.find()
+        r.down()
         return 0
     try:
         return r.go()
