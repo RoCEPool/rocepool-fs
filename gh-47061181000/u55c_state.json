@@ -1,0 +1,126 @@
+{
+ "instances": {
+  "ms1": {
+   "id": "i-0c53526c299dd83aa",
+   "type": "i4i.large",
+   "public_ip": "3.138.37.169",
+   "private_ip": "172.31.6.159"
+  },
+  "ms2": {
+   "id": "i-0424aaaf2c0b42078",
+   "type": "i4i.large",
+   "public_ip": "16.58.213.249",
+   "private_ip": "172.31.13.101"
+  },
+  "gpu1": {
+   "id": "i-0de7af7341657ec65",
+   "type": "c7i.large",
+   "public_ip": "3.147.56.1",
+   "private_ip": "172.31.8.204"
+  },
+  "gpu2": {
+   "id": "i-0492aec917a5bcf44",
+   "type": "c7i.large",
+   "public_ip": "18.221.35.195",
+   "private_ip": "172.31.10.108"
+  }
+ },
+ "subnets": [
+  {
+   "cable": 1,
+   "id": "subnet-0b2bed29f052a33c6",
+   "cidr": "172.31.48.0/24"
+  },
+  {
+   "cable": 2,
+   "id": "subnet-0000de406bb589560",
+   "cidr": "172.31.49.0/24"
+  },
+  {
+   "cable": 3,
+   "id": "subnet-098d5678c2dbcf65d",
+   "cidr": "172.31.50.0/24"
+  },
+  {
+   "cable": 4,
+   "id": "subnet-027bd3f9af13d7252",
+   "cidr": "172.31.51.0/24"
+  }
+ ],
+ "enis": [
+  {
+   "cable": 1,
+   "host": "gpu1",
+   "index": 1,
+   "end": "gpu",
+   "id": "eni-0c5576b8484554075",
+   "mac": "02:ff:e2:0e:dc:89",
+   "ip": "172.31.48.46"
+  },
+  {
+   "cable": 1,
+   "host": "ms1",
+   "index": 1,
+   "end": "card",
+   "id": "eni-0d0f120bc42202322",
+   "mac": "02:ff:ea:3e:e4:53",
+   "ip": "172.31.48.207"
+  },
+  {
+   "cable": 2,
+   "host": "gpu1",
+   "index": 2,
+   "end": "gpu",
+   "id": "eni-09e225821a059f45e",
+   "mac": "02:ff:dc:76:ca:df",
+   "ip": "172.31.49.35"
+  },
+  {
+   "cable": 2,
+   "host": "ms2",
+   "index": 2,
+   "end": "card",
+   "id": "eni-074b91e8d80759aae",
+   "mac": "02:ff:c6:bc:6c:a7",
+   "ip": "172.31.49.174"
+  },
+  {
+   "cable": 3,
+   "host": "gpu2",
+   "index": 1,
+   "end": "gpu",
+   "id": "eni-01aa35a7286b00b52",
+   "mac": "02:ff:d6:fe:b1:23",
+   "ip": "172.31.50.88"
+  },
+  {
+   "cable": 3,
+   "host": "ms2",
+   "index": 1,
+   "end": "card",
+   "id": "eni-06df463bc4ed427d8",
+   "mac": "02:ff:c3:1c:b9:43",
+   "ip": "172.31.50.229"
+  },
+  {
+   "cable": 4,
+   "host": "gpu2",
+   "index": 2,
+   "end": "gpu",
+   "id": "eni-0cf3ae884e937f026",
+   "mac": "02:ff:ef:6f:53:89",
+   "ip": "172.31.51.37"
+  },
+  {
+   "cable": 4,
+   "host": "ms1",
+   "index": 2,
+   "end": "card",
+   "id": "eni-08971be4be257f217",
+   "mac": "02:ff:ee:b9:f1:d1",
+   "ip": "172.31.51.100"
+  }
+ ],
+ "key": "rp-u55c-gh-47061181000",
+ "sg": "sg-0e50432fdd82dbe39"
+}

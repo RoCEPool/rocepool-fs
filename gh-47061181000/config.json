@@ -1,0 +1,36 @@
+{
+ "memory_servers": {
+  "ms1": {
+   "start": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@3.138.37.169 'cd ~/exiom; nohup sudo setsid ~/venv/bin/python -u bench/u55c_emu/emulator.py --mac 02:00:00:e7:10:01 --ip 10.255.0.1 --link eni:c1 --link eni:c4 --state /nvme/ms1 --port 7471 --listen 172.31.6.159 --region-bytes 1048576 --hbm-bytes 262144 > /nvme/ms1.out 2>> /nvme/ms1.err < /dev/null & echo $! > /nvme/ms1.pid'",
+   "ready": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@3.138.37.169 'grep ready /nvme/ms1.out 2>/dev/null'",
+   "alive": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@3.138.37.169 'pgrep -f \"[e]mulator.py.*--state /nvme/ms1\" > /dev/null'"
+  },
+  "ms2": {
+   "start": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@16.58.213.249 'cd ~/exiom; nohup sudo setsid ~/venv/bin/python -u bench/u55c_emu/emulator.py --mac 02:00:00:e7:10:02 --ip 10.255.0.2 --link eni:c3 --link eni:c2 --state /nvme/ms2 --port 7471 --listen 172.31.13.101 --region-bytes 1048576 --hbm-bytes 262144 > /nvme/ms2.out 2>> /nvme/ms2.err < /dev/null & echo $! > /nvme/ms2.pid'",
+   "ready": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@16.58.213.249 'grep ready /nvme/ms2.out 2>/dev/null'",
+   "alive": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@16.58.213.249 'pgrep -f \"[e]mulator.py.*--state /nvme/ms2\" > /dev/null'"
+  }
+ },
+ "gpus": {
+  "gpu1": {
+   "run": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@3.147.56.1 sudo",
+   "remote": true,
+   "python": "python3",
+   "node": "exiom/bench/u55c_emu/rxe_node.py",
+   "paths": [
+    "rxe_c1@172.31.6.159:7471#0",
+    "rxe_c2@172.31.13.101:7471#1"
+   ]
+  },
+  "gpu2": {
+   "run": "ssh -n -i /home/runner/work/rocepool-fs/rocepool-fs/aws_runs/gh-47061181000/ssh_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=15 -o ServerAliveInterval=30 ubuntu@18.221.35.195 sudo",
+   "remote": true,
+   "python": "python3",
+   "node": "exiom/bench/u55c_emu/rxe_node.py",
+   "paths": [
+    "rxe_c3@172.31.13.101:7471#0",
+    "rxe_c4@172.31.6.159:7471#1"
+   ]
+  }
+ }
+}
