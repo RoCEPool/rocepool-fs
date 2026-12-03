@@ -158,7 +158,20 @@ def harness_run(cluster, base_env: dict, rse: str, data: str, sf: str, se_size_g
     except (OSError, ValueError):
         pass
     if rep and os.path.exists(os.path.join(rep, "matrix.md")):
-        res["matrix_md"] = open(os.path.join(rep, "matrix.md"), errors="replace").read()[-6000:]
+        res["matrix_md"] = open(os.path.join(rep, "matrix.md"), errors="replace").read()[-9000:]
+    # the load by table and step, and every query's engine time and phases (run_rapidsse.py's run.json),
+    # DuckDB's load by table (summary.json): every run brings them back, not only the totals
+    try:
+        rj = json.load(open(os.path.join(rep, "round1", "run.json")))
+        res["load"] = rj.get("load")
+        res["reloads"] = len(rj.get("reloads") or [])
+        res["engine_ms"] = {q: d.get("engine_ms") for q, d in rj.get("queries", {}).items()}
+        res["phases_ms"] = {q: d.get("phases_ms") for q, d in rj.get("queries", {}).items()}
+        res["total_engine_ms"] = sum(v or 0 for v in res["engine_ms"].values())
+        sj = json.load(open(os.path.join(rep, "summary.json")))
+        res["duckdb_load_by_table_s"] = sj.get("duckdb_load_by_table_s") or {}
+    except (OSError, ValueError, TypeError):
+        pass
     pm = re.search(r"round 1: (\d+)/(\d+) PASS", text)
     res["pass"] = f"{pm.group(1)}/{pm.group(2)}" if pm else None
     for q, cls, ms in re.findall(r"^\s+Q(\d+) (\w+)\s+(\d+|-) ms", text, re.M):
@@ -196,8 +209,8 @@ def write_report(rep: dict, path: str) -> None:
              f"Region {rep['se_size_gib']} GiB; {rep['partitions']} partitions, {rep['threads']} threads; "
              f"{len(rep['ga_osts'].split(','))} OSTs hold the pages ({rep.get('ost_ga_mib')} MiB each); "
              f"reference {rep['reference']}.", "",
-             "| Run | Local cache | Load s | 22 queries ms | vs baseline | vs DuckDB | Pass | Results vs baseline | "
-             "Faults | Read MiB | Written MiB | Fault us avg |", "|---|---|---:|---:|---:|---:|---|---|---:|---:|---:|---:|"]
+             "| Run | Local cache | Load s | 22 queries ms | Engine ms | vs baseline | vs DuckDB | Pass | Results vs baseline | "
+             "Faults | Read MiB | Written MiB | Fault us avg |", "|---|---|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---:|"]
     duck = next((r.get("duckdb_total_query_ms") for r in rep["runs"].values() if r.get("duckdb_total_query_ms")), None)
     dload = next((r.get("duckdb_load_s") for r in rep["runs"].values() if r.get("duckdb_load_s")), None)
     if duck or dload:
@@ -211,9 +224,25 @@ def write_report(rep: dict, path: str) -> None:
                                         same.get("differ") else f"differ: {', '.join(same.get('differ') or []) or '?'}")
         ratio = f"{r.get('total_query_ms', 0) / base:.2f}" if base and name != "shm" else "-"
         vd = f"{r.get('total_query_ms', 0) / duck:.2f}" if duck else "-"
-        lines.append(f"| {name} | {r.get('cache', '-')} | {r.get('load_s')} | {r.get('total_query_ms')} | {ratio} | {vd} | "
+        lines.append(f"| {name} | {r.get('cache', '-')} | {r.get('load_s')} | {r.get('total_query_ms')} | "
+                     f"{r.get('total_engine_ms', '-')} | {ratio} | {vd} | "
                      f"{r.get('pass')} | {sa} | {g.get('faults', '-')} | {g.get('read_mib', '-')} | "
                      f"{g.get('written_mib', '-')} | {g.get('fault_us_avg', '-')} |")
+    for name, r in rep["runs"].items():
+        ld = r.get("load") or {}
+        by = ld.get("by_table")
+        if not by:
+            continue
+        duck = r.get("duckdb_load_by_table_s") or {}
+        lines += ["", f"## Load of {name}, by table and step (seconds; indexes: {ld.get('indexes')})", "",
+                  "| Table | Create table | Create index | Load | compactidx | Total | DuckDB | vs DuckDB |",
+                  "|---|---:|---:|---:|---:|---:|---:|---:|"]
+        for t, d in list(by.items()) + [("All", ld.get("by_kind") or {})]:
+            dk = sum(duck.values()) if t == "All" else duck.get(t)
+            vs = f"{d.get('total', 0) / dk:.1f}" if dk else "-"
+            lines.append(f"| {t} | {d.get('create table', 0):.2f} | {d.get('create index', 0):.2f} | "
+                         f"{d.get('load', 0):.2f} | {d.get('compactidx', 0):.2f} | {d.get('total', 0):.2f} | "
+                         f"{dk if dk is not None else '-'} | {vs} |")
     with open(path + ".md", "w") as f:
         f.write("\n".join(lines) + "\n")
 
@@ -234,6 +263,8 @@ def main() -> int:
     ap.add_argument("--reference", default="auto", help="duckdb, official, or auto (duckdb if installed)")
     ap.add_argument("--timeout", type=int, default=3600, help="per query, seconds")
     ap.add_argument("--skip-baseline", action="store_true")
+    ap.add_argument("--load-indexes", default="before", choices=["before", "after", "none"],
+                    help="where RapidsSE's indexes are made (the harness's TPCH_SE_LOAD_INDEXES)")
     ap.add_argument("--out", default=os.path.join(ROOT, "rapidsse_ga_tpch"))
     a = ap.parse_args()
 
@@ -258,7 +289,7 @@ def main() -> int:
         raise RuntimeError(f"no DuckDB here, and the official answers are SF1's: SF{a.sf} could not be checked")
     holders = list(range(1, len(cluster.nodes))) or [0]
     ga_mib = a.ost_ga_mib or (se * 1024 // len(holders) + 1024)
-    rep = {"sf": a.sf, "se_size_gib": se, "partitions": parts, "threads": threads, "reference": reference,
+    rep = {"sf": a.sf, "load_indexes": a.load_indexes, "se_size_gib": se, "partitions": parts, "threads": threads, "reference": reference,
            "nodes": len(cluster.nodes), "real": cluster.real, "ost_ga_mib": ga_mib, "runs": {}}
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     progress = a.out + "_progress.json"
@@ -319,7 +350,7 @@ def main() -> int:
             raise RuntimeError("node 0 cannot use the OSTs' global memory: " + (pr.stdout + pr.stderr)[-1500:])
         runs = ([] if a.skip_baseline else [("shm", None)]) + [(f"ga{c}", int(c)) for c in a.caches.split(",") if c]
         for name, pct in runs:
-            extra = dict(ga_env)
+            extra = dict(ga_env, TPCH_SE_LOAD_INDEXES=a.load_indexes)
             if pct is not None:
                 extra.update(ROCEPOOL_GA_MAP_OSTS=ga_osts, ROCEPOOL_GA_MAP_CACHE_MIB=str(se * 1024 * pct // 100))
             step(f"run {name}", cache=f"{pct}%" if pct is not None else "all (shm)")
