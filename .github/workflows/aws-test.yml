@@ -407,7 +407,8 @@ jobs:
         if: always()
         run: |
           if [ -f "aws_runs/$RUN_ID/state.json" ]; then python3 tools/aws_cluster.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
-          if [ -f "aws_runs/$RUN_ID/u55c_state.json" ]; then python3 tools/aws_u55c.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
+          # u55c: by its tags when its state file is gone (a cancelled job)
+          if [ "${{ inputs.mode }}" = "u55c" ] && [ "${{ inputs.probe_only }}" != "true" ]; then python3 tools/aws_u55c.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
       - name: private bundle -- seal the reports for its owner (nothing in plain text leaves)
         if: ${{ always() && inputs.private_run && !inputs.probe_only }}
         run: |
