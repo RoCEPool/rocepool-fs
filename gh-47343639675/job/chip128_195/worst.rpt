@@ -1,0 +1,74 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Fri Dec  4 15:40:51 2026
+| Host              : ip-172-31-0-139 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 1 -nworst 1 -sort_by slack -file chip128_195/worst.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (VIOLATED) :        -0.051ns  (required time - arrival time)
+  Source:                 pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie_4_c_e4_inst/CORECLK
+                            (rising edge-triggered cell PCIE4CE4 clocked by txoutclk_out[0]_4  {rise@0.000ns fall@1.000ns period=2.000ns})
+  Destination:            pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie4_0_512b_intfc_mod/pcie_4_0_512b_intfc_int_mod/pcie_4_0_512b_rc_intfc_mod/core_rc_tdata_reg_upper_reg[114]/D
+                            (rising edge-triggered cell FDRE clocked by txoutclk_out[0]_4  {rise@0.000ns fall@1.000ns period=2.000ns})
+  Path Group:             txoutclk_out[0]_4
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            2.000ns  (txoutclk_out[0]_4 rise@2.000ns - txoutclk_out[0]_4 rise@0.000ns)
+  Data Path Delay:        1.878ns  (logic 0.634ns (33.761%)  route 1.244ns (66.239%))
+  Logic Levels:           0  
+  Clock Path Skew:        -0.152ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.893ns = ( 3.893 - 2.000 ) 
+    Source Clock Delay      (SCD):    2.155ns
+    Clock Pessimism Removal (CPR):    0.110ns
+  Clock Uncertainty:      0.046ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.060ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      1.940ns (routing 0.708ns, distribution 1.232ns)
+  Clock Net Delay (Destination): 1.701ns (routing 0.642ns, distribution 1.059ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock txoutclk_out[0]_4 rise edge)
+                                                      0.000     0.000 r  
+    GTYE4_CHANNEL_X0Y15  GTYE4_CHANNEL                0.000     0.000 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/gt_wizard.gtwizard_top_i/pcie_qdma_pcie4c_ip_gt_i/inst/gen_gtwizard_gtye4_top.pcie_qdma_pcie4c_ip_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_channel_container[3].gen_enabled_channel.gtye4_channel_wrapper_inst/channel_inst/gtye4_channel_gen.gen_gtye4_channel_inst[3].GTYE4_CHANNEL_PRIM_INST/TXOUTCLK
+                         net (fo=7, routed)           0.085     0.085    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/GT_TXOUTCLK[0]
+    BUFG_GT_X0Y85        BUFG_GT (Prop_BUFG_GT_I_O)
+                                                      0.130     0.215 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/bufg_gt_coreclk/O
+    X0Y2 (CLOCK_ROOT)    net (fo=6181, routed)        1.940     2.155    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/PHY_CORECLK
+    PCIE4CE4_X0Y0        PCIE4CE4                                     r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie_4_c_e4_inst/CORECLK
+  -------------------------------------------------------------------    -------------------
+    PCIE4CE4_X0Y0        PCIE4CE4 (Prop_PCIE4CE4_CORECLK_MAXISRCTDATA[114])
+                                                      0.634     2.789 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie_4_c_e4_inst/MAXISRCTDATA[114]
+                         net (fo=2, routed)           1.244     4.033    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie4_0_512b_intfc_mod/pcie_4_0_512b_intfc_int_mod/pcie_4_0_512b_rc_intfc_mod/core_rc_tdata_reg_lower_reg[255]_0[114]
+    SLICE_X18Y65         FDRE                                         r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie4_0_512b_intfc_mod/pcie_4_0_512b_intfc_int_mod/pcie_4_0_512b_rc_intfc_mod/core_rc_tdata_reg_upper_reg[114]/D
+  -------------------------------------------------------------------    -------------------
+
+                         (clock txoutclk_out[0]_4 rise edge)
+                                                      2.000     2.000 r  
+    GTYE4_CHANNEL_X0Y15  GTYE4_CHANNEL                0.000     2.000 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/gt_wizard.gtwizard_top_i/pcie_qdma_pcie4c_ip_gt_i/inst/gen_gtwizard_gtye4_top.pcie_qdma_pcie4c_ip_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_channel_container[3].gen_enabled_channel.gtye4_channel_wrapper_inst/channel_inst/gtye4_channel_gen.gen_gtye4_channel_inst[3].GTYE4_CHANNEL_PRIM_INST/TXOUTCLK
+                         net (fo=7, routed)           0.078     2.078    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/GT_TXOUTCLK[0]
+    BUFG_GT_X0Y85        BUFG_GT (Prop_BUFG_GT_I_O)
+                                                      0.114     2.192 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/bufg_gt_coreclk/O
+    X0Y2 (CLOCK_ROOT)    net (fo=6181, routed)        1.701     3.893    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie4_0_512b_intfc_mod/pcie_4_0_512b_intfc_int_mod/pcie_4_0_512b_rc_intfc_mod/PHY_CORECLK
+    SLICE_X18Y65         FDRE                                         r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie4_0_512b_intfc_mod/pcie_4_0_512b_intfc_int_mod/pcie_4_0_512b_rc_intfc_mod/core_rc_tdata_reg_upper_reg[114]/C
+                         clock pessimism              0.110     4.003    
+                         clock uncertainty           -0.046     3.957    
+    SLICE_X18Y65         FDRE (Setup_EFF2_SLICEL_C_D)
+                                                      0.025     3.982    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_pcie_4_0_pipe_inst/pcie4_0_512b_intfc_mod/pcie_4_0_512b_intfc_int_mod/pcie_4_0_512b_rc_intfc_mod/core_rc_tdata_reg_upper_reg[114]
+  -------------------------------------------------------------------
+                         required time                          3.982    
+                         arrival time                          -4.033    
+  -------------------------------------------------------------------
+                         slack                                 -0.051    
+
+
+
+
