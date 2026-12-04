@@ -91,7 +91,7 @@ class Run:
     def fetch(self, ip, user, remote, local):
         subprocess.run(["bash", "-c",
             f"ssh -i {self.key_file} -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "
-            f"{user}@{ip} 'cd {remote} && tar czf - --exclude=*.dcp --exclude=top.v --exclude=.Xil "
+            f"{user}@{ip} 'cd {remote} && tar czf - --exclude=*.dcp --exclude=top.v --exclude=.Xil --exclude=*/ip "
             f"$(ls -d */ 2>/dev/null) *.txt 2>/dev/null' | tar xzf - -C {local}"], timeout=600)
 
     def up(self):
