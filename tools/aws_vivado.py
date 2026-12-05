@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import re
 import time
 import urllib.request
 
@@ -38,7 +39,12 @@ def find_ami(region, itype=None):
     imgs = aws(region, "ec2", "describe-images", "--owners", "aws-marketplace", "amazon",
                "--filters", f"Name=name,Values={AMI_NAME}", "Name=architecture,Values=x86_64",
                "Name=state,Values=available").get("Images", [])
-    imgs.sort(key=lambda i: i.get("CreationDate", ""), reverse=True)
+    # The highest version first (a newer date can carry an older version: 1.17.3 published after
+    # 1.19.2), then the newest.
+    def version(i):
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", i["Name"])
+        return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+    imgs.sort(key=lambda i: (version(i), i.get("CreationDate", "")), reverse=True)
     for i in imgs[:8]:
         log(f"AMI {i['ImageId']} {i.get('CreationDate', '')[:10]} {i['Name']}")
     ubuntu = [i for i in imgs if "ubuntu" in (i["Name"] + i.get("Description", "")).lower()]
@@ -48,6 +54,7 @@ def find_ami(region, itype=None):
             if dry_run(region, i["ImageId"], itype):
                 pick = i
                 break
+    if not pick:
         raise RuntimeError(f"no image named {AMI_NAME} in {region}")
     user = "ubuntu" if pick in ubuntu else ("rocky" if "rocky" in pick["Name"].lower() else "ec2-user")
     root = pick["BlockDeviceMappings"][0]["Ebs"].get("VolumeSize", 0)
