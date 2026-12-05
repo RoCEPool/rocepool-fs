@@ -218,9 +218,46 @@ class Run:
         if os.path.exists(self.key_file):
             os.remove(self.key_file)
 
+def release(region, run_id):
+    """Everything run ``run_id`` created, found by its name (rp-vivado-<run id>): for a run whose
+    job was cancelled before its own clean-up (its state file is gone with the runner)."""
+    name = f"rp-vivado-{run_id}"
+    ids = aws(region, "ec2", "describe-instances", "--filters", f"Name=tag:Name,Values={name}",
+              "Name=instance-state-name,Values=pending,running,stopping,stopped",
+              "--query", "Reservations[].Instances[].InstanceId") or []
+    if ids:
+        aws(region, "ec2", "terminate-instances", "--instance-ids", *ids, check=False, parse=False)
+        log(f"terminated {' '.join(ids)} ({name})")
+        aws(region, "ec2", "wait", "instance-terminated", "--instance-ids", *ids, check=False, parse=False)
+    sgs = aws(region, "ec2", "describe-security-groups", "--filters", f"Name=group-name,Values={name}",
+              "--query", "SecurityGroups[].GroupId") or []
+    for sg in sgs:
+        for _ in range(10):
+            if aws(region, "ec2", "delete-security-group", "--group-id", sg, check=False, parse=False).returncode == 0:
+                log(f"deleted security group {sg}")
+                break
+            time.sleep(15)
+    aws(region, "ec2", "delete-key-pair", "--key-name", name, check=False, parse=False)
+    return len(ids)
+
+def reap(region):
+    """Instances of Vivado runs (rp-vivado-gh-<id>) whose GitHub run is over: released."""
+    rows = aws(region, "ec2", "describe-instances", "--filters", "Name=tag:Name,Values=rp-vivado-gh-*",
+               "Name=instance-state-name,Values=pending,running",
+               "--query", "Reservations[].Instances[].Tags[?Key=='Name'].Value[]") or []
+    for name in sorted(set(rows)):
+        rid = name[len("rp-vivado-gh-"):]
+        r = subprocess.run(["gh", "run", "view", rid, "--json", "status", "-q", ".status"], capture_output=True, text=True)
+        status = r.stdout.strip() or "unknown"
+        if status in ("completed",):
+            log(f"{name}: its run is {status}: releasing")
+            release(region, f"gh-{rid}")
+        else:
+            log(f"{name}: its run is {status}: left")
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=("probe", "run"))
+    p.add_argument("what", choices=("probe", "run", "down", "reap"))
     p.add_argument("--region", default="us-east-2")
     p.add_argument("--type", default="r6i.2xlarge")
     p.add_argument("--run-id", default="local")
@@ -232,6 +269,12 @@ def main():
     a = p.parse_args()
     if a.what == "probe":
         return probe(a)
+    if a.what == "down":
+        release(a.region, a.run_id)
+        return 0
+    if a.what == "reap":
+        reap(a.region)
+        return 0
     r = Run(a)
     try:
         return r.go()

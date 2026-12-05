@@ -314,9 +314,13 @@ jobs:
           v=$(python3 -c 'import importlib.util as u; s=u.spec_from_file_location("k", "tools/kvcache_e2e.py"); m=u.module_from_spec(s); s.loader.exec_module(m); print(m.VLLM_SPEC.split("==")[1])')
           git -c advice.detachedHead=false clone -q --depth 1 --branch "v$v" https://github.com/vllm-project/vllm.git /tmp/vllm-src
           VLLM_SRC=/tmp/vllm-src python3 tests/test_kvcache_e2e.py -v VllmCommandLine VllmEnvironment VllmFlags RootCause
-      - name: vivado -- the FPGA Developer AMI here, a dry run (nothing is created)
+      - name: vivado -- the FPGA Developer AMI here, a dry run (nothing is created); hosts of runs that are over released
         if: ${{ inputs.mode == 'vivado' }}
-        run: python3 -u tools/aws_vivado.py probe --region "${{ inputs.region }}" --type "${{ inputs.type }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -u tools/aws_vivado.py reap --region "${{ inputs.region }}"
+          python3 -u tools/aws_vivado.py probe --region "${{ inputs.region }}" --type "${{ inputs.type }}"
       - name: vivado -- the Verilog and scripts of exiom-native-fiber's wide RoCE target
         if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
         run: |
@@ -407,6 +411,8 @@ jobs:
         if: always()
         run: |
           if [ -f "aws_runs/$RUN_ID/state.json" ]; then python3 tools/aws_cluster.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
+          # vivado: by its name, the state file may be gone (a cancelled job; nothing left: a no-op)
+          if [ "${{ inputs.mode }}" = "vivado" ] && [ "${{ inputs.probe_only }}" != "true" ]; then python3 tools/aws_vivado.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
           # u55c: by its tags when its state file is gone (a cancelled job)
           if [ "${{ inputs.mode }}" = "u55c" ] && [ "${{ inputs.probe_only }}" != "true" ]; then python3 tools/aws_u55c.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
       - name: private bundle -- seal the reports for its owner (nothing in plain text leaves)
