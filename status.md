@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 47490762197 (lazy-cluster against main)
 
-Elapsed 0 min, updated 2026-12-05 06:48:21 UTC
+Elapsed 2 min, updated 2026-12-05 06:50:55 UTC
 
 ```
 06:48:20 [survey] begin machine survey
@@ -14,6 +14,14 @@ Elapsed 0 min, updated 2026-12-05 06:48:21 UTC
 06:48:21 [survey] shm now 332G
 06:48:21 [survey] done in 1 s 
 06:48:21 [deps] begin packages
+06:49:09 [deps] done in 48 s duckdb 2.0.1
+06:49:09 [source] begin checkout
+06:49:21 [source] done in 12 s commit a5faf4aff5
+06:49:21 [build] begin RapidsSE, -O2, 48 jobs
+06:50:43 [build] done in 82 s 
+06:50:43 [node2] begin node 2: packages and its own copy of the node files
 
-06:48:20 mem_used_gb=3 shm_used=0 load=0.34 disk_used=2.0G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.21
+06:49:51 mem_used_gb=7 shm_used=0 load=7.91 disk_used=4.2G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.07
+06:50:22 mem_used_gb=7 shm_used=0 load=21.34 disk_used=4.2G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.09
+06:50:53 mem_used_gb=5 shm_used=0 load=18.40 disk_used=4.2G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.14
 ```
