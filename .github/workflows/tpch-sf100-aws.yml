@@ -28,7 +28,7 @@ on:
         description: RapidsSE-RoCE branch or commit to test
         default: cluster-hardening
       base_ref:
-        description: also build and time this ref on the same machines (empty = no comparison)
+        description: also build and time this ref on the same machines ("none" = no comparison; an empty value means the default)
         default: main
       max_hours:
         default: '5'
@@ -87,7 +87,7 @@ jobs:
     env:
       SF: ${{ github.event.inputs.sf }}
       REF: ${{ github.event.inputs.ref }}
-      BASE_REF: ${{ github.event.inputs.base_ref }}
+      BASE_REF: ${{ github.event.inputs.base_ref != 'none' && github.event.inputs.base_ref || '' }}
       MAX_HOURS: ${{ github.event.inputs.max_hours }}
       QTIMEOUT: ${{ github.event.inputs.qtimeout }}
       TAG: tpch-sf100-${{ github.run_id }}
@@ -178,7 +178,7 @@ jobs:
           # the text of the run also goes to the status branch (final/): the artifact is not
           # reachable from everywhere, the branch is. The last 2 MB of each file.
           if [ -d status/.git ]; then
-            (cd out && find . -type f \( -name '*.md' -o -name '*.txt' -o -name '*.log' -o -name '*.json' \)) | while read -r f; do
+            (cd out && find . -type f \( -name '*.md' -o -name '*.txt' -o -name '*.log' -o -name '*.json' -o -name '*.csv' \)) | while read -r f; do
               mkdir -p "status/final/$(dirname "$f")"; tail -c 2000000 "out/$f" > "status/final/$f"
             done
             (cd status && git add -A && git commit -qm "final files" && git push -qf origin tpch-sf100-status) || true
