@@ -31,8 +31,10 @@ def aws(region, *args, check=True, parse=True):
 def log(msg):
     print(f"[aws {time.strftime('%H:%M:%S', time.gmtime())}] {msg}", flush=True)
 
-def find_ami(region):
-    """The newest FPGA Developer AMI on Ubuntu (login ubuntu), else the newest one."""
+def find_ami(region, itype=None):
+    """The newest FPGA Developer AMI on Ubuntu (login ubuntu), else the newest one; with ``itype``,
+    the newest one this account can launch (a dry run each: a new AMI may be a Marketplace
+    product the account has not subscribed to)."""
     imgs = aws(region, "ec2", "describe-images", "--owners", "aws-marketplace", "amazon",
                "--filters", f"Name=name,Values={AMI_NAME}", "Name=architecture,Values=x86_64",
                "Name=state,Values=available").get("Images", [])
@@ -41,7 +43,11 @@ def find_ami(region):
         log(f"AMI {i['ImageId']} {i.get('CreationDate', '')[:10]} {i['Name']}")
     ubuntu = [i for i in imgs if "ubuntu" in (i["Name"] + i.get("Description", "")).lower()]
     pick = (ubuntu or imgs or [None])[0]
-    if not pick:
+    if itype:
+        for i in (ubuntu or imgs)[:12]:
+            if dry_run(region, i["ImageId"], itype):
+                pick = i
+                break
         raise RuntimeError(f"no image named {AMI_NAME} in {region}")
     user = "ubuntu" if pick in ubuntu else ("rocky" if "rocky" in pick["Name"].lower() else "ec2-user")
     root = pick["BlockDeviceMappings"][0]["Ebs"].get("VolumeSize", 0)
@@ -56,7 +62,7 @@ def dry_run(region, ami, itype):
     return ok
 
 def probe(a):
-    ami, user, _, root = find_ami(a.region)
+    ami, user, _, root = find_ami(a.region, a.type)
     ok = dry_run(a.region, ami, a.type)
     t = aws(a.region, "ec2", "describe-instance-types", "--instance-types", a.type)["InstanceTypes"][0]
     log(f"{a.type}: {t['VCpuInfo']['DefaultVCpus']} vCPU, {t['MemoryInfo']['SizeInMiB'] // 1024} GiB")
@@ -96,7 +102,7 @@ class Run:
 
     def up(self):
         a = self.a
-        ami, user, rootdev, root = find_ami(a.region)
+        ami, user, rootdev, root = find_ami(a.region, a.type)
         if not dry_run(a.region, ami, a.type):
             raise RuntimeError("the dry run failed (see above)")
         name = f"rp-vivado-{a.run_id}"
