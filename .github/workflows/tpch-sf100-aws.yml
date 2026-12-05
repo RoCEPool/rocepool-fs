@@ -32,6 +32,9 @@ on:
         default: main
       max_hours:
         default: '5'
+      qtimeout:
+        description: seconds a query may take before it is given up
+        default: '900'
       region:
         description: "the account's projects may be limited to one region (us-east-2 for RoCEPool's)"
         default: us-east-2
@@ -86,6 +89,7 @@ jobs:
       REF: ${{ github.event.inputs.ref }}
       BASE_REF: ${{ github.event.inputs.base_ref }}
       MAX_HOURS: ${{ github.event.inputs.max_hours }}
+      QTIMEOUT: ${{ github.event.inputs.qtimeout }}
       TAG: tpch-sf100-${{ github.run_id }}
     steps:
       - name: Key pair, security group (SSH from this runner, everything between the nodes), placement group
@@ -131,7 +135,7 @@ jobs:
             CL="NODE2_HOST=ubuntu@$PRIV2 NODE_ADDRS=$PRIV1,$PRIV2 NODE2_DIR=/data/node2"
           fi
           $S "curl -fsSL https://raw.githubusercontent.com/RoCEPool/RapidsSE-RoCE/$REF/tests/tpch_sf1_correctness/aws/run_scale.sh -o /data/run_scale.sh" || { echo "run_scale.sh of $REF not fetched"; exit 1; }
-          $S "SF=$SF REPO_REF=$REF ${BASE_REF:+BASE_REF=$BASE_REF} WORK=/data/tpch $CL nohup bash /data/run_scale.sh > /data/tpch/console.log 2>&1 < /dev/null &"
+          $S "SF=$SF REPO_REF=$REF ${BASE_REF:+BASE_REF=$BASE_REF} QTIMEOUT=${QTIMEOUT:-900} WORK=/data/tpch $CL nohup bash /data/run_scale.sh > /data/tpch/console.log 2>&1 < /dev/null &"
           echo "started at $(date -u +%H:%M:%S) UTC"
       - uses: actions/checkout@v4
         with:
@@ -171,6 +175,14 @@ jobs:
             | tar xzf - -C out || true
           ls -la out
           cat out/matrix.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          # the text of the run also goes to the status branch (final/): the artifact is not
+          # reachable from everywhere, the branch is. The last 2 MB of each file.
+          if [ -d status/.git ]; then
+            (cd out && find . -type f \( -name '*.md' -o -name '*.txt' -o -name '*.log' -o -name '*.json' \)) | while read -r f; do
+              mkdir -p "status/final/$(dirname "$f")"; tail -c 2000000 "out/$f" > "status/final/$f"
+            done
+            (cd status && git add -A && git commit -qm "final files" && git push -qf origin tpch-sf100-status) || true
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
