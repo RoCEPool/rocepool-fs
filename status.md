@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 47490762197 (lazy-cluster against main)
 
-Elapsed 15 min, updated 2026-12-05 07:03:46 UTC
+Elapsed 18 min, updated 2026-12-05 07:06:21 UTC
 
 ```
 06:48:20 [survey] begin machine survey
@@ -37,8 +37,9 @@ Elapsed 15 min, updated 2026-12-05 07:03:46 UTC
 07:00:16 [run]   Q06 EXECUTED           761 ms  
 07:00:44 [run]   Q07 EXECUTED          2982 ms  
 07:01:14 [run]   Q08 EXECUTED          3761 ms  
+07:05:50 [run]   Q09 EXECUTED         53002 ms  
 
-07:02:34 mem_used_gb=216 shm_used=76G load=38.06 disk_used=112G rapidsse_rss_gb=208.1 node2: mem_used_gb=213 load=17.87
-07:03:05 mem_used_gb=226 shm_used=76G load=37.56 disk_used=112G rapidsse_rss_gb=213.0 node2: mem_used_gb=219 load=19.09
-07:03:36 mem_used_gb=245 shm_used=76G load=38.42 disk_used=112G rapidsse_rss_gb=237.5 node2: mem_used_gb=261 load=20.81
+07:05:08 mem_used_gb=195 shm_used=76G load=38.22 disk_used=112G rapidsse_rss_gb=187.3 node2: mem_used_gb=192 load=18.74
+07:05:38 mem_used_gb=325 shm_used=76G load=40.60 disk_used=112G rapidsse_rss_gb=316.3 node2: mem_used_gb=321 load=22.81
+07:06:09 mem_used_gb=191 shm_used=76G load=34.29 disk_used=112G rapidsse_rss_gb=182.4 node2: mem_used_gb=188 load=14.07
 ```
