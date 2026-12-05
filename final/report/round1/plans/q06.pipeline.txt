@@ -1,0 +1,45 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      lineitem
+  //| Inflate   lineitem
+  //| Filter    " type BOOLEAN $11 DATE '1994-01-01' >= $11 DATE '1995-01-01' < and 0.06 0.01 - 0.06 0.01 + $7 between and $5 24.00 < and "
+  //| Project   "   type DECIMAL ( 15 2 ) as C0_L_EXTENDEDPRICE $6
+  //              , type DECIMAL ( 15 2 ) as C1_L_DISCOUNT $7 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 $2 * sum "
+      dynamic
+    | next      
+
+  stage S03 on all nodes : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S04 on origin : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_revenue ) $1 sum "
+      dynamic
+    | next      
+
+  stage S05 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

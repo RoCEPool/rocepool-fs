@@ -1,0 +1,69 @@
+Opened trace file ../se.log for append
+SE Heartbeat: unicast to 2 node address(es)
+
+Args:
+  --name n1
+  --region /SE_n1
+  --size 276GB
+  --node n1 172.31.44.134 9101 9123
+  --heartbeat 172.31.44.134 9201
+  --heartbeat 172.31.33.138 9201
+  --cid 1
+  --partitionsPerNode 24
+  --threads 48
+  --metadata
+  --munged
+  --metadata
+
+With:
+  WITH_LINUX
+  WITH_LOCK_TRACKING
+  WITH_MUNGED_SEN
+  WITH_RELEASE_VERSION
+[n1: job bootSystem 9.130us] compiling munged dictionary...
+std_start
+
+Address in use (port: 9101). Check if another instance of RAPIDSSE is running!
+Process::vExitFailure()
+
+Thread Backtrace:
+Address in use (port: 9123). Check if another instance of RAPIDSSE is running!
+Process::vExitFailure()
+
+Thread Backtrace:
+/usr/bin/addr2line
+/usr/bin/addr2line
+Cannot find file to convert address to line numbers: .././rapidsse
+  [00]  ./rapidsse                  0x0000555555d26191  BASE::vThreadCallStackDump_Demangled()  (+97)
+  [01]  ./rapidsse                  0x0000555555d268dd  BASE::vThreadCallStackDump()  (+13)
+  [02]  ./rapidsse                  0x0000555555d13e1a  BASE::Process::vExitFailure()  (+42)
+  [03]  ./rapidsse                  0x0000555555a966b4  STORE::Step::vPortNewListen_reg()  (+468)
+  [04]  ./rapidsse                  0x0000555555d6ba9e  ENGINE::Task::vTaskLoop()  (+126)
+  [05]  ./rapidsse                  0x0000555555d60aed  ENGINE::Thread::vLoop_dedicated()  (+77)
+  [06]  ./rapidsse                  0x0000555555d60bdb  ENGINE::Thread::aEntryPoint_dedicated(void*)  (+155)
+  [07]  /lib/x86_64-linux-gnu/libc.so.6  0x00007ffff789cb64  ????????  (+641892)
+  [08]  /lib/x86_64-linux-gnu/libc.so.6  0x00007ffff7929e8c  ????????  (+1220236)
+End Thread Backtrace
+
+Thread Backtrace
+----------------
+Cannot find file to convert address to line numbers: .././rapidsse
+./rapidsse(_ZN4BASE28vThreadCallStackDump_MangledEv+0x30)[0x555555d25270]
+./rapidsse(_ZN4BASE7Process12vExitFailureEv+0x2a)[0x555555d13e1a]
+./rapidsse(_ZN5STORE4Step18vPortNewListen_regEv+0x1d4)[0x555555a966b4]
+./rapidsse(_ZN6ENGINE4Task9vTaskLoopEv+0x7e)[0x555555d6ba9e]
+./rapidsse(_ZN6ENGINE6Thread15vLoop_dedicatedEv+0x4d)[0x555555d60aed]
+./rapidsse(_ZN6ENGINE6Thread21aEntryPoint_dedicatedEPv+0x9b)[0x555555d60bdb]
+/lib/x86_64-linux-gnu/libc.so.6(+0x9cb64)[0x7ffff789cb64]
+/lib/x86_64-linux-gnu/libc.so.6(+0x129e8c)[0x7ffff7929e8c]
+Calling exit(1)
+  [00]  ./rapidsse                  0x0000555555d26191  BASE::vThreadCallStackDump_Demangled()  (+97)
+  [01]  ./rapidsse                  0x0000555555d268dd  BASE::vThreadCallStackDump()  (+13)
+  [02]  ./rapidsse                  0x0000555555d13e1a  BASE::Process::vExitFailure()  (+42)
+  [03]  ./rapidsse                  0x0000555555a966b4  STORE::Step::vPortNewListen_reg()  (+468)
+  [04]  ./rapidsse                  0x0000555555d6ba9e  ENGINE::Task::vTaskLoop()  (+126)
+  [05]  ./rapidsse                  0x0000555555d60aed  ENGINE::Thread::vLoop_dedicated()  (+77)
+  [06]  ./rapidsse                  0x0000555555d60bdb  ENGINE::Thread::aEntryPoint_dedicated(void*)  (+155)
+  [07]  /lib/x86_64-linux-gnu/libc.so.6  0x00007ffff789cb64  ????????  (+641892)
+  [08]  /lib/x86_64-linux-gnu/libc.so.6  0x00007ffff7929e8c  ????????  (+1220236)
+End Thread Backtrace

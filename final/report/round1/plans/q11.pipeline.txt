@@ -1,0 +1,69 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      nation
+  //| Inflate   nation
+  //| Filter    " type BOOLEAN $2 'GERMANY' == "
+  //| Project   " type INTEGER ( 19 ) as C0_N_NATIONKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_NATIONKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      broadcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_SUPPKEY " BOUND $I1 $1 == "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_PS_PARTKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 19 2 ) as C1_COL1 ) $2 $3 casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST * sum "
+      dynamic
+    | next      
+
+  stage S04 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 19 2 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S05 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 19 2 ) as C1_value ) $2 sum "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| Sort      " type DECIMAL ( 19 2 ) $2 DESC "
+      dynamic
+    | next      
+
+  stage S07 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

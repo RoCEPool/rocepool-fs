@@ -1,0 +1,131 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      part
+  //| Inflate   part
+  //| Filter    " type BOOLEAN $6 15 == $5 '%BRASS' 6 matchTrailing and "
+  //| Project   " type INTEGER ( 19 ) as C0_P_PARTKEY $1 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_P_PARTKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1 "
+    | dynamic
+    | next      broadcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_PARTKEY " BOUND $I1 $1 == "
+  //| Hash      "type INTEGER $3"
+      dynamic
+    | next      hashcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_SUPPKEY " BOUND $I1 $3 == "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin nation IxN_NATIONKEY " BOUND $I1 $10 == "
+      dynamic
+    | next      
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin region IxR_REGIONKEY " BOUND $I1 $16 == "
+  //| Filter    " type BOOLEAN $19 'EUROPE' == "
+      dynamic
+    | next      
+
+  stage S06 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $2
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL0 ) $5 min "
+      dynamic
+    | next      
+
+  stage S07 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0__CRLKEY_Q1_ $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL0 ) $2 min "
+      dynamic
+    | next      
+
+  stage S08 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0__CRLKEY_Q1_ $K1
+  //              , type DECIMAL ( 15 2 ) as C1__CRLKEY_Q1_ ) $2 min "
+      dynamic
+    | next      broadcast
+
+  stage S09 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin part IxP_PARTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN $8 15 == $7 '%BRASS' 6 matchTrailing and $1 $3 == and "
+      dynamic
+    | next      
+
+  stage S10 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_PARTKEY " BOUND $I1 $3 == "
+  //| Filter    " type BOOLEAN $15 $2 == "
+  //| Hash      "type INTEGER $13"
+      dynamic
+    | next      hashcast
+
+  stage S11 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_SUPPKEY " BOUND $I1 $13 == "
+      dynamic
+    | next      
+
+  stage S12 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin nation IxN_NATIONKEY " BOUND $I1 $20 == "
+      dynamic
+    | next      
+
+  stage S13 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin region IxR_REGIONKEY " BOUND $I1 $26 == "
+  //| Filter    " type BOOLEAN $29 'EUROPE' == "
+  //| Project   "   type DECIMAL ( 15 2 ) as C0_s_acctbal $22
+  //              , type VARCHAR ( 25 ) as C1_s_name $18
+  //              , type VARCHAR ( 25 ) as C2_n_name $25
+  //              , type INTEGER ( 19 ) as C3_p_partkey $3
+  //              , type VARCHAR ( 25 ) as C4_p_mfgr $5
+  //              , type VARCHAR ( 40 ) as C5_s_address $19
+  //              , type VARCHAR ( 15 ) as C6_s_phone $21
+  //              , type VARCHAR ( 101 ) as C7_s_comment $23 "
+      dynamic
+    | next      
+
+  stage S14 on all partitions : 
+  //  PdsRow    
+  //| Sort      " type DECIMAL ( 15 2 ) as C0_s_acctbal $1 DESC , type VARCHAR ( 25 ) as C1_n_name $3 ASC , type VARCHAR ( 25 ) as C2_s_name $2 ASC , type INTEGER ( 19 ) as C3_p_partkey $4 ASC "
+  //| Limit      100
+      dynamic
+    | next      
+
+  stage S15 on all nodes : 
+  //  PdsRow    
+
+End of optimised pipeline

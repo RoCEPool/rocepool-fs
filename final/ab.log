@@ -1,0 +1,149 @@
+  load steps (indexes before), seconds, client start-up 0.49 s taken off each of 44 calls:
+    table     create table create index      load compactidx     total
+    region            0.01         0.00      0.00       0.00      0.01
+    nation            0.00         0.00      0.00       0.00      0.00
+    supplier          0.00         0.00      0.81       0.00      0.81
+    customer          0.00         0.00      8.43       0.00      8.43
+    part              0.00         0.00      2.77       0.00      2.77
+    partsupp          0.00         0.00      8.69       0.00      8.69
+    orders            0.00         0.00     14.84       0.00     14.84
+    lineitem          0.00         0.00    198.05       0.00    198.05
+    ALL               0.01         0.00    233.58       0.00    233.59
+  load: 233.6 s
+  count(*) after the load, s: region 0.6, nation 0.6, supplier 0.6, customer 0.7, part 0.7, partsupp 1.0, orders 2.0, lineitem 8.7
+base: load 233.6 s, first count(*) {'region': 0.59, 'nation': 0.56, 'supplier': 0.59, 'customer': 0.68, 'part': 0.67, 'partsupp': 1.0, 'orders': 2.03, 'lineitem': 8.72}
+base Q01: first 7787 ms, best 1251 ms 
+base Q02: first 5808 ms, best 1957 ms 
+base Q03: first 12531 ms, best 2665 ms 
+base Q04: first 4924 ms, best 790 ms 
+base Q05: first 6273 ms, best 1654 ms 
+base Q06: first 1271 ms, best 282 ms 
+base Q07: first 9954 ms, best 2359 ms 
+base Q08: first 5121 ms, best 3183 ms 
+base Q09: first 59977 ms, best 54616 ms 
+base Q10: first 22737 ms, best 20459 ms 
+base Q11: first 2369 ms, best 1292 ms 
+base Q12: first 7641 ms, best 2008 ms 
+base Q13: first 2414 ms, best 1430 ms 
+base Q14: first 2223 ms, best 907 ms 
+base Q15: first 3258 ms, best 1886 ms 
+base Q16: first 4123 ms, best 2149 ms 
+base Q17: first 67659 ms, best 683 ms 
+base Q18: first 3830 ms, best 2484 ms 
+base Q19: first 2566 ms, best 1107 ms 
+base Q20: first 4385 ms, best 2089 ms 
+base Q21: first 70449 ms, best 2578 ms 
+base Q22: first 1869 ms, best 479 ms 
+  the 2 node(s) did not come up within 90 s
+  load step failed: region create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: region create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: region load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: region compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: nation create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: nation create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: nation create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: nation load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: nation compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: nation compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: supplier create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: supplier create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: supplier create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: supplier load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: supplier compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: customer create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: customer create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: customer create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: customer load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: customer compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: part create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: part create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: part load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: part compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: partsupp create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: partsupp create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: partsupp create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: partsupp load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: partsupp compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: orders compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem create table: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem create index: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem load: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load step failed: lineitem compactidx: rc 1 Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  load steps (indexes before), seconds, client start-up 0.32 s taken off each of 44 calls:
+    table     create table create index      load compactidx     total
+    region            0.00         0.00      0.00       0.00      0.00
+    nation            0.01         0.00      0.00       0.00      0.02
+    supplier          0.00         0.03      0.00       0.00      0.04
+    customer          0.00         0.01      0.00       0.01      0.02
+    part              0.01         0.00      0.01       0.01      0.02
+    partsupp          0.00         0.01      0.01       0.00      0.01
+    orders            0.01         0.01      0.01       0.01      0.04
+    lineitem          0.01         0.01      0.01       0.01      0.04
+    ALL               0.04         0.08      0.03       0.04      0.20
+  load: 0.2 s
+  count(*) of region: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of nation: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of supplier: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of customer: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of part: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of partsupp: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of orders: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) of lineitem: no number after 0 s (rc 1, timeout 1200 s): Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+  count(*) after the load, s: region 0.3, nation 0.3, supplier 0.3, customer 0.3, part 0.3, partsupp 0.3, orders 0.3, lineitem 0.3
+head: load 0.2 s, first count(*) {'region': 0.33, 'nation': 0.32, 'supplier': 0.33, 'customer': 0.33, 'part': 0.33, 'partsupp': 0.33, 'orders': 0.33, 'lineitem': 0.32}
+head Q01: first 325 ms, best None ms Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+head: a node died on Q01
+## RapidsSE: main against lazy-cluster on the same machine(s)
+
+2 nodes. Scale factor 100. Each build loaded the data and ran the queries itself, one build after the other.
+
+| | main | lazy-cluster | change |
+|---|---:|---:|---:|
+| Load, s | 233.6 | 0.2 | -100% |
+| First count(*) of region after the load, s | 0.6 | 0.3 | -44% |
+| First count(*) of nation after the load, s | 0.6 | 0.3 | -43% |
+| First count(*) of supplier after the load, s | 0.6 | 0.3 | -44% |
+| First count(*) of customer after the load, s | 0.7 | 0.3 | -51% |
+| First count(*) of part after the load, s | 0.7 | 0.3 | -51% |
+| First count(*) of partsupp after the load, s | 1.0 | 0.3 | -67% |
+| First count(*) of orders after the load, s | 2.0 | 0.3 | -84% |
+| First count(*) of lineitem after the load, s | 8.7 | 0.3 | -96% |
+
+| Query | main first, ms | lazy-cluster first, ms | change | main best, ms | lazy-cluster best, ms | change |
+|---|---:|---:|---:|---:|---:|---:|
+| Q01 | 7787 | 325 | -96% | 1251 | - |  |
+| Q02 | 5808 | - |  | 1957 | - |  |
+| Q03 | 12531 | - |  | 2665 | - |  |
+| Q04 | 4924 | - |  | 790 | - |  |
+| Q05 | 6273 | - |  | 1654 | - |  |
+| Q06 | 1271 | - |  | 282 | - |  |
+| Q07 | 9954 | - |  | 2359 | - |  |
+| Q08 | 5121 | - |  | 3183 | - |  |
+| Q09 | 59977 | - |  | 54616 | - |  |
+| Q10 | 22737 | - |  | 20459 | - |  |
+| Q11 | 2369 | - |  | 1292 | - |  |
+| Q12 | 7641 | - |  | 2008 | - |  |
+| Q13 | 2414 | - |  | 1430 | - |  |
+| Q14 | 2223 | - |  | 907 | - |  |
+| Q15 | 3258 | - |  | 1886 | - |  |
+| Q16 | 4123 | - |  | 2149 | - |  |
+| Q17 | 67659 | - |  | 683 | - |  |
+| Q18 | 3830 | - |  | 2484 | - |  |
+| Q19 | 2566 | - |  | 1107 | - |  |
+| Q20 | 4385 | - |  | 2089 | - |  |
+| Q21 | 70449 | - |  | 2578 | - |  |
+| Q22 | 1869 | - |  | 479 | - |  |
+| **Total** (queries timed on both) | **0** | **0** | **** | **0** | **0** | **** |
+
+First: the first run of the query after the load as the client sees it (it includes the client, about half a second, the decoding of the columns it reads into the cache and the compile of its code). Best: the best of the timed runs, time in the engine.
+

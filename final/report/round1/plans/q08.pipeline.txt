@@ -1,0 +1,117 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      region
+  //| Inflate   region
+  //| Filter    " type BOOLEAN $2 'AMERICA' == "
+  //| Project   " type INTEGER ( 19 ) as C0_R_REGIONKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin nation IxN_REGIONKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin customer IxC_NATIONKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin orders IxO_CUSTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN DATE '1995-01-01' DATE '1996-12-31' $6 between "
+  //| Project   "   type DATE as C0_O_ORDERDATE $6
+  //              , type INTEGER ( 19 ) as C1_O_ORDERKEY $2 "
+  //| Hash      "type INTEGER $2"
+      dynamic
+    | next      hashcast
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_ORDERKEY " BOUND $I1 $2 == "
+  //| Hash      "type INTEGER $5"
+      dynamic
+    | next      hashcast
+
+  stage S06 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin part IxP_PARTKEY " BOUND $I1 $5 == "
+  //| Filter    " type BOOLEAN $10 'ECONOMY ANODIZED STEEL' == "
+  //| Project   "   type DATE as C0_O_ORDERDATE $1
+  //              , type DECIMAL ( 15 2 ) as C1_L_EXTENDEDPRICE $2
+  //              , type DECIMAL ( 15 2 ) as C2_L_DISCOUNT $3
+  //              , type INTEGER ( 19 ) as C3_L_SUPPKEY $4 "
+  //| Hash      "type INTEGER $4"
+      dynamic
+    | next      hashcast
+
+  stage S07 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_SUPPKEY " BOUND $I1 $4 == "
+      dynamic
+    | next      
+
+  stage S08 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin nation IxN_NATIONKEY " BOUND $I1 $4 == "
+  //| Project   "   type INTEGER ( 19 ) as C0_o_year $1 extract_year
+  //              , type DECIMAL ( 15 2 ) as C1_volume $2 1.00 $3 - *
+  //              , type VARCHAR ( 25 ) as C2_nation $6 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 sum
+  //              , type DECIMAL ( 19 2 ) as C2_COL2 } ) type DECIMAL ( 19 2 ) $3 'BRAZIL' == WHEN $2 THEN 0.00 ELSE ENDIF CASE sum "
+      dynamic
+    | next      
+
+  stage S09 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 sum
+  //              , type DECIMAL ( 19 2 ) as C2_COL2 ) $3 sum "
+      dynamic
+    | next      
+
+  stage S10 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 sum
+  //              , type DECIMAL ( 19 2 ) as C2_COL2 ) $3 sum "
+      dynamic
+    | next      
+
+  stage S11 on origin : 
+  //  PdsRow    
+  //| Project   "   type INTEGER ( 19 ) as C0_o_year $1
+  //              , type DECIMAL ( 15 2 ) as C1_mkt_share $3 $2 / "
+      dynamic
+    | next      
+
+  stage S12 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

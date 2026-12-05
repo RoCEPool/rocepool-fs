@@ -1,0 +1,118 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      lineitem
+  //| Inflate   lineitem // fused project
+  //| Project   "   type INTEGER ( 19 ) as C0_L_ORDERKEY $1
+  //              , type DECIMAL ( 15 2 ) as C1_L_QUANTITY $5 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_L_ORDERKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 sum "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| filter    " type BOOLEAN $2 300.00 > "
+      dynamic
+    | next      
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| Project   " type INTEGER ( 19 ) as C0_l_orderkey $1 "
+      dynamic
+    | next      broadcast
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin orders IxO_ORDERKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin customer IxC_CUSTKEY " BOUND $I1 $4 == "
+  //| Hash      "type INTEGER $3"
+      dynamic
+    | next      hashcast
+
+  stage S06 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_ORDERKEY " BOUND $I1 $3 == "
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 25 ) as C0_C_NAME $1
+  //              , type INTEGER ( 19 ) as C1_C_CUSTKEY $2
+  //              , type INTEGER ( 19 ) as C2_O_ORDERKEY $3
+  //              , type DATE as C3_O_ORDERDATE $4
+  //              , type DECIMAL ( 15 2 ) as C4_O_TOTALPRICE $5
+  //              aggregates
+  //                type VARCHAR ( 25 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 $K2
+  //              , type INTEGER ( 19 ) as C2_COL2 $K3
+  //              , type DATE as C3_COL3 $K4
+  //              , type DECIMAL ( 15 2 ) as C4_COL4 $K5
+  //              , type DECIMAL ( 15 2 ) as C5_COL5 ) $6 sum "
+      dynamic
+    | next      
+
+  stage S07 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 25 ) $1
+  //              , type INTEGER ( 19 ) $2
+  //              , type INTEGER ( 19 ) $3
+  //              , type DATE $4
+  //              , type DECIMAL ( 15 2 ) $5
+  //              aggregates
+  //                type VARCHAR ( 25 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 $K2
+  //              , type INTEGER ( 19 ) as C2_COL2 $K3
+  //              , type DATE as C3_COL3 $K4
+  //              , type DECIMAL ( 15 2 ) as C4_COL4 $K5
+  //              , type DECIMAL ( 15 2 ) as C5_COL5 ) $6 sum "
+      dynamic
+    | next      
+
+  stage S08 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 25 ) $1
+  //              , type INTEGER ( 19 ) $2
+  //              , type INTEGER ( 19 ) $3
+  //              , type DATE $4
+  //              , type DECIMAL ( 15 2 ) $5
+  //              aggregates
+  //                type VARCHAR ( 25 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 $K2
+  //              , type INTEGER ( 19 ) as C2_COL2 $K3
+  //              , type DATE as C3_COL3 $K4
+  //              , type DECIMAL ( 15 2 ) as C4_COL4 $K5
+  //              , type DECIMAL ( 15 2 ) as C5_COL5 ) $6 sum "
+      dynamic
+    | next      
+
+  stage S09 on origin : 
+  //  PdsRow    
+  //| Sort      " type DECIMAL ( 15 2 ) $5 DESC , type DATE $4 ASC "
+  //| Limit      100
+      dynamic
+    | next      
+
+  stage S10 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

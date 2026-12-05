@@ -1,0 +1,132 @@
+"stageNum","stageName","explain"
+9,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0005
+  » correlated columns: (rapids.public.part.p_partkey)
+
+-> exprSubquery
+   » table alias: __subquery0003
+   » correlated columns: (none)
+
+-> -> mainSubquery
+      » table alias: __subquery0002
+      » correlated columns: (none)
+
+-> -> -> statementMarker: select
+         » queryText: ""select csj_k1.p_partkey from rapids.public.part csj_k1 where csj_k1.p_size = 15 and csj_k1.p_type LIKE '%BRASS' group by csj_k1.p_partkey""
+
+-> -> -> -> aggregateOp
+            » column: (Expr = csj_k1.p_partkey ; Ordinal Expr = $1)
+            » group by: (Expr = csj_k1.p_partkey ; Ordinal Expr = $1)
+
+-> -> -> -> -> filterOp
+               » expr: ((csj_k1.p_size = 15) AND (csj_k1.p_type LIKE '%BRASS'))
+               » ordinal expr: (($6 = 15) AND ($5 LIKE '%BRASS'))
+
+-> -> -> -> -> -> tableScanOp
+                  » alias: (csj_k1)
+                  » table: (rapids.public.part)
+
+-> mainSubquery
+   » table alias: __subquery0004
+   » correlated columns: (rapids.public.part.p_partkey)
+
+-> -> statementMarker: select
+      » queryText: ""select min(ps_supplycost) from partsupp, supplier, nation, region where ( p_partkey = ps_partkey and s_suppkey = ps_suppkey and s_nationkey = n_nationkey and n_regionkey = r_regionkey and r_name = 'EUROPE' ) and partsupp.ps_partkey in (select csj_k1.p_partkey from rapids.public.part csj_k1 where csj_k1.p_size = 15 and csj_k1.p_type LIKE '%BRASS' group by csj_k1.p_partkey)""
+
+-> -> -> projectOp
+         » column: (Expr = MIN(rapids.public.partsupp.ps_supplycost) ; Ordinal Expr = MIN($4))
+
+-> -> -> -> filterOp
+            » expr: ((((((rapids.public.part.p_partkey = rapids.public.partsupp.ps_partkey) AND (rapids.public.supplier.s_suppkey = rapids.public.partsupp.ps_suppkey)) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.nation.n_regionkey = rapids.public.region.r_regionkey)) AND (rapids.public.region.r_name = 'EUROPE')) AND (rapids.public.partsupp.ps_partkey IN __subquery0003()))
+            » ordinal expr: ((((((%1 = $1) AND ($6 = $2)) AND ($9 = $13)) AND ($15 = $17)) AND ($18 = 'EUROPE')) AND ($1 IN __subquery0003()))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.partsupp)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.nation)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.region)
+
+∆ mainSubquery
+  » table alias: __subquery0006
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select s_acctbal, s_name, n_name, p_partkey, p_mfgr, s_address, s_phone, s_comment from part, supplier, partsupp, nation, region where p_partkey = ps_partkey and s_suppkey = ps_suppkey and p_size = 15 and p_type like '%BRASS' and s_nationkey = n_nationkey and n_regionkey = r_regionkey and r_name = 'EUROPE' and ps_supplycost = ( select min(ps_supplycost) from partsupp, supplier, nation, region where ( p_partkey = ps_partkey and s_suppkey = ps_suppkey and s_nationkey = n_nationkey and n_regionkey = r_regionkey and r_name = 'EUROPE' ) and partsupp.ps_partkey in (select csj_k1.p_partkey from rapids.public.part csj_k1 where csj_k1.p_size = 15 and csj_k1.p_type LIKE '%BRASS' group by csj_k1.p_partkey) ) order by s_acctbal desc, n_name, s_name, p_partkey limit 100""
+
+-> -> limitOp
+      » limit: (100)
+
+-> -> -> orderOp
+         » order expr: ((rapids.public.supplier.s_acctbal) DESC, (rapids.public.nation.n_name) ASC, (rapids.public.supplier.s_name) ASC, (rapids.public.part.p_partkey) ASC)
+         » ordinal order expr: (($1) DESC, ($3) ASC, ($2) ASC, ($4) ASC)
+
+-> -> -> -> projectOp
+            » column: (Expr = rapids.public.supplier.s_acctbal ; Ordinal Expr = $15)
+            » column: (Expr = rapids.public.supplier.s_name ; Ordinal Expr = $11)
+            » column: (Expr = rapids.public.nation.n_name ; Ordinal Expr = $23)
+            » column: (Expr = rapids.public.part.p_partkey ; Ordinal Expr = $1)
+            » column: (Expr = rapids.public.part.p_mfgr ; Ordinal Expr = $3)
+            » column: (Expr = rapids.public.supplier.s_address ; Ordinal Expr = $12)
+            » column: (Expr = rapids.public.supplier.s_phone ; Ordinal Expr = $14)
+            » column: (Expr = rapids.public.supplier.s_comment ; Ordinal Expr = $16)
+
+-> -> -> -> -> filterOp
+               » expr: ((((((((rapids.public.part.p_partkey = rapids.public.partsupp.ps_partkey) AND (rapids.public.supplier.s_suppkey = rapids.public.partsupp.ps_suppkey)) AND (rapids.public.part.p_size = 15)) AND (rapids.public.part.p_type LIKE '%BRASS')) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.nation.n_regionkey = rapids.public.region.r_regionkey)) AND (rapids.public.region.r_name = 'EUROPE')) AND (rapids.public.partsupp.ps_supplycost = __subquery0005(rapids.public.part.p_partkey)))
+               » ordinal expr: (((((((($1 = $17) AND ($10 = $18)) AND ($6 = 15)) AND ($5 LIKE '%BRASS')) AND ($13 = $22)) AND ($24 = $26)) AND ($27 = 'EUROPE')) AND ($20 = __subquery0005($1)))
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> abstractJoinOp
+                        » join type: Cross Join
+                        » predicate: (true)
+                        » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> abstractJoinOp
+                           » join type: Cross Join
+                           » predicate: (true)
+                           » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.part)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> -> -> tableScanOp
+                           » table: (rapids.public.partsupp)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.nation)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.region)"

@@ -1,0 +1,122 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      part
+  //| Inflate   part
+  //| Filter    " type BOOLEAN $4 'Brand#23' == $7 'MED BOX' == and "
+  //| Project   " type INTEGER ( 19 ) as C0_P_PARTKEY $1 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_P_PARTKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1 "
+    | dynamic
+    | next      broadcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_PARTKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $3
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL0 ) $6 sum
+  //              , type INTEGER ( 19 ) as C2_COL1 ) $6 count "
+      dynamic
+    | next      
+
+  stage S04 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0__CRLKEY_Q1_ $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL0 ) $2 sum
+  //              , type INTEGER ( 19 ) as C2_COL1 ) $3 sum "
+      dynamic
+    | next      
+
+  stage S05 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0__CRLKEY_Q1_ $K1
+  //              , type INTEGER ( 19 ) as C1_COL0 ) $3 sum
+  //              , type DECIMAL ( 15 2 ) as C2_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| Project   "   type INTEGER ( 19 ) as C0__CRLKEY_Q1_ $1
+  //              , type DECIMAL ( 19 2 ) as C1__SQYRSL_Q1_ 0.2 $3 $2 casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST / * "
+      dynamic
+    | next      broadcast
+
+  stage S07 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin part IxP_PARTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN $6 'Brand#23' == $9 'MED BOX' == and $3 $1 == and "
+      dynamic
+    | next      
+
+  stage S08 on all partitions : 
+  //  PdsRow    
+  //| Project   "   type INTEGER ( 19 ) as C0_P_PARTKEY $3
+  //              , type DECIMAL ( 19 2 ) as C1__SQYRSL_Q1_ $2 "
+      dynamic
+    | next      broadcast
+
+  stage S09 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_PARTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN $7 $2 < "
+  //| Project   " type DECIMAL ( 15 2 ) as C0_L_EXTENDEDPRICE $8 "
+      dynamic
+    | next      
+
+  stage S10 on all partitions : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S11 on all nodes : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S12 on origin : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S13 on origin : 
+  //  PdsRow    
+  //| Project   " type DECIMAL ( 19 2 ) as C0_avg_yearly $1 7.0 / "
+      dynamic
+    | next      
+
+  stage S14 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

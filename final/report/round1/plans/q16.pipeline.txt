@@ -1,0 +1,87 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      part
+  //| Inflate   part
+  //| Filter    " type BOOLEAN $4 'Brand#45' != 49 14 23 45 19 3 36 9 #8 $6 inList and "
+  //| Project   "   type VARCHAR ( 10 ) as C0_P_BRAND $4
+  //              , type VARCHAR ( 25 ) as C1_P_TYPE $5
+  //              , type INTEGER ( 19 ) as C2_P_SIZE $6
+  //              , type INTEGER ( 19 ) as C3_P_PARTKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_PARTKEY " BOUND $I1 $4 == "
+  //| Hash      "type INTEGER $4"
+      dynamic
+    | next      hashcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| KeyNotExists supplier IxS_SUPPKEY " BOUND $I1 $4 == " " type BOOLEAN S_COMMENT '%Customer%Complaints%' 8 10 matchMiddle1 "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| filter    " type BOOLEAN $2 'MEDIUM POLISHED%' 16 matchLeading not "
+  //| Project   "   type VARCHAR ( 10 ) as C0_P_BRAND $1
+  //              , type VARCHAR ( 25 ) as C1_P_TYPE $2
+  //              , type INTEGER ( 19 ) as C2_P_SIZE $3
+  //              , type INTEGER ( 19 ) as C3_PS_SUPPKEY $4 "
+      dynamic
+    | next      
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 10 ) as C0_P_BRAND $1
+  //              , type VARCHAR ( 25 ) as C1_P_TYPE $2
+  //              , type INTEGER ( 19 ) as C2_P_SIZE $3
+  //              , type INTEGER ( 19 ) as C3_PS_SUPPKEY $4
+  //              aggregates
+  //                type VARCHAR ( 10 ) as C0_COL0 $K1
+  //              , type VARCHAR ( 25 ) as C1_COL1 $K2
+  //              , type INTEGER ( 19 ) as C2_COL2 $K3
+  //              , type INTEGER ( 19 ) as C3_COL3 $K4 "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 10 ) $1
+  //              , type VARCHAR ( 25 ) $2
+  //              , type INTEGER ( 19 ) $3
+  //              aggregates
+  //                type VARCHAR ( 10 ) as C0_COL0 $K1
+  //              , type VARCHAR ( 25 ) as C1_COL1 $K2
+  //              , type INTEGER ( 19 ) as C2_COL2 $K3
+  //              , type INTEGER ( 19 ) as C3_supplier_cnt ) $4 count "
+      dynamic
+    | next      
+
+  stage S07 on origin : 
+  //  PdsRow    
+  //| Sort      " type INTEGER ( 19 ) $4 DESC , type VARCHAR ( 10 ) $1 ASC , type VARCHAR ( 25 ) $2 ASC , type INTEGER ( 19 ) $3 ASC "
+      dynamic
+    | next      
+
+  stage S08 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

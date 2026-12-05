@@ -1,0 +1,115 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ tableSubquery
+  » table alias: custsale
+  » correlated columns: (none)
+  » recursive: false
+
+-> exprSubquery
+   » table alias: __subquery0005
+   » correlated columns: (rapids.public.customer.c_custkey)
+
+-> -> mainSubquery
+      » table alias: __subquery0004
+      » correlated columns: (rapids.public.customer.c_custkey)
+
+-> -> -> statementMarker: select
+         » queryText: ""select * from orders where o_custkey = c_custkey""
+
+-> -> -> -> projectOp
+            » column: (Alias = O_ORDERKEY ; Expr = rapids.public.orders.O_ORDERKEY ; Ordinal Expr = $1)
+            » column: (Alias = O_CUSTKEY ; Expr = rapids.public.orders.O_CUSTKEY ; Ordinal Expr = $2)
+            » column: (Alias = O_ORDERSTATUS ; Expr = rapids.public.orders.O_ORDERSTATUS ; Ordinal Expr = $3)
+            » column: (Alias = O_TOTALPRICE ; Expr = rapids.public.orders.O_TOTALPRICE ; Ordinal Expr = $4)
+            » column: (Alias = O_ORDERDATE ; Expr = rapids.public.orders.O_ORDERDATE ; Ordinal Expr = $5)
+            » column: (Alias = O_ORDERPRIORITY ; Expr = rapids.public.orders.O_ORDERPRIORITY ; Ordinal Expr = $6)
+            » column: (Alias = O_CLERK ; Expr = rapids.public.orders.O_CLERK ; Ordinal Expr = $7)
+            » column: (Alias = O_SHIPPRIORITY ; Expr = rapids.public.orders.O_SHIPPRIORITY ; Ordinal Expr = $8)
+            » column: (Alias = O_COMMENT ; Expr = rapids.public.orders.O_COMMENT ; Ordinal Expr = $9)
+
+-> -> -> -> -> filterOp
+               » expr: (rapids.public.orders.o_custkey = rapids.public.customer.c_custkey)
+               » ordinal expr: ($2 = %1)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.orders)
+
+-> exprSubquery
+   » table alias: __subquery0003
+   » correlated columns: (none)
+
+-> -> mainSubquery
+      » table alias: __subquery0002
+      » correlated columns: (none)
+
+-> -> -> statementMarker: select
+         » queryText: ""select avg(c_acctbal) from customer where c_acctbal > 0.00 and substring(c_phone from 1 for 2) in ('13', '31', '23', '29', '30', '18', '17')""
+
+-> -> -> -> projectOp
+            » column: (Expr = AVG(rapids.public.customer.c_acctbal) ; Ordinal Expr = AVG($6))
+
+-> -> -> -> -> filterOp
+               » expr: ((rapids.public.customer.c_acctbal > 0.00) AND (SUBSTRING(rapids.public.customer.c_phone, 1, 2) IN ('13', '31', '23', '29', '30', '18', '17')))
+               » ordinal expr: (($6 > 0.00) AND (SUBSTRING($5, 1, 2) IN ('13', '31', '23', '29', '30', '18', '17')))
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.customer)
+
+-> mainSubquery
+   » table alias: __subquery0006
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select substring(c_phone from 1 for 2) as cntrycode, c_acctbal from customer where substring(c_phone from 1 for 2) in ('13', '31', '23', '29', '30', '18', '17') and c_acctbal > ( select avg(c_acctbal) from customer where c_acctbal > 0.00 and substring(c_phone from 1 for 2) in ('13', '31', '23', '29', '30', '18', '17') ) and not exists ( select * from orders where o_custkey = c_custkey )""
+
+-> -> -> projectOp
+         » column: (Alias = cntrycode ; Expr = SUBSTRING(rapids.public.customer.c_phone, 1, 2) ; Ordinal Expr = SUBSTRING($5, 1, 2))
+         » column: (Expr = rapids.public.customer.c_acctbal ; Ordinal Expr = $6)
+
+-> -> -> -> filterOp
+            » expr: (((SUBSTRING(rapids.public.customer.c_phone, 1, 2) IN ('13', '31', '23', '29', '30', '18', '17')) AND (rapids.public.customer.c_acctbal > __subquery0003())) AND (NOT (EXISTS __subquery0005(rapids.public.customer.c_custkey))))
+            » ordinal expr: (((SUBSTRING($5, 1, 2) IN ('13', '31', '23', '29', '30', '18', '17')) AND ($6 > __subquery0003())) AND (NOT (EXISTS __subquery0005($1))))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.customer)
+
+∆ mainSubquery
+  » table alias: __subquery0007
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select cntrycode, count(*) as numcust, sum(c_acctbal) as totacctbal from ( select substring(c_phone from 1 for 2) as cntrycode, c_acctbal from customer where substring(c_phone from 1 for 2) in ('13', '31', '23', '29', '30', '18', '17') and c_acctbal > ( select avg(c_acctbal) from customer where c_acctbal > 0.00 and substring(c_phone from 1 for 2) in ('13', '31', '23', '29', '30', '18', '17') ) and not exists ( select * from orders where o_custkey = c_custkey ) ) as custsale group by cntrycode order by cntrycode""
+
+-> -> orderOp
+      » order expr: ((custsale.cntrycode) ASC)
+      » ordinal order expr: (($1) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = custsale.cntrycode ; Ordinal Expr = $1)
+         » column: (Alias = numcust ; Expr = COUNT(*) ; Ordinal Expr = COUNT(*))
+         » column: (Alias = totacctbal ; Expr = SUM(custsale.c_acctbal) ; Ordinal Expr = SUM($2))
+         » group by: (Expr = custsale.cntrycode ; Ordinal Expr = $1)
+
+-> -> -> -> subqueryRefOp
+            » alias: (custsale)
+            » params: custsale()
+            » ordinal params: custsale()"
+--- RUN WITH OPTIMISER TRACE
+"COL0","numcust","totacctbal"
+"13",90748,679530260.80
+"17",91314,685030261.91
+"18",91293,684593250.42
+"23",90359,677680422.77
+"29",91123,683678024.88
+"30",91358,685118386.83
+"31",90553,678671645.35
+--- RUN
+"COL0","numcust","totacctbal"
+"13",90748,679530260.80
+"17",91314,685030261.91
+"18",91293,684593250.42
+"23",90359,677680422.77
+"29",91123,683678024.88
+"30",91358,685118386.83
+"31",90553,678671645.35

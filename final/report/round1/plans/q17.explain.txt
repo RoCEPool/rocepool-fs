@@ -1,0 +1,70 @@
+"stageNum","stageName","explain"
+9,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0005
+  » correlated columns: (rapids.public.part.p_partkey)
+
+-> exprSubquery
+   » table alias: __subquery0003
+   » correlated columns: (none)
+
+-> -> mainSubquery
+      » table alias: __subquery0002
+      » correlated columns: (none)
+
+-> -> -> statementMarker: select
+         » queryText: ""select csj_k5.p_partkey from rapids.public.part csj_k5 where csj_k5.p_brand = 'Brand#23' and csj_k5.p_container = 'MED BOX' group by csj_k5.p_partkey""
+
+-> -> -> -> aggregateOp
+            » column: (Expr = csj_k5.p_partkey ; Ordinal Expr = $1)
+            » group by: (Expr = csj_k5.p_partkey ; Ordinal Expr = $1)
+
+-> -> -> -> -> filterOp
+               » expr: ((csj_k5.p_brand = 'Brand#23') AND (csj_k5.p_container = 'MED BOX'))
+               » ordinal expr: (($4 = 'Brand#23') AND ($7 = 'MED BOX'))
+
+-> -> -> -> -> -> tableScanOp
+                  » alias: (csj_k5)
+                  » table: (rapids.public.part)
+
+-> mainSubquery
+   » table alias: __subquery0004
+   » correlated columns: (rapids.public.part.p_partkey)
+
+-> -> statementMarker: select
+      » queryText: ""select 0.2 * avg(l_quantity) from lineitem where ( l_partkey = p_partkey ) and lineitem.l_partkey in (select csj_k5.p_partkey from rapids.public.part csj_k5 where csj_k5.p_brand = 'Brand#23' and csj_k5.p_container = 'MED BOX' group by csj_k5.p_partkey)""
+
+-> -> -> projectOp
+         » column: (Expr = 0.2 * (AVG(rapids.public.lineitem.l_quantity)) ; Ordinal Expr = 0.2 * (AVG($5)))
+
+-> -> -> -> filterOp
+            » expr: ((rapids.public.lineitem.l_partkey = rapids.public.part.p_partkey) AND (rapids.public.lineitem.l_partkey IN __subquery0003()))
+            » ordinal expr: (($2 = %1) AND ($2 IN __subquery0003()))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.lineitem)
+
+∆ mainSubquery
+  » table alias: __subquery0006
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select sum(l_extendedprice) / 7.0 as avg_yearly from lineitem, part where p_partkey = l_partkey and p_brand = 'Brand#23' and p_container = 'MED BOX' and l_quantity < ( select 0.2 * avg(l_quantity) from lineitem where ( l_partkey = p_partkey ) and lineitem.l_partkey in (select csj_k5.p_partkey from rapids.public.part csj_k5 where csj_k5.p_brand = 'Brand#23' and csj_k5.p_container = 'MED BOX' group by csj_k5.p_partkey) )""
+
+-> -> projectOp
+      » column: (Alias = avg_yearly ; Expr = (SUM(rapids.public.lineitem.l_extendedprice)) / 7.0 ; Ordinal Expr = (SUM($6)) / 7.0)
+
+-> -> -> filterOp
+         » expr: ((((rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey) AND (rapids.public.part.p_brand = 'Brand#23')) AND (rapids.public.part.p_container = 'MED BOX')) AND (rapids.public.lineitem.l_quantity < __subquery0005(rapids.public.part.p_partkey)))
+         » ordinal expr: (((($17 = $2) AND ($20 = 'Brand#23')) AND ($23 = 'MED BOX')) AND ($5 < __subquery0005($17)))
+
+-> -> -> -> abstractJoinOp
+            » join type: Cross Join
+            » predicate: (true)
+            » ordinal predicate: (true)
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.lineitem)
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.part)"
