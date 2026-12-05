@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 47490762197 (lazy-cluster against main)
 
-Elapsed 41 min, updated 2026-12-05 07:29:29 UTC
+Elapsed 43 min, updated 2026-12-05 07:32:03 UTC
 
 ```
 06:48:20 [survey] begin machine survey
@@ -80,8 +80,14 @@ Elapsed 41 min, updated 2026-12-05 07:29:29 UTC
 07:27:56 [ab] base Q20: first 4385 ms, best 2089 ms 
 07:29:18 [ab] base Q21: first 70449 ms, best 2578 ms 
 07:29:25 [ab] base Q22: first 1869 ms, best 479 ms 
+07:31:34 [ab]   the 2 node(s) did not come up within 90 s
+07:31:52 [ab] head: load 0.2 s, first count(*) {'region': 0.33, 'nation': 0.32, 'supplier': 0.33, 'customer': 0.33, 'part': 0.33, 'partsupp': 0.33, 'orders': 0.33, 'lineitem': 0.32}
+07:31:53 [ab] head Q01: first 325 ms, best None ms Could not connect to SE node 172.31.44.134:9123. Please check if SE node is running at the address mentioned.
+07:31:53 [ab] head: a node died on Q01
+07:31:56 [ab] done in 1182 s comparison added to the report
+07:31:56 [ab] DONE (run_all exit 1; exit 1 means not every query passed)
 
-07:28:00 mem_used_gb=174 shm_used=84G load=30.60 disk_used=112G rapidsse_rss_gb=167.5 node2: mem_used_gb=171 load=7.56
-07:28:30 mem_used_gb=174 shm_used=85G load=36.18 disk_used=112G rapidsse_rss_gb=168.3 node2: mem_used_gb=171 load=9.46
-07:29:01 mem_used_gb=174 shm_used=85G load=30.66 disk_used=112G rapidsse_rss_gb=168.4 node2: mem_used_gb=174 load=7.95
+07:30:32 mem_used_gb=6 shm_used=1.2G load=10.14 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=2.25
+07:31:03 mem_used_gb=6 shm_used=1.2G load=6.40 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=1.36
+07:31:33 mem_used_gb=6 shm_used=1.2G load=4.07 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.82
 ```
