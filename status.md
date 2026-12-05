@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 47490762197 (lazy-cluster against main)
 
-Elapsed 10 min, updated 2026-12-05 06:58:38 UTC
+Elapsed 12 min, updated 2026-12-05 07:01:12 UTC
 
 ```
 06:48:20 [survey] begin machine survey
@@ -29,8 +29,15 @@ Elapsed 10 min, updated 2026-12-05 06:58:38 UTC
 06:55:50 [run] 3. RapidsSE, round 1 of 1
 06:58:05 [run]   load: 79.2 s
 06:58:20 [run]   count(*) after the load, s: region 0.6, nation 0.6, supplier 0.6, customer 0.7, part 0.7, partsupp 1.1, orders 2.1, lineitem 9.0
+06:58:40 [run]   Q01 EXECUTED          1752 ms  
+06:59:06 [run]   Q02 EXECUTED          2642 ms  
+06:59:35 [run]   Q03 EXECUTED          3168 ms  
+06:59:49 [run]   Q04 EXECUTED          1282 ms  
+07:00:08 [run]   Q05 EXECUTED          2141 ms  
+07:00:16 [run]   Q06 EXECUTED           761 ms  
+07:00:44 [run]   Q07 EXECUTED          2982 ms  
 
-06:57:30 mem_used_gb=38 shm_used=33G load=33.30 disk_used=111G rapidsse_rss_gb=32.6 node2: mem_used_gb=34 load=0.41
-06:58:01 mem_used_gb=59 shm_used=54G load=38.30 disk_used=111G rapidsse_rss_gb=53.5 node2: mem_used_gb=55 load=0.64
-06:58:31 mem_used_gb=79 shm_used=55G load=34.98 disk_used=111G rapidsse_rss_gb=73.1 node2: mem_used_gb=75 load=3.67
+07:00:02 mem_used_gb=109 shm_used=57G load=35.12 disk_used=111G rapidsse_rss_gb=103.2 node2: mem_used_gb=109 load=13.43
+07:00:33 mem_used_gb=145 shm_used=58G load=32.65 disk_used=112G rapidsse_rss_gb=138.8 node2: mem_used_gb=145 load=11.05
+07:01:03 mem_used_gb=148 shm_used=58G load=34.97 disk_used=112G rapidsse_rss_gb=139.9 node2: mem_used_gb=148 load=12.49
 ```
