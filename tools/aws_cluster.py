@@ -819,7 +819,11 @@ class Run:
             pre = f"ROCEPOOL_NIC_GBPS={m.group(1)} ROCEPOOL_NIC_GBPS_SOURCE={shlex.quote('AWS: ' + net)} " if m else ""
             if st.get("type"):
                 pre += f"ROCEPOOL_INSTANCE_TYPE={shlex.quote(st['type'])} "
-            if getattr(a, "layouts", None):   # one IO500 per layout of these hosts (roce_onsite --bench layouts)
+            if getattr(a, "layouts", None) and a.layouts.startswith("configs:"):
+                # one IO500 per named configuration on these hosts (roce_onsite --bench configs)
+                pre += (f"ROCEPOOL_BENCH=configs ROCEPOOL_CONFIGS={shlex.quote(a.layouts[len('configs:'):])} "
+                        f"ROCEPOOL_CONFIG_STONEWALL={shlex.quote(str(a.layout_stonewall))} ")
+            elif getattr(a, "layouts", None):   # one IO500 per layout of these hosts (roce_onsite --bench layouts)
                 pre += (f"ROCEPOOL_BENCH=layouts ROCEPOOL_LAYOUTS={shlex.quote(a.layouts)} "
                         f"ROCEPOOL_LAYOUT_STONEWALL={shlex.quote(str(a.layout_stonewall))} ")
             cmd = f"cd /root/rocepool && {pre}nohup ./run.sh " + " ".join(shlex.quote(f) for f in flags) + \
@@ -906,7 +910,7 @@ class Run:
         # targeted measurements (roce_onsite.py --bench writes): onsite_writes_spin<N>.json
         # and the probes before the valid run: ranks per node, OFI endpoints per rank, the rates it was sized by
         r = self.ssh(head, "cd /root/rocepool && ls onsite_writes_*.json onsite_io500_ranks.json onsite_io500_eps*.json "
-                           "onsite_rates.json onsite_layout*.json 2>/dev/null", check=False, timeout=60)
+                           "onsite_rates.json onsite_layout*.json onsite_config*.json 2>/dev/null", check=False, timeout=60)
         files += [f for f in r.stdout.split() if f.startswith("onsite_") and f.endswith(".json")]
         # what the run asked for by name (--fetch), relative to the tree on the head
         for f in getattr(self.args, "fetch", None) or []:
@@ -1008,7 +1012,9 @@ def main() -> int:
     r.add_argument("--quick", action="store_true", help="30 s IO500 instead of the 300 s valid run")
     r.add_argument("--layouts", default="",
                    help="instead of the normal IO500 runs, one per layout of the hosts, e.g. 6c,4c,4+2,2+2 (Nc: N "
-                        "nodes each client and storage; C+S: C client-only + S storage-only nodes)")
+                        "nodes each client and storage; C+S: C client-only + S storage-only nodes); or "
+                        "configs:NAME,... -- one per named configuration (tools/roce_onsite.py CONFIGS, e.g. "
+                        "configs:base,dc,async,base), every phase against base")
     r.add_argument("--layout-stonewall", default="60",
                    help="with --layouts: seconds per write phase, or 'valid' for the official procedure")
     r.add_argument("--self-test", action="store_true", help="also run the unit suite on the head node (~3 min)")
@@ -1079,11 +1085,15 @@ def main() -> int:
         # a layout these hosts cannot hold fails here, before any host is paid for
         if ROOT not in sys.path:
             sys.path.insert(0, ROOT)
-        from tools.roce_onsite import parse_layouts
+        from tools.roce_onsite import parse_configs, parse_layouts
         try:
-            parse_layouts(args.layouts, args.nodes)
-            if args.layout_stonewall != "valid":
-                int(args.layout_stonewall)
+            if args.layouts.startswith("configs:"):
+                parse_configs(args.layouts[len("configs:"):])
+                int(args.layout_stonewall)   # (no valid procedure per configuration)
+            else:
+                parse_layouts(args.layouts, args.nodes)
+                if args.layout_stonewall != "valid":
+                    int(args.layout_stonewall)
         except ValueError as exc:
             print(f"--layouts: {exc}", file=sys.stderr)
             return 2

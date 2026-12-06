@@ -65,6 +65,20 @@ class AwsClusterTests(unittest.TestCase):
             self.assertIn("--layouts", r.stderr)
             self.assertFalse(os.path.exists(self.aws_log) and self.aws_calls("ec2", "run-instances"), bad)
 
+    def test_configs_reach_the_head_and_are_checked_first(self):
+        # --layouts configs:...: one IO500 per named configuration of the same code on the same hosts
+        r = self.run_tool("--mode", "efa", "--nodes", "3", "--layouts", "configs:base,dc,async,base",
+                          "--layout-stonewall", "60", run_id="rp-test-configs")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        start = next(c for c in self.calls(self.ssh_log) if "run.sh" in c[-1])
+        self.assertIn("ROCEPOOL_BENCH=configs ROCEPOOL_CONFIGS=base,dc,async,base ROCEPOOL_CONFIG_STONEWALL=60 ",
+                      start[-1])
+        for bad in (("--layouts", "configs:base,nosuch"), ("--layouts", "configs:base", "--layout-stonewall", "valid")):
+            os.path.exists(self.aws_log) and os.unlink(self.aws_log)
+            r = self.run_tool("--mode", "efa", "--nodes", "3", *bad, run_id="rp-test-configs-bad")
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertFalse(os.path.exists(self.aws_log) and self.aws_calls("ec2", "run-instances"), bad)
+
     def test_efa_run_creates_runs_fetches_and_releases(self):
         r = self.run_tool("--mode", "efa", "--nodes", "3", "--quick")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)

@@ -602,6 +602,180 @@ def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
     step("layouts", WARN if failed else PASS, "\n".join(lines), report_file="onsite_layouts.json")
 
 
+# Named configurations of the same code on the same hosts (--bench configs,
+# ROCEPOOL_CONFIGS): (what it is, environment, more io500_run options).
+# "base" is the accepted SC26 run's configuration; every other one changes
+# one thing (or two, said so). Variables not named ROCEPOOL_* are added to
+# ROCEPOOL_FORCE_ENV so the ssh launch takes them to every host.
+CONFIGS = {
+    "base": ("the SC26 configuration: create then write, OST commits one by one",
+             {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0"}, []),
+    "dc": ("deferred create (create_write, #104)",
+           {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0"}, []),
+    "async": ("OST stripe writes durable at fsync/close (#107)",
+              {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "1"}, []),
+    "dcasync": ("deferred create and OST async together (#104 + #107)",
+                {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "1"}, []),
+    "log4": ("the OST log as before #53: calibrated (direct, several commits in flight)",
+             {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_OST_LOG_CALIBRATE": "1"}, []),
+    "nopipe": ("OFI server waits as before #81/#109: one pull at a time, large replies and tier reads in the "
+               "endpoint's thread",
+               {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCE_OFI_PULL_PIPELINE": "1",
+                "ROCE_OFI_BIG_REPLIES": "0", "ROCE_OFI_DEFER_BIG": "0"}, []),
+    "agent": ("node agent batching small-file writes (#106; implies deferred create)",
+              {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0"}, ["--agent", "on"]),
+}
+
+
+def parse_configs(spec: str) -> list[str]:
+    """ROCEPOOL_CONFIGS ("base,dc,async,base") -> the names, in order; an
+    unknown name is an error. A name may repeat (a second base run)."""
+    names = [x.strip() for x in spec.split(",") if x.strip()]
+    if not names:
+        raise ValueError("no configurations given (ROCEPOOL_CONFIGS, e.g. base,dc,async,base)")
+    bad = [n for n in names if n not in CONFIGS]
+    if bad:
+        raise ValueError(f"unknown configuration(s) {', '.join(bad)}; known: {', '.join(CONFIGS)}")
+    return names
+
+
+def config_env(env: dict, name: str) -> dict:
+    e = dict(env, **CONFIGS[name][1])
+    own = [k for k in CONFIGS[name][1] if not k.startswith("ROCEPOOL")]
+    if own:
+        force = [x for x in e.get("ROCEPOOL_FORCE_ENV", "").split(",") if x]
+        e["ROCEPOOL_FORCE_ENV"] = ",".join(dict.fromkeys(force + own))
+    return e
+
+
+def config_summary(rows: list[dict]) -> dict:
+    """per configuration (runs of the same name together): every phase's
+    median and its ratio to base's median; base's own spread"""
+    import statistics
+    by: dict = {}
+    for r in rows:
+        if r.get("phases"):
+            by.setdefault(r["config"], []).append(r)
+    base = by.get("base") or []
+    keys = list((base[0] if base else (rows[0] if rows else {})).get("phases", {})) + ["bw_gib_s", "md_kiops", "score"]
+
+    def val(r, k):
+        return r.get(k) if k in ("bw_gib_s", "md_kiops", "score") else r["phases"].get(k)
+
+    out = {}
+    for name, rs in by.items():
+        d = {"runs": len(rs), "what": CONFIGS[name][0], "phases": {}}
+        for k in keys:
+            xs = [v for v in (val(r, k) for r in rs) if v is not None]
+            bs = [v for v in (val(r, k) for r in base) if v is not None]
+            if not xs:
+                continue
+            m = statistics.median(xs)
+            e = {"median": round(m, 3), "range": [round(min(xs), 3), round(max(xs), 3)]}
+            if bs and name != "base":
+                bm = statistics.median(bs)
+                e["vs_base"] = round(m / bm, 3) if bm else None
+            d["phases"][k] = e
+        out[name] = d
+    return out
+
+
+def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ, out_dir: str | None = None) -> None:
+    """Several configurations of the same code on the same hosts, one after
+    another in one session (ROCEPOOL_CONFIGS, names from CONFIGS, e.g.
+    base,dc,async,dcasync,log4,nopipe,agent,base): each a full IO500 with
+    fresh servers and data, ROCEPOOL_CONFIG_STONEWALL seconds per write phase
+    (default 60), every node client and storage. The first run probes the
+    client; the rest reuse its choice. Each report records the variables it
+    ran with and the evidence that they took effect (create_write requests,
+    OST async barriers, the OST log mode, the OFI pipeline counters, the
+    agent's batches). After each run onsite_configs_progress.json is
+    rewritten (the AWS runner writes it back mid-run); at the end
+    onsite_configs.json, with every phase against base."""
+    try:
+        names = parse_configs(environ.get("ROCEPOOL_CONFIGS", ""))
+    except ValueError as exc:
+        step("configs", FAIL, str(exc))
+        return
+    sw = str(int(environ.get("ROCEPOOL_CONFIG_STONEWALL", "60").strip()))
+    client, direct = "intercept", "auto"
+    more = shlex.split(environ.get("ROCEPOOL_CONFIG_EXTRA", ""))
+    out_dir = out_dir or ROOT
+    prog = os.path.join(out_dir, "onsite_configs_progress.json")
+    rows = []
+    for k, name in enumerate(names):
+        tag, fname = f"config-{k + 1}-{name}", f"onsite_config_{k + 1}_{name}.json"
+        out = os.path.join(out_dir, fname)
+        what, cenv, args = CONFIGS[name]
+        begin(tag, f"IO500 configuration {name} ({k + 1}/{len(names)}): {what}; {sw} s per write phase")
+        cmd = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--project", "auto", "--report", out,
+               "--client", client, "--direct-read", direct, "--stonewall", sw, *args, *more]
+        t0 = time.monotonic()
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=3 * 3600,
+                           env=dict(config_env(env, name), ROCEPOOL_CLUSTER=cfile))
+        row = {"config": name, "run": k + 1, "env": cenv, "args": args, "returncode": p.returncode,
+               "wall_s": round(time.monotonic() - t0), "report": fname}
+        try:
+            with open(out) as f:
+                rep = json.load(f)
+            sc = rep.get("score") or {}
+            row.update(score=sc.get("score"), bw_gib_s=sc.get("bw_gib_s"), md_kiops=sc.get("md_kiops"),
+                       phases={ph: round(v["value"], 3) for ph, v in (rep.get("phases") or {}).items()},
+                       defer_create=rep.get("defer_create"), agent=rep.get("agent"),
+                       evidence=config_evidence(rep))
+            if k == 0 and "direct_read" in rep:
+                direct = "on" if rep["direct_read"] else "off"
+        except (OSError, ValueError):
+            row["error"] = (p.stdout + p.stderr)[-1500:]
+        rows.append(row)
+        with open(prog, "w") as f:
+            json.dump({"runs": rows, "planned": names, "stonewall": sw, "summary": config_summary(rows)}, f, indent=1)
+        ok = p.returncode == 0 and row.get("score")
+        step(tag, PASS if ok else FAIL,
+             (f"score {row['score']:.2f}, bw {row['bw_gib_s']:.2f} GiB/s, md {row['md_kiops']:.1f} kIOPS"
+              if ok else (row.get("error") or (p.stdout + p.stderr)[-1500:])), report_file=fname)
+    summary = config_summary(rows)
+    with open(os.path.join(out_dir, "onsite_configs.json"), "w") as f:
+        json.dump({"runs": rows, "stonewall": sw, "summary": summary}, f, indent=1)
+    lines = []
+    for name, d in summary.items():
+        ph = d["phases"]
+        lines.append(f"{name:>8} ({d['runs']} run(s)): score {ph.get('score', {}).get('median')}"
+                     + ("" if name == "base" else " | vs base: " + ", ".join(
+                         f"{k} x{v['vs_base']}" for k, v in ph.items() if v.get("vs_base") is not None)))
+    failed = [r["config"] for r in rows if not r.get("score")]
+    step("configs", WARN if failed else PASS, "\n".join(lines), report_file="onsite_configs.json")
+
+
+def config_evidence(rep: dict) -> dict:
+    """what shows that a configuration's switches took effect, from the
+    servers' own counters at the end of the run: requests by op over every
+    MDT and OST (MDT op 15 create_write, 16 agent batch; OST 46/47 commit
+    barriers of OST async), and every counter of the log, OST async and
+    the OFI transport's pulls / large replies / held replies they report"""
+    ends = [x for x in rep.get("snapshots") or [] if x.get("phase") == "end"]
+    servers = (ends[-1] if ends else {}).get("servers") or {}
+    by_op: dict = {}
+    seen: dict = {}
+    words = ("wal", "log", "async", "pull", "big", "defer", "held", "pipeline", "commit", "transport", "ofi")
+
+    def collect(prefix, d):
+        for k, v in d.items():
+            if isinstance(v, dict):
+                if any(w in k.lower() for w in words) or prefix:
+                    collect(f"{prefix}{k}.", v)
+            elif isinstance(v, (int, float)) and not k.startswith("handler_") and (prefix or any(w in k.lower() for w in words)):
+                key = f"{prefix}{k}"
+                seen[key] = seen.get(key, 0) + v
+    for st in servers.values():
+        kind = st.get("kind", "?")
+        for op, n in (st.get("by_op") or {}).items():
+            by_op[f"{kind}:{op}"] = by_op.get(f"{kind}:{op}", 0) + n
+        collect("", {k: v for k, v in st.items() if k != "by_op"})
+    return {"defer_create": rep.get("defer_create"), "agent": rep.get("agent"),
+            "durable": (rep.get("durable") or {}).get("on"), "requests_by_op": by_op, "counters": seen}
+
+
 def cluster_step(args, ip: str, lib: str, fuse_client: str, intercept_lib: str, env: dict, pf_env: dict,
                  step) -> None:
     """7. N-host IO500. Every peer gets the tree (same path), its own
@@ -717,6 +891,9 @@ def cluster_step(args, ip: str, lib: str, fuse_client: str, intercept_lib: str, 
         return
     if args.bench == "layouts":
         layouts_step(cfile, env, cluster, step)
+        return
+    if args.bench == "configs":
+        configs_step(cfile, env, cluster, step)
         return
     quick_sw = "30" if args.bench == "quick" else "60"
     runs = [("io500", "onsite_io500.json", ["--stonewall", quick_sw])]
@@ -1064,11 +1241,13 @@ def main() -> int:
     ap.add_argument("--peers", help="N-host run: user@host=roce_ip,user@host=roce_ip,... (every server but this "
                                     "one); the two-host steps use the first of them")
     ap.add_argument("--remote-dir", default="/tmp/rocepool_onsite")
-    ap.add_argument("--bench", choices=("quick", "full", "none", "writes", "layouts"), default="quick",
+    ap.add_argument("--bench", choices=("quick", "full", "none", "writes", "layouts", "configs"), default="quick",
                     help="writes: only IOR's two write phases across the hosts (30 s each), once per bulk-transfer "
                          "spin in ROCEPOOL_WRITE_PROBE_SPINS (default 0,200,1000) -- a targeted measurement; "
                          "layouts: one IO500 per layout in ROCEPOOL_LAYOUTS (e.g. 6c,4c,4+2,2+2: converged vs "
-                         "client-only + storage-only nodes on the same hosts)")
+                         "client-only + storage-only nodes on the same hosts); "
+                         "configs: one IO500 per named configuration in ROCEPOOL_CONFIGS (CONFIGS: base, dc, async, "
+                         "dcasync, log4, nopipe, agent), every phase against base")
     ap.add_argument("--lib", help="use this already-built library instead of building (skips step 2)")
     ap.add_argument("--force", action="store_true", help="continue past FAIL results")
     ap.add_argument("--soft-roce", action="store_true",

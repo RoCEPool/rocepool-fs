@@ -32,7 +32,7 @@ on:
         default: false
         type: boolean
       layouts:
-        description: "instead of the normal IO500 runs, one per layout of the same hosts, e.g. 6c,4c,4+2,2+2 (Nc: N nodes each client and storage; C+S: C client-only + S storage-only nodes); empty = normal run"
+        description: "instead of the normal IO500 runs, one per layout of the same hosts, e.g. 6c,4c,4+2,2+2 (Nc: N nodes each client and storage; C+S: C client-only + S storage-only nodes); or configs:base,dc,async,... (one per named configuration, every phase against base); empty = normal run"
         default: ""
       layout_stonewall:
         description: "with layouts: seconds per write phase, or valid (official 300 s procedure)"

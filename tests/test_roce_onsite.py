@@ -430,6 +430,68 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(steps["layouts"][0], roce_onsite.WARN)
         self.assertIn("vs 4c: score x0.889", steps["layouts"][1])
 
+    def test_configs_each_run_with_its_switches_and_against_base(self):
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        from tools.roce_onsite import parse_configs
+        self.assertEqual(parse_configs("base, dc,base"), ["base", "dc", "base"])
+        for bad in ("", "base,nosuch"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_configs(bad)
+        calls, steps = [], {}
+        hard = {"base": 10.0, "dc": 19.0, "nopipe": 9.0}
+
+        def run(cmd, **kw):
+            env = kw["env"]
+            calls.append((cmd, env))
+            name = "dc" if env.get("ROCEPOOL_DEFER_CREATE") == "1" else (
+                "nopipe" if env.get("ROCE_OFI_PULL_PIPELINE") == "1" else "base")
+            if "--agent" in cmd:
+                return subprocess.CompletedProcess(cmd, 1, "", "agent boom")
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"direct_read": False, "defer_create": name == "dc",
+                           "score": {"score": hard[name] / 2, "bw_gib_s": 1.0, "md_kiops": hard[name] * 3},
+                           "phases": {"mdtest-hard-write": {"value": hard[name]}, "find": {"value": 200.0}},
+                           "snapshots": [{"phase": "end", "servers": {"a": {"kind": "mdt", "by_op": {"15": 7},
+                                                                          "handler_wall_ns": 5}}}]}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.configs_step("c.json", {"ROCEPOOL_FORCE_ENV": "ROCE_X"}, {"nodes": [{}] * 3},
+                                         lambda n, st, d, **kw: steps.__setitem__(n, (st, d)) or True,
+                                         environ={"ROCEPOOL_CONFIGS": "base,dc,nopipe,agent,base",
+                                                  "ROCEPOOL_CONFIG_STONEWALL": "60"})
+            with open(os.path.join(tmp, "onsite_configs.json")) as f:
+                out = json.load(f)
+            with open(os.path.join(tmp, "onsite_configs_progress.json")) as f:
+                self.assertEqual(len(json.load(f)["runs"]), 5)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(len(calls), 5)
+        # each run with its configuration's variables; one not named ROCEPOOL_*
+        # goes to every host through ROCEPOOL_FORCE_ENV, beside what was there
+        self.assertEqual(calls[1][1]["ROCEPOOL_DEFER_CREATE"], "1")
+        self.assertEqual(calls[0][1]["ROCEPOOL_DEFER_CREATE"], "0")
+        force = calls[2][1]["ROCEPOOL_FORCE_ENV"].split(",")
+        self.assertEqual(force[0], "ROCE_X")
+        self.assertIn("ROCE_OFI_PULL_PIPELINE", force)
+        self.assertIn("--agent", calls[3][0])
+        self.assertTrue(all(c[0][c[0].index("--stonewall") + 1] == "60" for c in calls))
+        self.assertEqual(calls[0][0][calls[0][0].index("--direct-read") + 1], "auto")
+        self.assertTrue(all(c[0][c[0].index("--direct-read") + 1] == "off" for c in calls[1:]))
+        summ = out["summary"]
+        self.assertEqual(summ["base"]["runs"], 2)
+        self.assertEqual(summ["dc"]["phases"]["mdtest-hard-write"]["vs_base"], 1.9)
+        self.assertEqual(summ["nopipe"]["phases"]["mdtest-hard-write"]["vs_base"], 0.9)
+        self.assertNotIn("agent", summ)
+        self.assertEqual(out["runs"][1]["evidence"]["requests_by_op"], {"mdt:15": 7})
+        self.assertNotIn("handler_wall_ns", out["runs"][1]["evidence"]["counters"])
+        self.assertEqual(steps["config-4-agent"][0], roce_onsite.FAIL)
+        self.assertEqual(steps["configs"][0], roce_onsite.WARN)
+
     def test_valid_procedure(self):
         from unittest import mock
         from tools import roce_onsite

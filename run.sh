@@ -116,6 +116,13 @@ import json
 for r in json.load(open('onsite_layouts.json'))['layouts']:
     print('   %-6s' % r['layout'], ('score %.2f  bw %.2f GiB/s  md %.1f kIOPS' % (r['score'], r['bw_gib_s'], r['md_kiops'])) if r.get('score') else 'failed')" \
       || echo "   note: no layout results (see the layout-* steps in onsite_report.json)"
+  elif [ "$BENCH" = configs ]; then
+    [ -f onsite_configs.json ] && python3 -c "
+import json
+for n, d in json.load(open('onsite_configs.json'))['summary'].items():
+    p = d['phases']; s = p.get('score', {})
+    print('   %-8s runs %d  score %s' % (n, d['runs'], s.get('median')) + ('  vs base x%s' % s['vs_base'] if s.get('vs_base') else ''))" \
+      || echo "   note: no configuration results (see the config-* steps in onsite_report.json)"
   else
   [ -f onsite_io500.json ] || echo "   注意：没有 IO500 结果（看 onsite_report.json 里 io500 / cluster 步骤的原因）"
   fi
