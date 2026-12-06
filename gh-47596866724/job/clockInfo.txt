@@ -1,0 +1,260 @@
+-------------------------------------
+| Tool Version : Vivado v.2025.2
+| Date         : Sun Dec  6 03:13:44 2026
+| Host         : ip-172-31-6-9
+| Design       : design_1
+| Device       : xcvu47p-fsvh2892-2-E-
+-------------------------------------
+
+For more information on clockInfo.txt clock routing debug file see https://support.xilinx.com/s/article/000035660?language=en_US
+
+***********************
+Running Pre-CRP Checker
+***********************
+Number of global clocks: 15
+	Number of BUFGCE: 4
+	Number of BUFGCE_HDIO: 0
+	Number of BUFG_CTRL: 0
+	Number of BUFGCE_DIV: 0
+	Number of BUFG_GT: 11
+	Number of BUFG_PS: 0
+	Number of BUFG_FABRIC: 0
+	Running suboptimal placement checker for 11 BUFG_GT clocks (and their loads)...
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+	Running suboptimal placement checker for 7 clocks (and their loads) which do not have the CLOCK_LOW_FANOUT property but have a fanout less than 2000...
+Pre-CRP Checker took 0 secs
+
+**************************************
+Clock Nets/Source Overview (CRP Input)
+**************************************
+Clock 1: sys_clk_IBUF_BUFG
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	initial rect ((0, 0), (7, 7))
+
+Clock 2: hbm_clk_IBUF_BUFG
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	Clock regions with locked loads: X0Y0 X1Y0 X2Y0 X3Y0 X4Y0 X5Y0 X6Y0 X7Y0 
+	initial rect ((0, 0), (7, 7))
+
+Clock 3: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/PHY_USERCLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	initial rect ((0, 2), (7, 7))
+
+Clock 4: rst_IBUF_BUFG
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	initial rect ((0, 0), (7, 7))
+
+Clock 5: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_CORECLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	Clock regions with locked loads: X7Y3 
+	initial rect ((6, 2), (7, 3))
+
+Clock 6: cmac_usplus_1/inst/cmac_gtwiz_userclk_tx_inst/gen_gtwiz_userclk_tx_main.bufg_gt_usrclk_inst_0
+	Clock source type: BUFG_GT
+	Clock source region: X0Y7
+	Clock regions with locked loads: X0Y7 
+	initial rect ((0, 7), (5, 7))
+
+Clock 7: cmac_usplus_0/inst/cmac_gtwiz_userclk_tx_inst/gen_gtwiz_userclk_tx_main.bufg_gt_usrclk_inst_0
+	Clock source type: BUFG_GT
+	Clock source region: X0Y6
+	Clock regions with locked loads: X0Y6 
+	initial rect ((0, 6), (3, 6))
+
+Clock 8: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_PCLK2_GT
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	Clock regions with locked loads: X7Y0 X7Y1 X7Y2 X7Y3 
+	initial rect ((3, 0), (7, 6))
+
+Clock 9: pcie_wrap/ip/inst/pcie4c_ip_i/inst/bufg_gt_sysclk_n_2
+	Clock source type: BUFG_GT
+	Clock source region: X7Y1
+	Clock regions with locked loads: X7Y0 X7Y1 X7Y2 X7Y3 
+	initial rect ((3, 0), (7, 4))
+
+Clock 10: xlnx_opt_
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	Clock regions with locked loads: X0Y6 X0Y7 X2Y0 X4Y0 X5Y0 
+	initial rect ((0, 0), (6, 7))
+
+Clock 11: cmac_usplus_0/inst/cmac_gtwiz_userclk_rx_inst/CLK
+	Clock source type: BUFG_GT
+	Clock source region: X0Y6
+	Clock regions with locked loads: X0Y6 
+	initial rect ((0, 6), (0, 6))
+
+Clock 12: cmac_usplus_1/inst/cmac_gtwiz_userclk_rx_inst/CLK
+	Clock source type: BUFG_GT
+	Clock source region: X0Y7
+	Clock regions with locked loads: X0Y7 
+	initial rect ((0, 7), (0, 7))
+
+Clock 13: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/gt_wizard.gtwizard_top_i/pcie_qdma_pcie4c_ip_gt_i/inst/gen_gtwizard_gtye4_top.pcie_qdma_pcie4c_ip_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_cpll_cal_gtye4.gen_cpll_cal_inst[15].gen_inst_cpll_cal.gtwizard_ultrascale_v1_7_22_gtye4_cpll_cal_inst/gtwizard_ultrascale_v1_7_22_gtye4_cpll_cal_tx_i/txoutclkmon
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	initial rect ((3, 3), (7, 3))
+
+Clock 14: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_INTCLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	initial rect ((3, 3), (7, 3))
+
+Clock 15: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/PHY_MCAPCLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	Clock regions with locked loads: X7Y3 
+	initial rect ((7, 3), (7, 3))
+
+
+
+*****************************
+Clocks With User Constraints:
+*****************************
+The following 2 clock nets belong to CLOCK_DELAY_GROUP pcie_wrap_ip_inst_pcie4c_ip_i_inst_pcie_qdma_pcie4c_ip_group_i0:
+	pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/PHY_USERCLK
+	pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_CORECLK
+
+
+
+***********************
+Running Pre-CRP Checker
+***********************
+Number of global clocks: 15
+	Number of BUFGCE: 4
+	Number of BUFGCE_HDIO: 0
+	Number of BUFG_CTRL: 0
+	Number of BUFGCE_DIV: 0
+	Number of BUFG_GT: 11
+	Number of BUFG_PS: 0
+	Number of BUFG_FABRIC: 0
+	Running suboptimal placement checker for 11 BUFG_GT clocks (and their loads)...
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+		No sub-optimality found
+	Running suboptimal placement checker for 7 clocks (and their loads) which do not have the CLOCK_LOW_FANOUT property but have a fanout less than 2000...
+Pre-CRP Checker took 0 secs
+
+**************************************
+Clock Nets/Source Overview (CRP Input)
+**************************************
+Clock 1: sys_clk_IBUF_BUFG
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	initial rect ((0, 0), (7, 7))
+
+Clock 2: hbm_clk_IBUF_BUFG
+	Clock source type: BUFGCE
+	Clock source region: X4Y3
+	Clock regions with locked loads: X0Y0 X1Y0 X2Y0 X3Y0 X4Y0 X5Y0 X6Y0 X7Y0 
+	initial rect ((0, 0), (7, 3))
+
+Clock 3: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/PHY_USERCLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	initial rect ((4, 0), (7, 3))
+
+Clock 4: rst_IBUF_BUFG
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	initial rect ((0, 0), (7, 7))
+
+Clock 5: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_CORECLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	Clock regions with locked loads: X7Y3 
+	initial rect ((6, 2), (7, 3))
+
+Clock 6: cmac_usplus_1/inst/cmac_gtwiz_userclk_tx_inst/gen_gtwiz_userclk_tx_main.bufg_gt_usrclk_inst_0
+	Clock source type: BUFG_GT
+	Clock source region: X0Y7
+	Clock regions with locked loads: X0Y7 
+	initial rect ((0, 7), (3, 7))
+
+Clock 7: cmac_usplus_0/inst/cmac_gtwiz_userclk_tx_inst/gen_gtwiz_userclk_tx_main.bufg_gt_usrclk_inst_0
+	Clock source type: BUFG_GT
+	Clock source region: X0Y6
+	Clock regions with locked loads: X0Y6 
+	initial rect ((0, 0), (4, 7))
+
+Clock 8: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_PCLK2_GT
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	Clock regions with locked loads: X7Y0 X7Y1 X7Y2 X7Y3 
+	initial rect ((7, 0), (7, 3))
+
+Clock 9: pcie_wrap/ip/inst/pcie4c_ip_i/inst/bufg_gt_sysclk_n_2
+	Clock source type: BUFG_GT
+	Clock source region: X7Y1
+	Clock regions with locked loads: X7Y0 X7Y1 X7Y2 X7Y3 
+	initial rect ((5, 0), (7, 3))
+
+Clock 10: xlnx_opt_
+	Clock source type: BUFGCE
+	Clock source region: X4Y7
+	Clock regions with locked loads: X0Y6 X0Y7 X2Y0 X4Y0 X5Y0 
+	initial rect ((0, 0), (5, 7))
+
+Clock 11: cmac_usplus_1/inst/cmac_gtwiz_userclk_rx_inst/CLK
+	Clock source type: BUFG_GT
+	Clock source region: X0Y7
+	Clock regions with locked loads: X0Y7 
+	initial rect ((0, 7), (0, 7))
+
+Clock 12: cmac_usplus_0/inst/cmac_gtwiz_userclk_rx_inst/CLK
+	Clock source type: BUFG_GT
+	Clock source region: X0Y6
+	Clock regions with locked loads: X0Y6 
+	initial rect ((0, 6), (0, 6))
+
+Clock 13: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/gt_wizard.gtwizard_top_i/pcie_qdma_pcie4c_ip_gt_i/inst/gen_gtwizard_gtye4_top.pcie_qdma_pcie4c_ip_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_cpll_cal_gtye4.gen_cpll_cal_inst[15].gen_inst_cpll_cal.gtwizard_ultrascale_v1_7_22_gtye4_cpll_cal_inst/gtwizard_ultrascale_v1_7_22_gtye4_cpll_cal_tx_i/txoutclkmon
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	initial rect ((7, 3), (7, 3))
+
+Clock 14: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_INTCLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	initial rect ((7, 3), (7, 3))
+
+Clock 15: pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/PHY_MCAPCLK
+	Clock source type: BUFG_GT
+	Clock source region: X7Y3
+	Clock regions with locked loads: X7Y3 
+	initial rect ((7, 3), (7, 3))
+
+
+
+*****************************
+Clocks With User Constraints:
+*****************************
+The following 2 clock nets belong to CLOCK_DELAY_GROUP pcie_wrap_ip_inst_pcie4c_ip_i_inst_pcie_qdma_pcie4c_ip_group_i0:
+	pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/PHY_USERCLK
+	pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/CLK_CORECLK
+
+
+

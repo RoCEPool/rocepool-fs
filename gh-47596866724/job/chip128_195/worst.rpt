@@ -1,0 +1,79 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Sun Dec  6 05:47:25 2026
+| Host              : ip-172-31-6-9 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 1 -nworst 1 -sort_by slack -file chip128_195/worst.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (VIOLATED) :        -0.124ns  (required time - arrival time)
+  Source:                 pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_pld_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_0/CLKARDCLK
+                            (rising edge-triggered cell RAMB36E2 clocked by pcie_clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_1/ENARDEN
+                            (rising edge-triggered cell RAMB36E2 clocked by pcie_clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             pcie_clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (pcie_clk rise@4.000ns - pcie_clk rise@0.000ns)
+  Data Path Delay:        3.130ns  (logic 0.258ns (8.244%)  route 2.872ns (91.756%))
+  Logic Levels:           1  (LUT4=1)
+  Clock Path Skew:        -0.606ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    1.940ns = ( 5.940 - 4.000 ) 
+    Source Clock Delay      (SCD):    2.619ns
+    Clock Pessimism Removal (CPR):    0.073ns
+  Clock Uncertainty:      0.046ns  ((TSJ^2 + DJ^2)^1/2) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Discrete Jitter          (DJ):    0.060ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      2.404ns (routing 0.447ns, distribution 1.957ns)
+  Clock Net Delay (Destination): 1.748ns (routing 0.408ns, distribution 1.340ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    Netlist Resource(s)
+  -------------------------------------------------------------------    -------------------
+                         (clock pcie_clk rise edge)
+                                                      0.000     0.000 r  
+    GTYE4_CHANNEL_X1Y15  GTYE4_CHANNEL                0.000     0.000 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/gt_wizard.gtwizard_top_i/pcie_qdma_pcie4c_ip_gt_i/inst/gen_gtwizard_gtye4_top.pcie_qdma_pcie4c_ip_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_channel_container[27].gen_enabled_channel.gtye4_channel_wrapper_inst/channel_inst/gtye4_channel_gen.gen_gtye4_channel_inst[3].GTYE4_CHANNEL_PRIM_INST/TXOUTCLK
+                         net (fo=7, routed)           0.085     0.085    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/GT_TXOUTCLK[0]
+    BUFG_GT_X1Y84        BUFG_GT (Prop_BUFG_GT_I_O)
+                                                      0.130     0.215 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/bufg_gt_userclk/O
+    X6Y3 (CLOCK_ROOT)    net (fo=74285, routed)       2.404     2.619    pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_pld_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/clka
+    SLR Crossing[0->1]   
+    RAMB36_X7Y53         RAMB36E2                                     r  pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_pld_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_0/CLKARDCLK
+  -------------------------------------------------------------------    -------------------
+    RAMB36_X7Y53         RAMB36E2 (Prop_RAMB36E2_RAMB36_CLKARDCLK_DOUTADOUT[20])
+                                                      0.219     2.838 f  pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_pld_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_0/DOUTADOUT[20]
+                         net (fo=4, routed)           2.510     5.348    pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/doutb[20]_alias
+    SLICE_X180Y384       LUT4 (Prop_H6LUT_SLICEM_I3_O)
+                                                      0.039     5.387 r  pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_1_ENARDEN_cooolgate_en_gate_167_comp/O
+                         net (fo=1, routed)           0.361     5.749    pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_1_ENARDEN_cooolgate_en_sig_77
+    RAMB36_X11Y76        RAMB36E2                                     r  pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_1/ENARDEN
+  -------------------------------------------------------------------    -------------------
+
+                         (clock pcie_clk rise edge)
+                                                      4.000     4.000 r  
+    GTYE4_CHANNEL_X1Y15  GTYE4_CHANNEL                0.000     4.000 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/gt_wizard.gtwizard_top_i/pcie_qdma_pcie4c_ip_gt_i/inst/gen_gtwizard_gtye4_top.pcie_qdma_pcie4c_ip_gt_gtwizard_gtye4_inst/gen_gtwizard_gtye4.gen_channel_container[27].gen_enabled_channel.gtye4_channel_wrapper_inst/channel_inst/gtye4_channel_gen.gen_gtye4_channel_inst[3].GTYE4_CHANNEL_PRIM_INST/TXOUTCLK
+                         net (fo=7, routed)           0.078     4.078    pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/GT_TXOUTCLK[0]
+    BUFG_GT_X1Y84        BUFG_GT (Prop_BUFG_GT_I_O)
+                                                      0.114     4.192 r  pcie_wrap/ip/inst/pcie4c_ip_i/inst/pcie_qdma_pcie4c_ip_gt_top_i/diablo_gt.diablo_gt_phy_wrapper/phy_clk_i/bufg_gt_userclk/O
+    X6Y3 (CLOCK_ROOT)    net (fo=74285, routed)       1.748     5.940    pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/clka
+    SLR Crossing[0->1]   
+    RAMB36_X11Y76        RAMB36E2                                     r  pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_1/CLKARDCLK
+                         clock pessimism              0.073     6.013    
+                         clock uncertainty           -0.046     5.967    
+    RAMB36_X11Y76        RAMB36E2 (Setup_RAMB36E2_RAMB36_CLKARDCLK_ENARDEN)
+                                                     -0.342     5.625    pcie_wrap/ip/inst/rtl_wrapper_inst/dma_wrapper/dma_top/u_dma5_req_fab/u_req_fab_rd/u_fab_rcp/dma5_req_fab_rob_ram_top_inst/pri_meta_vfifo_ram_inst/RAM_ENABLED.xpm_memory_sdpram_inst_loop[0].xpm_memory_sdpram_inst/xpm_memory_base_inst/gen_wr_a.gen_word_narrow.mem_reg_1
+  -------------------------------------------------------------------
+                         required time                          5.625    
+                         arrival time                          -5.749    
+  -------------------------------------------------------------------
+                         slack                                 -0.124    
+
+
+
+
