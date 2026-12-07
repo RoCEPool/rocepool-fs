@@ -1,0 +1,49 @@
+{
+ "chain": "gh-47836923509",
+ "instances": {
+  "A": {
+   "id": "i-009c5cddfae9ddd4f",
+   "type": "c7i.xlarge",
+   "public_ip": "3.145.12.70",
+   "private_ip": "172.31.13.208",
+   "setup": [
+    "kernel 7.0.0-1021-aws",
+    "rxe-in-kernel-modules"
+   ],
+   "zip": "/home/ubuntu/eXiom_USB4_Linux_Test_RC4.zip"
+  },
+  "B": {
+   "id": "i-07722b958c88ca738",
+   "type": "c7i.xlarge",
+   "public_ip": "3.15.188.27",
+   "private_ip": "172.31.13.11",
+   "setup": [
+    "kernel 7.0.0-1021-aws",
+    "rxe-in-kernel-modules"
+   ],
+   "zip": "/home/ubuntu/eXiom_USB4_Linux_Test_RC4.zip"
+  }
+ },
+ "enis": [
+  {
+   "host": "A",
+   "id": "eni-011594e77f3bea9c4",
+   "mac": "02:ff:cc:cf:d9:d7",
+   "ip": "172.31.48.66"
+  },
+  {
+   "host": "B",
+   "id": "eni-0adaa6c66b7f90110",
+   "mac": "02:ff:c7:54:ce:0f",
+   "ip": "172.31.48.114"
+  }
+ ],
+ "exiom": "f5e2946b2a418cd7854f356bcdbe89eddf8797a2",
+ "key": "rp-xusb4-gh-47836923509",
+ "sg": "sg-0d5f49568bcfb6191",
+ "subnet": {
+  "id": "subnet-0698e9b7d70283cbb",
+  "cidr": "172.31.48.0/24"
+ },
+ "terminates_at": 1796662931.9562624
+}
