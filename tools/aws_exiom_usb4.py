@@ -628,7 +628,7 @@ def owner_open(a):
 
 
 def parse_spec(spec):
-    """--xusb4: 'start', 'start:soak=0.5' or 'watch:<chain>'."""
+    """--xusb4: 'start', 'start:soak=0.5' ('start:soak=0': T01..T04 only) or 'watch:<chain>'."""
     kind, _, rest = spec.partition(":")
     if kind == "start":
         soak = 24.0
@@ -638,7 +638,7 @@ def parse_spec(spec):
                 soak = float(v)
             else:
                 raise ValueError(f"unknown option {k}")
-        if not 0 < soak <= 24:
+        if not 0 <= soak <= 24:
             raise ValueError("soak hours 0..24")
         return dict(kind="start", soak=soak)
     if kind == "watch" and re.fullmatch(r"gh-\d+", rest):

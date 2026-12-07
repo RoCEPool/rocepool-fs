@@ -21,6 +21,7 @@ class Spec(unittest.TestCase):
     def test_spec(self):
         self.assertEqual(x.parse_spec("start"), dict(kind="start", soak=24.0))
         self.assertEqual(x.parse_spec("start:soak=0.25"), dict(kind="start", soak=0.25))
+        self.assertEqual(x.parse_spec("start:soak=0"), dict(kind="start", soak=0.0))
         self.assertEqual(x.parse_spec("watch:gh-123"), dict(kind="watch", chain="gh-123"))
         for bad in ("watch:../x", "start:soak=30", "start:x=1", "go"):
             with self.assertRaises(ValueError):
