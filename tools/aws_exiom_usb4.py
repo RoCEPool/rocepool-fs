@@ -11,7 +11,8 @@ eXiom USB4 Linux test package (RC4), without the USB4 controller.
 
 This tool makes the hosts and carries them; the plan (its tests, harnesses and verdicts) is
 exiom-native-fiber's. Two hosts A and B (Ubuntu 24.04): the management interface (SSH) and a test
-interface t0 (a second ENI) in a subnet of its own, RXE device rxet0 on t0, the package unzipped.
+interface (a second ENI, under its own predictable name) in a subnet of its own, RXE device rxet0
+on it, the package unzipped.
 
 The package is private and this repository is public: it reaches the run sealed for a key the run
 makes (tools/aws_private_bundle.py), and everything the run brings back leaves sealed for its
@@ -50,7 +51,7 @@ UBUNTU_SSM = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hv
 PRICE = {"c7i.xlarge": 0.1785, "c7i.2xlarge": 0.357, "m7i.xlarge": 0.2016, "m7i.large": 0.1008, "c7i.large": 0.0892}
 DISK_GIB = 30
 HOSTS = ("A", "B")
-NET, DEV, PORT = "t0", "rxet0", 19980
+DEV, PORT = "rxet0", 19980
 APT = ("APT='-o Acquire::Retries=5 -o Acquire::http::Timeout=30'; "
        "apt_install() { sudo DEBIAN_FRONTEND=noninteractive apt-get $APT update -q >/dev/null; "
        "sudo DEBIAN_FRONTEND=noninteractive apt-get $APT install -y -q \"$@\" >/dev/null && return 0; "
@@ -330,13 +331,19 @@ class Chain:
 
     # Set-up of the hosts (the plan's own prep does the rest: install.sh --deps, preflight, survey).
 
+    def net(self, host):
+        """The test interface's own name: found by its MAC, never renamed (runs gh-47842026655 and
+        gh-47851783902: udev renamed a "t0" back to its predictable name, after boot and after a
+        link cycle, and the package's checks lost the interface)."""
+        return self.st["instances"][host]["net"]
+
     def iface_cmd(self, host, mtu=1500):
         e = next(x for x in self.st["enis"] if x["host"] == host)
         prefix = ipaddress.ip_network(self.st["subnet"]["cidr"]).prefixlen
-        return (f"for d in $(ls /sys/class/net); do [ \"$(cat /sys/class/net/$d/address)\" = \"{e['mac']}\" ] && IF=$d; done; "
-                f"[ \"$IF\" = {NET} ] || {{ sudo ip link set $IF down; sudo ip link set $IF name {NET}; }}; "
-                f"sudo ip link set {NET} mtu {mtu} up; sudo ip addr flush dev {NET}; "
-                f"sudo ip addr add {e['ip']}/{prefix} dev {NET}; sudo sysctl -qw net.ipv6.conf.{NET}.disable_ipv6=1; ")
+        return (f"IF=; for d in $(ls /sys/class/net); do [ \"$(cat /sys/class/net/$d/address)\" = \"{e['mac']}\" ] && IF=$d; done; "
+                "[ -n \"$IF\" ] || { echo no-interface; exit 3; }; "
+                f"sudo ip link set $IF mtu {mtu} up; sudo ip addr flush dev $IF; "
+                f"sudo ip addr add {e['ip']}/{prefix} dev $IF; sudo sysctl -qw net.ipv6.conf.$IF.disable_ipv6=1; echo ifname $IF")
 
     def setup(self, host):
         zip_path = next(self.inbox.glob("*.zip"))
@@ -367,7 +374,13 @@ class Chain:
 
     def link_up(self, host):
         """The test interface (MTU 1500, static address), RXE on it; idempotent (after a reboot too)."""
-        self.ssh(host, self.iface_cmd(host), timeout=120)
+        r = self.ssh(host, self.iface_cmd(host), timeout=120)
+        name = next((ln.split()[1] for ln in r.stdout.splitlines() if ln.startswith("ifname ")), None)
+        if not name:
+            raise RuntimeError(f"{host}: test interface not found: {r.stdout[-200:]}")
+        self.st["instances"][host]["net"] = name
+        self.note(host, f"test interface {name}")
+        NET = name
         r = self.ssh(host, APT + "echo kernel $(uname -r); "
                      "if modinfo rdma_rxe >/dev/null 2>&1; then echo rxe-in-kernel-modules; "
                      "else apt_install linux-modules-extra-$(uname -r) && echo rxe-from-modules-extra; fi; "
@@ -392,6 +405,7 @@ class Chain:
     def package_check(self, host):
         """The package's own preflight, here, with the exact bytes of the RXE device's node_desc."""
         p = self.peer(host)
+        NET = self.net(host)
         r = self.ssh(host, f"cd {self.pkg()} && sudo python3 -c 'import pathlib; "
                            f"print(\"node_desc\", repr(pathlib.Path(\"/sys/class/infiniband/{DEV}/node_desc\").read_bytes()))' && "
                            f"sudo python3 -c 'from usb4_pool import check; check(\"{NET}\", \"{DEV}\", "
@@ -408,7 +422,7 @@ class Chain:
         path = self.dir / "hosts.json"
         hosts = {}
         for host in HOSTS:
-            hosts[host] = dict(ssh=self.ssh_base(host), net=NET, dev=DEV, ip=self.test_ip(host),
+            hosts[host] = dict(ssh=self.ssh_base(host), net=self.net(host), dev=DEV, ip=self.test_ip(host),
                                package=self.pkg(), zip=self.st["instances"][host].get("zip"))
         path.write_text(json.dumps(dict(mode="dual", port=PORT, jumbo_mtu=9001, hosts=hosts), indent=1))
         return path
