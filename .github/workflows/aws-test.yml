@@ -1,4 +1,5 @@
 name: aws-test
+run-name: ${{ inputs.mode == 'exiom_usb4' && format('xusb4 {0}', inputs.xusb4) || 'aws-test' }}
 # rocepool on rented AWS machines (tools/aws_cluster.py): create, run.sh on all
 # of them, bring the reports back as this run's artifact, delete everything.
 # Manual only (Actions > aws-test > Run workflow). Credentials: repository
@@ -14,10 +15,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up; vivado = one host on the FPGA Developer AMI timing exiom-native-fiber's wide RoCE target (tools/aws_vivado.py); u55c = exiom-native-fiber's smallest U55C cluster, emulated cards and rxe GPU servers (tools/aws_u55c.py: 2 x i4i.large, 2 x c7i.large; type and nodes are not used)"
+        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up; vivado = one host on the FPGA Developer AMI timing exiom-native-fiber's wide RoCE target (tools/aws_vivado.py); u55c = exiom-native-fiber's smallest U55C cluster, emulated cards and rxe GPU servers (tools/aws_u55c.py: 2 x i4i.large, 2 x c7i.large; type and nodes are not used); exiom_usb4 = the eXiom USB4 Linux test package on two hosts, Ethernet/RXE (tools/aws_exiom_usb4.py; nodes not used)"
         default: efa
         type: choice
-        options: [efa, rxe, gpu, vivado, u55c]
+        options: [efa, rxe, gpu, vivado, u55c, exiom_usb4]
       type:
         description: instance type
         default: c5n.9xlarge
@@ -84,13 +85,18 @@ on:
         description: "vivado mode: fail the run unless every configuration is routed with WNS >= 0"
         default: false
         type: boolean
+      xusb4:
+        description: "exiom_usb4 mode: start (24 h soak), start:soak=H, or watch:<chain> (a later job of a chain; started by the chain itself)"
+        default: "start"
       private_run:
         description: "run a private bundle (tools/aws_private_bundle.py) instead of run.sh: it arrives encrypted for this run's key, its output stays off the log, its reports leave encrypted"
         default: false
         type: boolean
 permissions:
   contents: write   # the reports go to a branch aws-results/<run id> (artifacts are not readable through every client)
-concurrency: aws-test
+  actions: write    # exiom_usb4: a job of the chain starts the next one
+# One run at a time, but each exiom_usb4 job alone: the jobs of a chain overlap at a hand-over.
+concurrency: ${{ inputs.mode == 'exiom_usb4' && format('xusb4-{0}', github.run_id) || 'aws-test' }}
 jobs:
   run:
     runs-on: ubuntu-24.04
@@ -109,7 +115,7 @@ jobs:
           fi
           aws sts get-caller-identity --query Arn --output text
           # on-demand USD/hour in us-east-1 (approximate); unknown types: ask AWS's price list
-          if [ "${{ inputs.mode }}" = "u55c" ]; then   # four hosts of two types: tools/aws_u55c.py checks the ceiling
+          if [ "${{ inputs.mode }}" = "u55c" ] || [ "${{ inputs.mode }}" = "exiom_usb4" ]; then   # these tools check the ceiling
             python3 tools/aws_u55c.py probe --help > /dev/null; exit 0
           fi
           python3 - "${{ inputs.type }}" "${{ inputs.nodes }}" "${{ inputs.max_hours }}" "${{ inputs.budget_usd }}" <<'PY'
@@ -151,7 +157,7 @@ jobs:
           print(f"::notice title=cost ceiling::{n} x {t}, at most ${worst:.2f} ({h} h self-delete)")
           PY
       - name: what this account may do (dry runs, nothing is created)
-        if: ${{ inputs.mode != 'vivado' && inputs.mode != 'u55c' }}
+        if: ${{ inputs.mode != 'vivado' && inputs.mode != 'u55c' && inputs.mode != 'exiom_usb4' }}
         run: |
           set +e +o pipefail   # every check runs and reports, denied or not
           t="${{ inputs.type }}"
@@ -380,8 +386,20 @@ jobs:
           fi
           echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $rc
+      - name: exiom_usb4 -- what the two hosts need, here (no cost; nothing is created)
+        if: ${{ inputs.mode == 'exiom_usb4' && !startsWith(inputs.xusb4, 'watch:') }}
+        run: python3 -u tools/aws_exiom_usb4.py probe --region "${{ inputs.region }}" --type "${{ inputs.type }}" --max-hours "${{ inputs.max_hours }}" --budget-usd "${{ inputs.budget_usd }}"
+      - name: exiom_usb4 -- this job of the chain (the package arrives sealed; the evidence leaves sealed)
+        if: ${{ inputs.mode == 'exiom_usb4' && !inputs.probe_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 -u tools/aws_exiom_usb4.py job --run-id "$RUN_ID" --xusb4 "${{ inputs.xusb4 }}" --ref "${{ github.ref_name }}" \
+            --region "${{ inputs.region }}" --type "${{ inputs.type }}" --max-hours "${{ inputs.max_hours }}" \
+            --budget-usd "${{ inputs.budget_usd }}" 2>&1 | tee aws_run.log
       - name: run on AWS
-        if: ${{ !inputs.probe_only && inputs.mode != 'vivado' && inputs.mode != 'u55c' }}
+        if: ${{ !inputs.probe_only && inputs.mode != 'vivado' && inputs.mode != 'u55c' && inputs.mode != 'exiom_usb4' }}
         env:
           CMD: ${{ inputs.command }}
           LAYOUTS: ${{ inputs.layouts }}
@@ -415,6 +433,11 @@ jobs:
           if [ "${{ inputs.mode }}" = "vivado" ] && [ "${{ inputs.probe_only }}" != "true" ]; then python3 tools/aws_vivado.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
           # u55c: by its tags when its state file is gone (a cancelled job)
           if [ "${{ inputs.mode }}" = "u55c" ] && [ "${{ inputs.probe_only }}" != "true" ]; then python3 tools/aws_u55c.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
+          # exiom_usb4: by the chain's tags, unless this job handed the hosts over to the next one
+          if [ "${{ inputs.mode }}" = "exiom_usb4" ] && [ "${{ inputs.probe_only }}" != "true" ] && [ ! -f "aws_runs/$RUN_ID/handed_over" ]; then
+            chain="$RUN_ID"; case "${{ inputs.xusb4 }}" in watch:*) chain="${{ inputs.xusb4 }}"; chain="${chain#watch:}";; esac
+            python3 tools/aws_exiom_usb4.py down --chain "$chain" --region "${{ inputs.region }}"
+          fi
       - name: private bundle -- seal the reports for its owner (nothing in plain text leaves)
         if: ${{ always() && inputs.private_run && !inputs.probe_only }}
         run: |
@@ -440,7 +463,7 @@ jobs:
             git ls-remote --exit-code "$repo" "refs/heads/$b" >/dev/null 2>&1 && git push -q "$repo" --delete "$b" || true
           done
       - name: "reports to branch aws-results/<run id> (no SSH key, no file over 20 MB)"
-        if: ${{ always() && !inputs.probe_only }}
+        if: ${{ always() && !inputs.probe_only && inputs.mode != 'exiom_usb4' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
