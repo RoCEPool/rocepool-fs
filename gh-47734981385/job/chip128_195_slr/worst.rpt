@@ -1,0 +1,90 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+--------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date              : Mon Dec  7 06:16:44 2026
+| Host              : ip-172-31-14-42 running 64-bit Ubuntu 24.04.1 LTS
+| Command           : report_timing -max_paths 1 -nworst 1 -sort_by slack -file chip128_195_slr/worst.rpt
+| Design            : top
+| Device            : xcvu47p-fsvh2892
+| Speed File        : -2  PRODUCTION 1.30 05-01-2022
+| Design State      : Physopt postRoute
+| Temperature Grade : E
+--------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Report
+
+Slack (MET) :             0.041ns  (required time - arrival time)
+  Source:                 hbm_buffer114_pipe_ready_valid_reg_inv/C
+                            (rising edge-triggered cell FDSE clocked by hbm_clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Destination:            storage_69_reg_0_3_826_839/RAMG_D1/I
+                            (rising edge-triggered cell RAMD32 clocked by hbm_clk  {rise@0.000ns fall@2.000ns period=4.000ns})
+  Path Group:             hbm_clk
+  Path Type:              Setup (Max at Slow Process Corner)
+  Requirement:            4.000ns  (hbm_clk rise@4.000ns - hbm_clk rise@0.000ns)
+  Data Path Delay:        3.453ns  (logic 0.146ns (4.228%)  route 3.307ns (95.772%))
+  Logic Levels:           1  (LUT3=1)
+  Clock Path Skew:        -0.392ns (DCD - SCD + CPR)
+    Destination Clock Delay (DCD):    3.004ns = ( 7.004 - 4.000 ) 
+    Source Clock Delay      (SCD):    3.818ns
+    Clock Pessimism Removal (CPR):    0.422ns
+  Clock Uncertainty:      0.035ns  ((TSJ^2 + TIJ^2)^1/2 + DJ) / 2 + PE
+    Total System Jitter     (TSJ):    0.071ns
+    Total Input Jitter      (TIJ):    0.000ns
+    Discrete Jitter          (DJ):    0.000ns
+    Phase Error              (PE):    0.000ns
+  Clock Net Delay (Source):      2.729ns (routing 1.410ns, distribution 1.319ns)
+  Clock Net Delay (Destination): 2.208ns (routing 1.281ns, distribution 0.927ns)
+
+    Location             Delay type                Incr(ns)  Path(ns)    PBlock               Netlist Resource(s)
+  -------------------------------------------------------------------    ----------------------------------------
+                         (clock hbm_clk rise edge)    0.000     0.000 r                       
+    BJ9                                               0.000     0.000 r                       hbm_clk (IN)
+                         net (fo=0)                   0.000     0.000                         hbm_clk_IBUF_inst/I
+    BJ9                  INBUF (Prop_INBUF_HPIOB_M_PAD_O)
+                                                      0.738     0.738 r                       hbm_clk_IBUF_inst/INBUF_INST/O
+                         net (fo=1, routed)           0.000     0.738                         hbm_clk_IBUF_inst/OUT
+    BJ9                  IBUFCTRL (Prop_IBUFCTRL_HPIOB_M_I_O)
+                                                      0.000     0.738 r                       hbm_clk_IBUF_inst/IBUFCTRL_INST/O
+                         net (fo=1, routed)           0.323     1.061                         hbm_clk_IBUF
+    BUFGCE_X0Y96         BUFGCE (Prop_BUFCE_BUFGCE_I_O)
+                                                      0.028     1.089 r                       hbm_clk_IBUF_BUFG_inst/O
+    X3Y1 (CLOCK_ROOT)    net (fo=183871, routed)      2.729     3.818                         hbm_clk_IBUF_BUFG
+    SLR Crossing[1->0]   
+    SLICE_X147Y126       FDSE                                         r  pb_slr_mem           hbm_buffer114_pipe_ready_valid_reg_inv/C
+  -------------------------------------------------------------------    ----------------------------------------
+    SLICE_X147Y126       FDSE (Prop_HFF2_SLICEL_C_Q)
+                                                      0.080     3.898 r  pb_slr_mem           hbm_buffer114_pipe_ready_valid_reg_inv/Q
+                         net (fo=522, routed)         2.004     5.902                         hbm_buffer114_pipe_valid_source_ready
+    SLICE_X120Y83        LUT3 (Prop_D5LUT_SLICEL_I2_O)
+                                                      0.066     5.968 r  pb_slr_mem           hbm_axiengine22_rbuf0[71]_i_1/O
+                         net (fo=4, routed)           1.303     7.271                         storage_69_reg_0_3_826_839/DIG1
+    SLICE_X109Y105       RAMD32                                       r  pb_slr_mem           storage_69_reg_0_3_826_839/RAMG_D1/I
+  -------------------------------------------------------------------    ----------------------------------------
+
+                         (clock hbm_clk rise edge)    4.000     4.000 r                       
+    BJ9                                               0.000     4.000 r                       hbm_clk (IN)
+                         net (fo=0)                   0.000     4.000                         hbm_clk_IBUF_inst/I
+    BJ9                  INBUF (Prop_INBUF_HPIOB_M_PAD_O)
+                                                      0.486     4.486 r                       hbm_clk_IBUF_inst/INBUF_INST/O
+                         net (fo=1, routed)           0.000     4.486                         hbm_clk_IBUF_inst/OUT
+    BJ9                  IBUFCTRL (Prop_IBUFCTRL_HPIOB_M_I_O)
+                                                      0.000     4.486 r                       hbm_clk_IBUF_inst/IBUFCTRL_INST/O
+                         net (fo=1, routed)           0.286     4.772                         hbm_clk_IBUF
+    BUFGCE_X0Y96         BUFGCE (Prop_BUFCE_BUFGCE_I_O)
+                                                      0.024     4.796 r                       hbm_clk_IBUF_BUFG_inst/O
+    X3Y1 (CLOCK_ROOT)    net (fo=183871, routed)      2.208     7.004                         storage_69_reg_0_3_826_839/WCLK
+    SLR Crossing[1->0]   
+    SLICE_X109Y105       RAMD32                                       r  pb_slr_mem           storage_69_reg_0_3_826_839/RAMG_D1/CLK
+                         clock pessimism              0.422     7.426                           
+                         clock uncertainty           -0.035     7.391                           
+    SLICE_X109Y105       RAMD32 (Setup_G6LUT_SLICEM_CLK_I)
+                                                     -0.079     7.312    pb_slr_mem             storage_69_reg_0_3_826_839/RAMG_D1
+  -------------------------------------------------------------------
+                         required time                          7.312                           
+                         arrival time                          -7.271                           
+  -------------------------------------------------------------------
+                         slack                                  0.041                           
+
+
+
+
