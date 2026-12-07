@@ -344,37 +344,91 @@ class Chain:
         self.put(host, zip_path, f"/home/ubuntu/{zip_path.name}")
         self.ssh(host, "for i in $(seq 60); do [ $(ls /sys/class/net | wc -l) -ge 3 ] && break; sleep 2; done", timeout=180)
         # systemd-networkd must leave the test interface alone (run gh-47836923509: it took the
-        # hot-plugged ENI over by DHCP, MTU 9001, instead of the plan's MTU).
+        # hot-plugged ENI over by DHCP, MTU 9001). 00-: before netplan's 10-netplan-* files, which
+        # win otherwise (run gh-47838924790).
         mac = next(x for x in self.st["enis"] if x["host"] == host)["mac"]
         self.ssh(host, f"printf '[Match]\\nMACAddress={mac}\\n\\n[Link]\\nUnmanaged=yes\\n' | "
-                       "sudo tee /etc/systemd/network/10-xusb4-test.network >/dev/null && sudo networkctl reload", timeout=120)
+                       "sudo tee /etc/systemd/network/00-xusb4-test.network >/dev/null && sudo networkctl reload", timeout=120)
+        self.ssh(host, APT + "apt_install unzip rdma-core ibverbs-utils iproute2 ethtool && "
+                       f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && echo unpacked", timeout=2400)
+        self.st["instances"][host]["zip"] = f"/home/ubuntu/{zip_path.name}"
+        self.link_up(host)
+        ok, detail = self.package_check(host)
+        if not ok:
+            # The package's preflight refuses this kernel's RXE device (run gh-47838924790, kernel
+            # 7.0.0-1021-aws): Ubuntu 24.04's own 6.8 AWS kernel, one reboot, the same checks again.
+            self.note(host, "package-check-failed " + detail)
+            self.kernel_68(host)
+            self.link_up(host)
+            ok, detail = self.package_check(host)
+            if not ok:
+                self.note(host, "package-check-failed " + detail)
+                raise RuntimeError(f"{host}: the package's preflight fails on kernel 7.0 and 6.8 alike")
+        self.note(host, "package-check-ok")
+        log(f"{host}: set up")
+
+    def note(self, host, line):
+        log(f"{host}: {line[:200]}")
+        self.st["instances"][host].setdefault("setup", []).append(line[:600])
+        self.save()
+
+    def link_up(self, host):
+        """The test interface (MTU 1500, static address), RXE on it; idempotent (after a reboot too)."""
         self.ssh(host, self.iface_cmd(host), timeout=120)
-        # rdma_rxe: in the kernel's own modules on newer Ubuntu kernels; else linux-modules-extra of
-        # this kernel (run gh-47835646992: kernel 7.0.0-1021-aws has no such package, and one missing
-        # package failed the whole install).
-        r = self.ssh(host, APT + "apt_install unzip rdma-core ibverbs-utils iproute2 ethtool; "
-                     "echo kernel $(uname -r); "
+        r = self.ssh(host, APT + "echo kernel $(uname -r); "
                      "if modinfo rdma_rxe >/dev/null 2>&1; then echo rxe-in-kernel-modules; "
                      "else apt_install linux-modules-extra-$(uname -r) && echo rxe-from-modules-extra; fi; "
-                     f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && "
                      "sudo modprobe rdma_rxe && sudo modprobe rdma_ucm && "
                      f"(rdma link show | grep -q ' {DEV}/' || sudo rdma link add {DEV} type rxe netdev {NET}) && "
-                     # The package's preflight takes a device for kernel RXE by node_desc "rxe" (run
-                     # gh-47836923509: not so on kernel 7.0). The device was made `type rxe` just above;
-                     # its node_desc is logged and set, and the run reports it.
-                     f"echo node_desc $(cat /sys/class/infiniband/{DEV}/node_desc) && "
-                     f"([ \"$(cat /sys/class/infiniband/{DEV}/node_desc)\" = rxe ] || "
-                     f"(echo -n rxe | sudo tee /sys/class/infiniband/{DEV}/node_desc >/dev/null && echo node_desc-set-to-rxe)) && "
-                     f"echo mtu $(cat /sys/class/net/{NET}/mtu) && "
-                     "rdma link show && echo setup-ok", timeout=2400)
-        if "setup-ok" not in r.stdout:
-            raise RuntimeError(f"set-up did not finish: {(r.stdout + r.stderr)[-300:]}")
+                     f"echo mtu $(cat /sys/class/net/{NET}/mtu) && echo link-ok", timeout=2400)
+        if "link-ok" not in r.stdout:
+            raise RuntimeError(f"{host}: RXE not up: {(r.stdout + r.stderr)[-300:]}")
         for line in r.stdout.splitlines():
-            if line.startswith(("kernel ", "rxe-", "node_desc", "mtu ")):
-                log(f"{host}: {line}")
-                self.st["instances"][host].setdefault("setup", []).append(line)
-        self.st["instances"][host]["zip"] = f"/home/ubuntu/{zip_path.name}"
-        log(f"{host}: set up")
+            if line.startswith(("kernel ", "rxe-", "mtu ")):
+                self.note(host, line)
+
+    def package_check(self, host):
+        """The package's own preflight, here, with the exact bytes of the RXE device's node_desc."""
+        p = self.peer(host)
+        r = self.ssh(host, f"cd {self.pkg()} && sudo python3 -c 'import pathlib; "
+                           f"print(\"node_desc\", repr(pathlib.Path(\"/sys/class/infiniband/{DEV}/node_desc\").read_bytes()))' && "
+                           f"sudo python3 -c 'from usb4_pool import check; check(\"{NET}\", \"{DEV}\", "
+                           f"\"{self.test_ip(host)}\", \"{self.test_ip(p)}\", \"dual\"); print(\"check-ok\")'",
+                     check=False, timeout=120)
+        for line in r.stdout.splitlines():
+            if line.startswith("node_desc"):
+                self.note(host, line)
+        detail = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
+        return "check-ok" in r.stdout, detail[0][:300]
+
+    def kernel_68(self, host):
+        """Ubuntu 24.04's 6.8 AWS kernel as the default, reboot, and the self-deletion armed again
+        (a reboot cancels the shutdown the user data scheduled)."""
+        r = self.ssh(host, APT + "v=$(apt-cache search --names-only '^linux-image-6\\.8\\.0-[0-9]+-aws$' | awk '{print $1}' "
+                     "| sort -V | tail -1); [ -n \"$v\" ] || { echo no-6.8-kernel; exit 3; }; k=${v#linux-image-}; "
+                     "apt_install $v linux-modules-$k; apt_install linux-modules-extra-$k || true; "
+                     "echo \"GRUB_DEFAULT=\\\"Advanced options for Ubuntu>Ubuntu, with Linux $k\\\"\" | "
+                     "sudo tee /etc/default/grub.d/99-xusb4.cfg >/dev/null && sudo update-grub >/dev/null 2>&1 && echo kernel-next $k",
+                     timeout=2400, check=False)
+        nxt = next((ln.split()[1] for ln in r.stdout.splitlines() if ln.startswith("kernel-next")), None)
+        if not nxt:
+            raise RuntimeError(f"{host}: no 6.8 kernel: {(r.stdout + r.stderr)[-300:]}")
+        self.note(host, f"kernel-switch-to {nxt}")
+        self.ssh(host, "sudo systemd-run --on-active=3 /bin/systemctl reboot >/dev/null 2>&1; true", check=False)
+        time.sleep(30)
+        for _ in range(60):
+            try:
+                r = self.ssh(host, "uname -r", check=False, timeout=30)
+                if r.returncode == 0 and r.stdout.strip() == nxt:
+                    break
+            except subprocess.TimeoutExpired:
+                pass
+            time.sleep(10)
+        else:
+            raise RuntimeError(f"{host}: not back on {nxt} after the reboot")
+        minutes = max(1, int((self.st["terminates_at"] - time.time()) / 60))
+        self.ssh(host, f"sudo shutdown -h +{minutes} >/dev/null 2>&1; echo armed")
+        self.note(host, f"rebooted on {nxt}; self-deletion in {minutes} min again")
 
     def hosts_json(self):
         """The plan's hosts.json: SSH through this job's key, the test interface, the package."""
