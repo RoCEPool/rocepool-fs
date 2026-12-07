@@ -1,6 +1,6 @@
 """One MDT request per small file: open(O_CREAT) + write + close sends a
 single create_write (MDT op 15) instead of a create at the open and a
-write_inline at the close (ROCEPOOL_DEFER_CREATE=1, opt-in in IO500 runs).
+write_inline at the close (ROCEPOOL_DEFER_CREATE=1, on by default in IO500 runs).
 
 mdtest-hard's write phase on 6 x i3en (SC26, run gh-41438027754) took
 2.0 MDT requests per file and was bound by each rank's latency, one file

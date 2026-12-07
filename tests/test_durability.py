@@ -434,9 +434,23 @@ print(sorted(os.listdir(P + "/d")))
         self.crash_and_restart()
         self.assertEqual(self.listing("d"), want)
 
+    def test_sync_command_leaves_the_client_down_by_default(self):
+        """The `sync` command (mdtest -Y, IOR) is a fresh preloaded process:
+        by default (the accepted SC26 run's behaviour) its sync() does not
+        bring the client up -- no connection, no endpoint, nothing to commit
+        of its own -- so dozens of them at once cost no huge pages."""
+        r = subprocess.run(["sync"], capture_output=True, text=True, env=self.env(), timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("rocepool_intercept[", r.stderr)   # its exit summary: only with the client up
+        r = subprocess.run(["sync"], capture_output=True, text=True, timeout=120,
+                           env=dict(self.env(), ROCEPOOL_SYNC_COMMIT_ALL="1"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("rocepool_intercept[", r.stderr)
+
     def test_sync_command_commits_every_process_changes(self):
-        """mdtest -Y ends each phase, inside its timing, with system("sync"):
-        another process, with nothing pending of its own. Its sync() must
+        """With ROCEPOOL_SYNC_COMMIT_ALL=1 (#58): mdtest -Y ends each phase,
+        inside its timing, with system("sync"): another process, with
+        nothing pending of its own. Its sync() must
         make the ranks' creates and unlinks durable before it returns (IO500
         rule 6), so that a client killed right after (no exit barrier, no
         replay) and an MDT crash lose nothing."""
@@ -458,7 +472,8 @@ step("changed")
         c.stdin.write("\n"); c.stdin.flush()
         self.assertEqual(c.stdout.readline().strip(), "changed")
         t0 = time.monotonic()
-        r = subprocess.run(["sync"], capture_output=True, text=True, env=self.env(), timeout=120)
+        r = subprocess.run(["sync"], capture_output=True, text=True, timeout=120,
+                           env=dict(self.env(), ROCEPOOL_SYNC_COMMIT_ALL="1"))
         took = time.monotonic() - t0
         self.assertEqual(r.returncode, 0, r.stderr)
         c.kill(); c.wait()  # SIGKILL: no exit barrier, nothing left to replay
