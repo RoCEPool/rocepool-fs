@@ -344,13 +344,23 @@ class Chain:
         self.put(host, zip_path, f"/home/ubuntu/{zip_path.name}")
         self.ssh(host, "for i in $(seq 60); do [ $(ls /sys/class/net | wc -l) -ge 3 ] && break; sleep 2; done", timeout=180)
         self.ssh(host, self.iface_cmd(host), timeout=120)
-        r = self.ssh(host, APT + "apt_install unzip rdma-core ibverbs-utils iproute2 ethtool linux-modules-extra-$(uname -r); "
+        # rdma_rxe: in the kernel's own modules on newer Ubuntu kernels; else linux-modules-extra of
+        # this kernel (run gh-47835646992: kernel 7.0.0-1021-aws has no such package, and one missing
+        # package failed the whole install).
+        r = self.ssh(host, APT + "apt_install unzip rdma-core ibverbs-utils iproute2 ethtool; "
+                     "echo kernel $(uname -r); "
+                     "if modinfo rdma_rxe >/dev/null 2>&1; then echo rxe-in-kernel-modules; "
+                     "else apt_install linux-modules-extra-$(uname -r) && echo rxe-from-modules-extra; fi; "
                      f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && "
                      "sudo modprobe rdma_rxe && sudo modprobe rdma_ucm && "
                      f"(rdma link show | grep -q ' {DEV}/' || sudo rdma link add {DEV} type rxe netdev {NET}) && "
                      "rdma link show && echo setup-ok", timeout=2400)
         if "setup-ok" not in r.stdout:
-            raise RuntimeError(f"set-up did not finish: {r.stdout[-300:]}")
+            raise RuntimeError(f"set-up did not finish: {(r.stdout + r.stderr)[-300:]}")
+        for line in r.stdout.splitlines():
+            if line.startswith("kernel ") or line.startswith("rxe-"):
+                log(f"{host}: {line}")
+                self.st["instances"][host].setdefault("setup", []).append(line)
         self.st["instances"][host]["zip"] = f"/home/ubuntu/{zip_path.name}"
         log(f"{host}: set up")
 
