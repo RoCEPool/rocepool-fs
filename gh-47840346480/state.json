@@ -1,0 +1,69 @@
+{
+ "chain": "gh-47840346480",
+ "instances": {
+  "A": {
+   "id": "i-097b82aa3e66a5a98",
+   "type": "c7i.xlarge",
+   "public_ip": "3.144.47.56",
+   "private_ip": "172.31.1.147",
+   "zip": "/home/ubuntu/eXiom_USB4_Linux_Test_RC4.zip",
+   "setup": [
+    "kernel 7.0.0-1021-aws",
+    "rxe-in-kernel-modules",
+    "mtu 1500",
+    "node_desc b'ip-172-31-1-147 rxet0\\n'",
+    "package-check-failed RuntimeError: requested device is not a kernel RXE device",
+    "kernel-switch-to 6.8.0-1073-aws",
+    "rebooted on 6.8.0-1073-aws; self-deletion in 178 min again",
+    "kernel 6.8.0-1073-aws",
+    "rxe-in-kernel-modules",
+    "mtu 1500",
+    "node_desc b'ip-172-31-1-147 rxet0\\n'",
+    "package-check-failed RuntimeError: requested device is not a kernel RXE device"
+   ]
+  },
+  "B": {
+   "id": "i-0d7edb28c79a3d32a",
+   "type": "c7i.xlarge",
+   "public_ip": "3.147.55.116",
+   "private_ip": "172.31.12.101",
+   "zip": "/home/ubuntu/eXiom_USB4_Linux_Test_RC4.zip",
+   "setup": [
+    "kernel 7.0.0-1021-aws",
+    "rxe-in-kernel-modules",
+    "mtu 1500",
+    "node_desc b'ip-172-31-12-101 rxet0\\n'",
+    "package-check-failed RuntimeError: requested device is not a kernel RXE device",
+    "kernel-switch-to 6.8.0-1073-aws",
+    "rebooted on 6.8.0-1073-aws; self-deletion in 178 min again",
+    "kernel 6.8.0-1073-aws",
+    "rxe-in-kernel-modules",
+    "mtu 1500",
+    "node_desc b'ip-172-31-12-101 rxet0\\n'",
+    "package-check-failed RuntimeError: requested device is not a kernel RXE device"
+   ]
+  }
+ },
+ "enis": [
+  {
+   "host": "A",
+   "id": "eni-0a07c19bd08862ab5",
+   "mac": "02:ff:f8:94:4f:6f",
+   "ip": "172.31.48.149"
+  },
+  {
+   "host": "B",
+   "id": "eni-0575ef62af72848e4",
+   "mac": "02:ff:c0:09:21:95",
+   "ip": "172.31.48.190"
+  }
+ ],
+ "exiom": "f5e2946b2a418cd7854f356bcdbe89eddf8797a2",
+ "key": "rp-xusb4-gh-47840346480",
+ "sg": "sg-0d075a1a987d94775",
+ "subnet": {
+  "id": "subnet-0430f473b6acab94e",
+  "cidr": "172.31.48.0/24"
+ },
+ "terminates_at": 1796663972.9297316
+}
