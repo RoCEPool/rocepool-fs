@@ -722,7 +722,7 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
             row.update(score=sc.get("score"), bw_gib_s=sc.get("bw_gib_s"), md_kiops=sc.get("md_kiops"),
                        phases={ph: round(v["value"], 3) for ph, v in (rep.get("phases") or {}).items()},
                        defer_create=rep.get("defer_create"), agent=rep.get("agent"),
-                       evidence=config_evidence(rep))
+                       evidence=config_evidence(rep), hosts=config_hosts(rep))
             if k == 0 and "direct_read" in rep:
                 direct = "on" if rep["direct_read"] else "off"
         except (OSError, ValueError):
@@ -731,9 +731,14 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
         with open(prog, "w") as f:
             json.dump({"runs": rows, "planned": names, "stonewall": sw, "summary": config_summary(rows)}, f, indent=1)
         ok = p.returncode == 0 and row.get("score")
+        hp = row.get("hosts") or {}
         step(tag, PASS if ok else FAIL,
              (f"score {row['score']:.2f}, bw {row['bw_gib_s']:.2f} GiB/s, md {row['md_kiops']:.1f} kIOPS"
-              if ok else (row.get("error") or (p.stdout + p.stderr)[-1500:])), report_file=fname)
+              if ok else (row.get("error") or (p.stdout + p.stderr)[-1500:]))
+             + (f"\nhuge pages free per host, before -> after: {hp['huge_free_before']} -> {hp['huge_free_after']}"
+                + (" (EXHAUSTED on a host)" if hp.get("exhausted") else "") if hp.get("huge_free_after") else "")
+             + (f"\nleft over after the run: {hp['leftover_after']}" if any(hp.get("leftover_after") or []) else ""),
+             report_file=fname)
     summary = config_summary(rows)
     with open(os.path.join(out_dir, "onsite_configs.json"), "w") as f:
         json.dump({"runs": rows, "stonewall": sw, "summary": summary}, f, indent=1)
@@ -745,6 +750,21 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
                          f"{k} x{v['vs_base']}" for k, v in ph.items() if v.get("vs_base") is not None)))
     failed = [r["config"] for r in rows if not r.get("score")]
     step("configs", WARN if failed else PASS, "\n".join(lines), report_file="onsite_configs.json")
+
+
+def config_hosts(rep: dict) -> dict:
+    """per host, huge pages free (in pages) at the start and at the end of a
+    configuration's run and the processes of a run still alive at the end
+    (io500_run's node_facts / node_facts_end): whether huge pages ran out
+    (the SIGBUS of gh-47729897524) and whether a run left anything behind
+    for the next one"""
+    def free(fs):
+        return [((f or {}).get("huge_pages") or {}).get("free") for f in fs or []]
+    before, after = free(rep.get("node_facts")), free(rep.get("node_facts_end"))
+    total = [((f or {}).get("huge_pages") or {}).get("total") for f in rep.get("node_facts") or []]
+    return {"huge_total": total, "huge_free_before": before, "huge_free_after": after,
+            "exhausted": any(t and a == 0 for t, a in zip(total, after)),
+            "leftover_after": [(f or {}).get("leftover_procs") or {} for f in rep.get("node_facts_end") or []]}
 
 
 def config_evidence(rep: dict) -> dict:

@@ -540,3 +540,26 @@ class LayoutTests(unittest.TestCase):
         self.assertTrue(v[v.index("--rates-from") + 1].endswith("onsite_layout_6c_quick.json"))
         self.assertEqual(v[v.index("--direct-read") + 1], "off")
         self.assertTrue(calls[3][calls[3].index("--rates-from") + 1].endswith("onsite_layout_4p2_quick.json"))
+
+
+class ConfigHostsTests(unittest.TestCase):
+    """roce_onsite.config_hosts: huge pages and leftover processes per host,
+    from io500_run's node facts at the start and the end of a run"""
+
+    def test_exhaustion_and_leftovers_are_reported(self):
+        from tools.roce_onsite import config_hosts
+        rep = {"node_facts": [{"huge_pages": {"total": 512, "free": 500}}, {"huge_pages": {"total": 512, "free": 512}}],
+               "node_facts_end": [{"huge_pages": {"total": 512, "free": 0}, "leftover_procs": {"sync": 3}},
+                                  {"huge_pages": {"total": 512, "free": 480}, "leftover_procs": {}}]}
+        h = config_hosts(rep)
+        self.assertEqual(h["huge_free_before"], [500, 512])
+        self.assertEqual(h["huge_free_after"], [0, 480])
+        self.assertTrue(h["exhausted"])
+        self.assertEqual(h["leftover_after"], [{"sync": 3}, {}])
+
+    def test_hosts_without_huge_pages_are_not_exhausted(self):
+        from tools.roce_onsite import config_hosts
+        h = config_hosts({"node_facts": [{"huge_pages": {"total": 0, "free": 0}}],
+                          "node_facts_end": [{"huge_pages": {"total": 0, "free": 0}}]})
+        self.assertFalse(h["exhausted"])
+        self.assertFalse(config_hosts({})["exhausted"])
