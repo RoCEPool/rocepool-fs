@@ -325,6 +325,7 @@ print(repr(sums))
                 return bytes(b)
 
         t = RoCETransport()
+        self.addCleanup(t.close)
         create = bytes([2, 0, 1, 0])  # MDT create: a file, exclusive
 
         def send(addr, tag, rid):
@@ -354,7 +355,9 @@ print(repr(sums))
         from roce.protocol import Frame, Op
         from roce.roce_transport import RoCETransport
         os.environ["ROCE_TRANSPORT_LIB"] = self.lib
-        r = RoCETransport().send_request(self.b.osts.split(",")[0], Frame(op=Op.GET, request_id=1, key="x", value=b""))
+        t = RoCETransport()
+        self.addCleanup(t.close)
+        r = t.send_request(self.b.osts.split(",")[0], Frame(op=Op.GET, request_id=1, key="x", value=b""))
         self.assertEqual(r.op, Op.ERROR)
         self.assertTrue(r.value.startswith(b"STANDBY"), r.value)
 

@@ -25,7 +25,11 @@ def _stats(lib: str, addr: str) -> dict:
     os.environ["ROCE_TRANSPORT_LIB"] = lib
     from roce.protocol import Frame, Op
     from roce.roce_transport import RoCETransport
-    r = RoCETransport().send_request(addr, Frame(op=Op.STATS, request_id=1, key="", value=b""))
+    t = RoCETransport()
+    try:  # its pooled connection closed here: callers poll this many times a second, and an
+        r = t.send_request(addr, Frame(op=Op.STATS, request_id=1, key="", value=b""))  # open one each
+    finally:  # ran the whole suite (one process) out of file descriptors (EMFILE)
+        t.close()
     return json.loads(r.value)
 
 
