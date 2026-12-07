@@ -1,0 +1,65 @@
+{
+  "roce128_195": {
+    "bytes_per_beat": 128,
+    "target_mhz": 195.3125,
+    "stage": "routed",
+    "wns": 0.665,
+    "tns": 0.0,
+    "failing": 0,
+    "clocks": {
+      "sys_clk": 0.665
+    },
+    "sys_wns": 0.665,
+    "fmax_mhz": 224.5,
+    "met": true,
+    "gbps": 200.0,
+    "LUT": 41498.0,
+    "FF": 27859.0,
+    "LUTRAM": 1721.0,
+    "BRAM": 62.0,
+    "worst": {
+      "source": "fifo_consume_reg[1]/C",
+      "destination": "rc1_va5_reg[3]/D",
+      "levels": "7  (LUT2=1 LUT3=1 LUT5=1 LUT6=3 RAMD32=1)",
+      "data_path": "4.435ns  (logic 0.823ns (18.557%)  route 3.612ns (81.443%))"
+    }
+  },
+  "eth128_195": {
+    "bytes_per_beat": 128,
+    "target_mhz": 195.3125,
+    "stage": "routed",
+    "wns": 0.293,
+    "tns": 0.0,
+    "failing": 0,
+    "clocks": {
+      "GTYE4_CHANNEL_TXOUTCLKPCS[0]_2": 1.928,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[1]_2": 1.83,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[2]_2": 1.485,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[3]_2": 1.866,
+      "rxoutclk_out[0]_2": 1.496,
+      "txoutclk_out[0]_2": 0.429,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[0]_3": 1.88,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[1]_3": 2.075,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[2]_3": 1.548,
+      "GTYE4_CHANNEL_TXOUTCLKPCS[3]_3": 2.243,
+      "rxoutclk_out[0]_3": 1.471,
+      "txoutclk_out[0]_3": 0.293,
+      "init_clk": 8.474,
+      "sys_clk": 0.405
+    },
+    "sys_wns": 0.405,
+    "fmax_mhz": 212.1,
+    "met": true,
+    "gbps": 200.0,
+    "LUT": 50201.0,
+    "FF": 49534.0,
+    "LUTRAM": 4560.0,
+    "BRAM": 120.0,
+    "worst": {
+      "source": "eth_asyncfifo1_graycounter2_q_binary_reg[0]/C",
+      "destination": "storage_11_reg_0_15_630_643/RAMA/WADR0",
+      "levels": "0",
+      "data_path": "2.523ns  (logic 0.080ns (3.171%)  route 2.443ns (96.829%))"
+    }
+  }
+}
