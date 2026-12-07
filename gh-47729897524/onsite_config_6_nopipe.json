@@ -1,0 +1,7333 @@
+{
+ "benchmark": "IO500 (official app, github.com/IO500/io500)",
+ "cluster": "real RoCE: 3 hosts 172.31.31.98, 172.31.31.51, 172.31.16.134",
+ "nodes": 3,
+ "ranks": 96,
+ "ranks_per_node": 32,
+ "layout": "3c",
+ "client_nodes": [
+  0,
+  1,
+  2
+ ],
+ "storage_nodes": [
+  0,
+  1,
+  2
+ ],
+ "dedicated_storage": false,
+ "mdts_per_node": 1,
+ "osts_per_node": 1,
+ "mdts": 3,
+ "osts": 3,
+ "stonewall_s": 60,
+ "valid_procedure": false,
+ "cpu_cores_here": 48,
+ "reference": {
+  "WEKA_Afton_10node": {
+   "score": 105.94,
+   "bw_gib_s": 33.28,
+   "md_kiops": 337.29
+  }
+ },
+ "io500_build": {
+  "tag": "io500-sc26",
+  "pristine": true,
+  "commit": "5c2237df56ceca7157fd041ea8ff53b744203a9c",
+  "version": "io500-sc26_v4",
+  "ior": "e4e457852b2f1173bb6dc73376b48ad342e729b5",
+  "pfind": "27427343bb66f525b93d225d1f124cbed440d0b5"
+ },
+ "name_resolution": {
+  "before": {
+   "0": {
+    "ip-172-31-31-98": "172.31.31.98",
+    "ip-172-31-31-51": "172.31.31.51",
+    "ip-172-31-16-134": "172.31.16.134"
+   },
+   "1": {
+    "ip-172-31-31-98": "172.31.31.98",
+    "ip-172-31-31-51": "172.31.31.51",
+    "ip-172-31-16-134": "172.31.16.134"
+   },
+   "2": {
+    "ip-172-31-31-98": "172.31.31.98",
+    "ip-172-31-31-51": "172.31.31.51",
+    "ip-172-31-16-134": "172.31.16.134"
+   }
+  },
+  "broken": {}
+ },
+ "clock_offsets_s": {
+  "1": 0.143,
+  "2": 0.15
+ },
+ "ost_tier": {
+  "mode": "auto",
+  "nodes": {
+   "0": {
+    "recommendation": {
+     "tier": "file:/nvmedata/rocepool_ost_{n}.tier:21915",
+     "p2pmem": null,
+     "notes": [],
+     "tier_dir": "/nvmedata",
+     "tier_mount": {
+      "device": "/dev/md0",
+      "namespace": "nvme1n1",
+      "mountpoint": "/nvmedata",
+      "fstype": "xfs",
+      "free_bytes": 29413934874624,
+      "via": [
+       "nvme1n1",
+       "nvme2n1",
+       "nvme3n1",
+       "nvme4n1"
+      ]
+     },
+     "tier_write": {
+      "mib_s": 2536.3,
+      "seconds": 0.4
+     }
+    },
+    "kernel": "7.0.0-1021-aws",
+    "nvme": [
+     "nvme0",
+     "nvme1",
+     "nvme2",
+     "nvme3",
+     "nvme4"
+    ],
+    "error": null
+   },
+   "1": {
+    "recommendation": {
+     "tier": "file:/nvmedata/rocepool_ost_{n}.tier:21915",
+     "p2pmem": null,
+     "notes": [],
+     "tier_dir": "/nvmedata",
+     "tier_mount": {
+      "device": "/dev/md0",
+      "namespace": "nvme1n1",
+      "mountpoint": "/nvmedata",
+      "fstype": "xfs",
+      "free_bytes": 29413834211328,
+      "via": [
+       "nvme1n1",
+       "nvme2n1",
+       "nvme3n1",
+       "nvme4n1"
+      ]
+     },
+     "tier_write": {
+      "mib_s": 2336.4,
+      "seconds": 0.44
+     }
+    },
+    "kernel": "7.0.0-1021-aws",
+    "nvme": [
+     "nvme0",
+     "nvme1",
+     "nvme2",
+     "nvme3",
+     "nvme4"
+    ],
+    "error": null
+   },
+   "2": {
+    "recommendation": {
+     "tier": "file:/nvmedata/rocepool_ost_{n}.tier:21921",
+     "p2pmem": null,
+     "notes": [],
+     "tier_dir": "/nvmedata",
+     "tier_mount": {
+      "device": "/dev/md0",
+      "namespace": "nvme1n1",
+      "mountpoint": "/nvmedata",
+      "fstype": "xfs",
+      "free_bytes": 29422079369216,
+      "via": [
+       "nvme1n1",
+       "nvme2n1",
+       "nvme3n1",
+       "nvme4n1"
+      ]
+     },
+     "tier_write": {
+      "mib_s": 2150.4,
+      "seconds": 0.48
+     }
+    },
+    "kernel": "7.0.0-1021-aws",
+    "nvme": [
+     "nvme0",
+     "nvme1",
+     "nvme2",
+     "nvme3",
+     "nvme4"
+    ],
+    "error": null
+   }
+  }
+ },
+ "mdtest_hard_reserve_gib": 0.0,
+ "capacity": {
+  "budget_gib": 59170.5,
+  "bounded_by": {
+   "ost": "172.31.31.51:19951",
+   "kind": "tier",
+   "gib": 21915.0
+  },
+  "ior_easy_gib": 44377.9,
+  "ior_hard_gib": 11834.1,
+  "split": "no measured speeds: 75% ior-easy, 20% ior-hard"
+ },
+ "mdt_slots": 67108864,
+ "durable": {
+  "on": true,
+  "logs": 6,
+  "nodes_without_tier": [],
+  "log_dirs": {
+   "0": "/nvmedata",
+   "1": "/nvmedata",
+   "2": "/nvmedata"
+  },
+  "mdt_async": true
+ },
+ "mdt_inline_budget_mib": 114800,
+ "numa_nodes_per_host": 1,
+ "rails_per_host": 1,
+ "defer_create": false,
+ "agent": false,
+ "rank_binding": "numa",
+ "mpi_polls_before_yield": "10",
+ "client": "intercept",
+ "direct_read": false,
+ "fuse_channel": "none",
+ "hardware": [
+  {
+   "hostname": "ip-172-31-31-98",
+   "instance_type": "i3en.12xlarge",
+   "os": "Ubuntu 24.04.5 LTS",
+   "kernel": "Linux 7.0.0-1021-aws",
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz",
+   "sockets": 1,
+   "cores_per_socket": 24,
+   "threads_per_core": 2,
+   "cpus": 48,
+   "cpu_max_mhz": null,
+   "numa_nodes": 1,
+   "mem_bytes": 401268658176,
+   "nvme_drives": 5,
+   "nvme_models": {
+    "Amazon Elastic Block Store": 1,
+    "Amazon EC2 NVMe Instance Storage": 4
+   },
+   "data_filesystems": [
+    {
+     "device": "/dev/md0",
+     "type": "xfs",
+     "size_bytes": 29997320372224,
+     "used_bytes": 24105594433536,
+     "avail_bytes": 5891725938688,
+     "mount": "/nvmedata"
+    }
+   ],
+   "rdma_devices": [
+    "rdmap0s27"
+   ],
+   "nics": [
+    {
+     "name": "ens5",
+     "driver": "ena",
+     "speed_gbps": null
+    }
+   ],
+   "libfabric": null,
+   "node": 0,
+   "nic_gbps": 50.0,
+   "nic_gbps_source": "AWS: 50 Gigabit",
+   "cluster_ip": "172.31.31.98"
+  },
+  {
+   "hostname": "ip-172-31-31-51",
+   "instance_type": "i3en.12xlarge",
+   "os": "Ubuntu 24.04.5 LTS",
+   "kernel": "Linux 7.0.0-1021-aws",
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz",
+   "sockets": 1,
+   "cores_per_socket": 24,
+   "threads_per_core": 2,
+   "cpus": 48,
+   "cpu_max_mhz": null,
+   "numa_nodes": 1,
+   "mem_bytes": 401268649984,
+   "nvme_drives": 5,
+   "nvme_models": {
+    "Amazon Elastic Block Store": 1,
+    "Amazon EC2 NVMe Instance Storage": 4
+   },
+   "data_filesystems": [
+    {
+     "device": "/dev/md0",
+     "type": "xfs",
+     "size_bytes": 29997320372224,
+     "used_bytes": 24105594433536,
+     "avail_bytes": 5891725938688,
+     "mount": "/nvmedata"
+    }
+   ],
+   "rdma_devices": [
+    "rdmap0s27"
+   ],
+   "nics": [
+    {
+     "name": "ens5",
+     "driver": "ena",
+     "speed_gbps": null
+    }
+   ],
+   "libfabric": null,
+   "node": 1,
+   "nic_gbps": 50.0,
+   "nic_gbps_source": "AWS: 50 Gigabit",
+   "cluster_ip": "172.31.31.51"
+  },
+  {
+   "hostname": "ip-172-31-16-134",
+   "instance_type": "i3en.12xlarge",
+   "os": "Ubuntu 24.04.5 LTS",
+   "kernel": "Linux 7.0.0-1021-aws",
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8175M CPU @ 2.50GHz",
+   "sockets": 1,
+   "cores_per_socket": 24,
+   "threads_per_core": 2,
+   "cpus": 48,
+   "cpu_max_mhz": null,
+   "numa_nodes": 1,
+   "mem_bytes": 401268658176,
+   "nvme_drives": 5,
+   "nvme_models": {
+    "Amazon Elastic Block Store": 1,
+    "Amazon EC2 NVMe Instance Storage": 4
+   },
+   "data_filesystems": [
+    {
+     "device": "/dev/md0",
+     "type": "xfs",
+     "size_bytes": 29997320372224,
+     "used_bytes": 24111902670848,
+     "avail_bytes": 5885417701376,
+     "mount": "/nvmedata"
+    }
+   ],
+   "rdma_devices": [
+    "rdmap0s27"
+   ],
+   "nics": [
+    {
+     "name": "ens5",
+     "driver": "ena",
+     "speed_gbps": null
+    }
+   ],
+   "libfabric": null,
+   "node": 2,
+   "nic_gbps": 50.0,
+   "nic_gbps_source": "AWS: 50 Gigabit",
+   "cluster_ip": "172.31.16.134"
+  }
+ ],
+ "mpi_node_check": {
+  "ok": false,
+  "world": 96,
+  "nodes": 96,
+  "min": 1,
+  "max": 1,
+  "why": "MPI groups the 96 ranks into 96 nodes of 1..1 ranks; the run places 3 x 32. IOR/mdtest would shift the read-back by 1 rank(s), not one node"
+ },
+ "ost_latency_ms": {
+  "172.31.31.98:19951": 0.37,
+  "172.31.31.51:19951": 0.3,
+  "172.31.16.134:19951": 0.33
+ },
+ "crash": {
+  "lines": [
+   "rocepool: crash pid 321379 SIGBUS code 0x2 addr 0x7658b1200000rocepool: crash pid 321320 SIGBUS code 0x2 addr 0x772b9fa00000 mapping: 772b9d400000-772ba1c00000 rw-p 00000000 00:12 243952                     /anon_hugepage (deleted)",
+   "rocepool: crash pid 321377 SIGBUS code 0x2 addr 0x75249be00000/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x7658c462a28b]",
+   "rocepool: crash pid 321339 SIGBUS code 0x2 addr 0x712b17a00000/root/rocepool/roce/native/librocepool_intercept.so(+0x7478)[0x7524afa07478]",
+   "rocepool: crash pid 321358 SIGBUS code 0x2 addr 0x7854b7200000/lib/x86_64-linux-gnu/libc.so.6(+0x45330)[0x7524af645330]",
+   "rocepool: crash pid 321301 mapping: 712b15800000-712b1a000000 rw-p 00000000 00:12 247894                     /anon_hugepage (deleted)",
+   "Bus error (core dumped)",
+   "Bus error (core dumped)",
+   "Bus error (core dumped)"
+  ],
+  "hosts": {
+   "0": "[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-14680075) [-22]\n[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-14680139) [-22]\n[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-10486180) [-22]\n[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:20 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-13631701) [-22]\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-7340475) [-22]\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-579) [-22]\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-7340266) [-22]\n[Mon Dec  7 02:27:26 2026] workqueue: xfs_inodegc_worker [xfs] hogged CPU for >10000us 5 times, consider switching to WQ_UNBOUND\n[Mon Dec  7 02:27:27 2026] efa_com_cmd_exec: 35 callbacks suppressed\n[Mon Dec  7 02:27:27 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:27 2026] efa_com_dereg_mr: 35 callbacks suppressed\n[Mon Dec  7 02:27:27 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-8389012) [-22]\n[Mon Dec  7 02:27:27 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:27 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-13632206) [-22]\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-12583269) [-22]\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-15729289) [-22]\n[Mon Dec  7 02:30:07 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:07 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-14680421) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-12583134) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-15729590) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-13632281) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-3146377) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-1048576) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-247) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-4195609) [-22]\n--- df\nFilesystem      Size  Used Avail Use% Mounted on\ntmpfs           187G     0  187G   0% /dev/shm\n/dev/root       387G  4.4G  383G   2% /\ntmpfs            75G  1.2M   75G   1% /run\n--- /dev/shm\n1\n0\t/dev/shm\neic-hostkey-49A09v3W\n--- meminfo\nMemTotal:       391863924 kB\nMemAvailable:   352732100 kB\nShmem:              3032 kB\nCommitLimit:    190524216 kB\nCommitted_AS:   20920380 kB\nHugePages_Total:    5281\nHugePages_Free:      313\nHugePages_Rsvd:    18446744073709548052\n--- limits\n48982988\n",
+   "1": "[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-15728809) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291917) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291778) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-10485783) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-5243209) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-7340316) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-14680216) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-11534350) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-12583044) [-22]\n[Mon Dec  7 02:27:28 2026] workqueue: xfs_inodegc_worker [xfs] hogged CPU for >10000us 5 times, consider switching to WQ_UNBOUND\n[Mon Dec  7 02:30:06 2026] efa_com_cmd_exec: 26 callbacks suppressed\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:06 2026] efa_com_dereg_mr: 26 callbacks suppressed\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-12582977) [-22]\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-13631553) [-22]\n[Mon Dec  7 02:30:07 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:07 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-1048732) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-8389033) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-8389083) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-8388923) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-15728784) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-12582983) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-13631685) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-13631559) [-22]\n--- df\nFilesystem      Size  Used Avail Use% Mounted on\ntmpfs           187G     0  187G   0% /dev/shm\n/dev/root       387G  4.1G  383G   2% /\ntmpfs            75G  1.2M   75G   1% /run\n--- /dev/shm\n1\n0\t/dev/shm\neic-hostkey-icFRlB6H\n--- meminfo\nMemTotal:       391863916 kB\nMemAvailable:   352646136 kB\nShmem:              3052 kB\nCommitLimit:    190524212 kB\nCommitted_AS:   20519932 kB\nHugePages_Total:    5281\nHugePages_Free:      313\nHugePages_Rsvd:    18446744073709547944\n--- limits\n48982988\n",
+   "2": "[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291725) [-22]\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:21 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291678) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-4194444) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291657) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291710) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291959) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-4194448) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-4194350) [-22]\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:27:22 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291624) [-22]\n[Mon Dec  7 02:27:27 2026] workqueue: xfs_inodegc_worker [xfs] hogged CPU for >10000us 5 times, consider switching to WQ_UNBOUND\n[Mon Dec  7 02:30:06 2026] efa_com_cmd_exec: 21 callbacks suppressed\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:06 2026] efa_com_dereg_mr: 21 callbacks suppressed\n[Mon Dec  7 02:30:06 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-7340530) [-22]\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:08 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291532) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-7340049) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-10486013) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-5242975) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-8389108) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-5242895) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-5242899) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-6291747) [-22]\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to process command DEREG_MR (opcode 8) err -22\n[Mon Dec  7 02:30:09 2026] efa 0000:00:1b.0 rdmap0s27: Failed to de-register mr(lkey-7340478) [-22]\n--- df\nFilesystem      Size  Used Avail Use% Mounted on\ntmpfs           187G     0  187G   0% /dev/shm\n/dev/root       387G  4.1G  383G   2% /\ntmpfs            75G  1.2M   75G   1% /run\n--- /dev/shm\n1\n0\t/dev/shm\neic-hostkey-CxQQqdZh\n--- meminfo\nMemTotal:       391863924 kB\nMemAvailable:   352833748 kB\nShmem:              3056 kB\nCommitLimit:    190524216 kB\nCommitted_AS:   20688364 kB\nHugePages_Total:    5281\nHugePages_Free:      259\nHugePages_Rsvd:    18446744073709547890\n--- limits\n48982988\n"
+  }
+ },
+ "validity": {
+  "valid": false,
+  "reasons": [
+   "PAUSING BETWEEN RUNS ACTIVATED",
+   "stonewall-time 60s != 300s",
+   "Runtime is smaller than expected minimum runtime"
+  ],
+  "unexpected": [],
+  "find_found": null,
+  "diagnosis": []
+ },
+ "returncode": 1,
+ "phases": {
+  "ior-easy-write": {
+   "value": 7.979504,
+   "unit": "GiB/s",
+   "time_s": 75.602,
+   "invalid": true,
+   "ops": 645849394708.48
+  }
+ },
+ "unscored_phases": {},
+ "score": {},
+ "wall_s": 144.0,
+ "io500_output_tail": [
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x9abd5)[0x7854caaedbd5]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0xe8d3)[0x7854cac0e8d3]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0xfe42)[0x7854cac0fe42]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x10452)[0x7854cac10452]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x151e0)[0x7854cac151e0]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x19148)[0x7854cac19148]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x195d5)[0x7854cac195d5]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x1ca6c)[0x7854cac1ca6c]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x1e979)[0x7854cac1e979]",
+  "sync(+0x2990)[0x5b41dfb5d990]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x151e0)[0x712b2b0151e0]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x19148)[0x712b2b019148]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x195d5)[0x712b2b0195d5]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x1ca6c)[0x712b2b01ca6c]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x1e979)[0x712b2b01e979]",
+  "sync(+0x2990)[0x60bbca888990]",
+  "/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x712b2ac2a1ca]",
+  "/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x7854ca82a1ca]",
+  "/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x712b2ac2a28b]",
+  "sync(+0x2e65)[0x60bbca888e65]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x7478)[0x710e9ba07478]",
+  "/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x7854ca82a28b]",
+  "sync(+0x2e65)[0x5b41dfb5de65]",
+  "/lib/x86_64-linux-gnu/libc.so.6(+0x45330)[0x710e9b645330]",
+  "/lib/x86_64-linux-gnu/libc.so.6(+0x19973a)[0x710e9b79973a]",
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x4da1b)[0x710e9b8a0a1b]",
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x9f707)[0x710e9b8f2707]",
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x9f9af)[0x710e9b8f29af]",
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x9d07d)[0x710e9b8f007d]",
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x47bf4)[0x710e9b89abf4]",
+  "/opt/amazon/efa/lib/libfabric.so.1(+0x9abd5)[0x710e9b8edbd5]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0xe8d3)[0x710e9ba0e8d3]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0xfe42)[0x710e9ba0fe42]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x10452)[0x710e9ba10452]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x151e0)[0x710e9ba151e0]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x19148)[0x710e9ba19148]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x195d5)[0x710e9ba195d5]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x1ca6c)[0x710e9ba1ca6c]",
+  "/root/rocepool/roce/native/librocepool_intercept.so(+0x1e979)[0x710e9ba1e979]",
+  "sync(+0x2990)[0x5cd4127e1990]",
+  "/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x710e9b62a1ca]",
+  "/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x710e9b62a28b]",
+  "sync(+0x2e65)[0x5cd4127e1e65]",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 0",
+  "Bus error (core dumped)",
+  "Bus error (core dumped)",
+  "Bus error (core dumped)",
+  "12/07/2026 02:30:10: Process 22: FAILED in POSIX_Sync, Error executing the sync command, ensure it exists.",
+  "application called MPI_Abort(comm=0x84000004, 1) - process 22"
+ ],
+ "config": {
+  "paused_between_phases": true,
+  "ior_easy_block_mib_per_rank": 473364,
+  "ior_hard_segments_per_rank": 2815737,
+  "mdtest_easy_n": 1080000,
+  "mdtest_hard_n": 1080000,
+  "client_threads": 16,
+  "attr_ttl_s": 3.0,
+  "client": "intercept",
+  "intercept_io_threads": 16,
+  "client_eps": null,
+  "ost_tier": "auto",
+  "ost_ram_cache_mib": 76533
+ },
+ "servers": [
+  {
+   "kind": "mdt",
+   "node": 0,
+   "addr": "172.31.31.98:19901",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_0.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "114800",
+    "ROCEPOOL_PIN_OFFSET": "0"
+   },
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt0_19901.log",
+   "cmd": [
+    "python3",
+    "-u",
+    "/root/rocepool/tools/crossover_node.py",
+    "mdt-native",
+    "172.31.31.98:19901"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "i3en.12xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 50 Gigabit",
+    "ROCEPOOL_CONFIGS": "base,dc,async,dcasync,log4,nopipe,agent,base",
+    "SSH_CONNECTION": "13.86.110.177 26639 172.31.31.98 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "9",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "13.86.110.177 26639 22",
+    "ROCEPOOL_NIC_GBPS": "50",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "50",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_0.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "114800",
+    "ROCEPOOL_PIN_OFFSET": "0"
+   }
+  },
+  {
+   "kind": "mdt",
+   "node": 1,
+   "addr": "172.31.31.51:19901",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_1.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "114800",
+    "ROCEPOOL_PIN_OFFSET": "0"
+   },
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt1_19901.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.31.51",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=i3en.12xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 50 Gigabit' ROCEPOOL_CONFIGS=base,dc,async,dcasync,log4,nopipe,agent,base ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=50 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCEPOOL_DEFER_CREATE=0 ROCEPOOL_OST_ASYNC=0 ROCE_OFI_PULL_PIPELINE=1 ROCE_OFI_BIG_REPLIES=0 ROCE_OFI_DEFER_BIG=0 ROCEPOOL_FORCE_ENV=ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_MDT_SLOTS=67108864 ROCEPOOL_MDT_LOG=/nvmedata/rocepool_mdt_1.log ROCEPOOL_MDT_INLINE_BUDGET_MIB=114800 ROCEPOOL_PIN_OFFSET=0 PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py mdt-native 172.31.31.51:19901"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "i3en.12xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 50 Gigabit",
+    "ROCEPOOL_CONFIGS": "base,dc,async,dcasync,log4,nopipe,agent,base",
+    "SSH_CONNECTION": "13.86.110.177 26639 172.31.31.98 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "9",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "13.86.110.177 26639 22",
+    "ROCEPOOL_NIC_GBPS": "50",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "50",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_1.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "114800",
+    "ROCEPOOL_PIN_OFFSET": "0"
+   }
+  },
+  {
+   "kind": "mdt",
+   "node": 2,
+   "addr": "172.31.16.134:19901",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_2.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "114800",
+    "ROCEPOOL_PIN_OFFSET": "0"
+   },
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt2_19901.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.16.134",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=i3en.12xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 50 Gigabit' ROCEPOOL_CONFIGS=base,dc,async,dcasync,log4,nopipe,agent,base ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=50 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCEPOOL_DEFER_CREATE=0 ROCEPOOL_OST_ASYNC=0 ROCE_OFI_PULL_PIPELINE=1 ROCE_OFI_BIG_REPLIES=0 ROCE_OFI_DEFER_BIG=0 ROCEPOOL_FORCE_ENV=ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_MDT_SLOTS=67108864 ROCEPOOL_MDT_LOG=/nvmedata/rocepool_mdt_2.log ROCEPOOL_MDT_INLINE_BUDGET_MIB=114800 ROCEPOOL_PIN_OFFSET=0 PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py mdt-native 172.31.16.134:19901"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "i3en.12xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 50 Gigabit",
+    "ROCEPOOL_CONFIGS": "base,dc,async,dcasync,log4,nopipe,agent,base",
+    "SSH_CONNECTION": "13.86.110.177 26639 172.31.31.98 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "9",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "13.86.110.177 26639 22",
+    "ROCEPOOL_NIC_GBPS": "50",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "50",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_2.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "114800",
+    "ROCEPOOL_PIN_OFFSET": "0"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 0,
+   "addr": "172.31.31.98:19951",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/nvmedata/rocepool_ost_0.tier:21915",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "76533",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_0.log",
+    "ROCEPOOL_PIN_OFFSET": "24"
+   },
+   "tier": "file:/nvmedata/rocepool_ost_0.tier:21915",
+   "log": "/root/rocepool/.bench_cache/io500_run/ost0_19951.log",
+   "cmd": [
+    "python3",
+    "-u",
+    "/root/rocepool/tools/crossover_node.py",
+    "ost-native",
+    "172.31.31.98:19951"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "i3en.12xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 50 Gigabit",
+    "ROCEPOOL_CONFIGS": "base,dc,async,dcasync,log4,nopipe,agent,base",
+    "SSH_CONNECTION": "13.86.110.177 26639 172.31.31.98 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "9",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "13.86.110.177 26639 22",
+    "ROCEPOOL_NIC_GBPS": "50",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "50",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/nvmedata/rocepool_ost_0.tier:21915",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "76533",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_0.log",
+    "ROCEPOOL_PIN_OFFSET": "24"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 1,
+   "addr": "172.31.31.51:19951",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/nvmedata/rocepool_ost_1.tier:21915",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "76533",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_1.log",
+    "ROCEPOOL_PIN_OFFSET": "24"
+   },
+   "tier": "file:/nvmedata/rocepool_ost_1.tier:21915",
+   "log": "/root/rocepool/.bench_cache/io500_run/ost1_19951.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.31.51",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=i3en.12xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 50 Gigabit' ROCEPOOL_CONFIGS=base,dc,async,dcasync,log4,nopipe,agent,base ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=50 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCEPOOL_DEFER_CREATE=0 ROCEPOOL_OST_ASYNC=0 ROCE_OFI_PULL_PIPELINE=1 ROCE_OFI_BIG_REPLIES=0 ROCE_OFI_DEFER_BIG=0 ROCEPOOL_FORCE_ENV=ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_OST_TIER=file:/nvmedata/rocepool_ost_1.tier:21915 ROCEPOOL_OST_RAM_CACHE_MIB=76533 ROCEPOOL_OST_LOG=/nvmedata/rocepool_ost_1.log ROCEPOOL_PIN_OFFSET=24 PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py ost-native 172.31.31.51:19951"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "i3en.12xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 50 Gigabit",
+    "ROCEPOOL_CONFIGS": "base,dc,async,dcasync,log4,nopipe,agent,base",
+    "SSH_CONNECTION": "13.86.110.177 26639 172.31.31.98 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "9",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "13.86.110.177 26639 22",
+    "ROCEPOOL_NIC_GBPS": "50",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "50",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/nvmedata/rocepool_ost_1.tier:21915",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "76533",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_1.log",
+    "ROCEPOOL_PIN_OFFSET": "24"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 2,
+   "addr": "172.31.16.134:19951",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/nvmedata/rocepool_ost_2.tier:21921",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "76533",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_2.log",
+    "ROCEPOOL_PIN_OFFSET": "24"
+   },
+   "tier": "file:/nvmedata/rocepool_ost_2.tier:21921",
+   "log": "/root/rocepool/.bench_cache/io500_run/ost2_19951.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.16.134",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=i3en.12xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 50 Gigabit' ROCEPOOL_CONFIGS=base,dc,async,dcasync,log4,nopipe,agent,base ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=50 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCEPOOL_DEFER_CREATE=0 ROCEPOOL_OST_ASYNC=0 ROCE_OFI_PULL_PIPELINE=1 ROCE_OFI_BIG_REPLIES=0 ROCE_OFI_DEFER_BIG=0 ROCEPOOL_FORCE_ENV=ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_OST_TIER=file:/nvmedata/rocepool_ost_2.tier:21921 ROCEPOOL_OST_RAM_CACHE_MIB=76533 ROCEPOOL_OST_LOG=/nvmedata/rocepool_ost_2.log ROCEPOOL_PIN_OFFSET=24 PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py ost-native 172.31.16.134:19951"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "i3en.12xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 50 Gigabit",
+    "ROCEPOOL_CONFIGS": "base,dc,async,dcasync,log4,nopipe,agent,base",
+    "SSH_CONNECTION": "13.86.110.177 26639 172.31.31.98 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "9",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "13.86.110.177 26639 22",
+    "ROCEPOOL_NIC_GBPS": "50",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "50",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_PULL_PIPELINE,ROCE_OFI_BIG_REPLIES,ROCE_OFI_DEFER_BIG",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/nvmedata/rocepool_ost_2.tier:21921",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "76533",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_2.log",
+    "ROCEPOOL_PIN_OFFSET": "24"
+   }
+  }
+ ],
+ "snapshots": [
+  {
+   "phase": "start",
+   "t": 3126.517129949,
+   "servers": {
+    "172.31.31.98:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 97415,
+       "direct": 108300,
+       "direct_4": 116282
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 60760,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 0,
+      "queue_ns": 929,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 104298927210,
+      "admit_ns": 248,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17700782080,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 4,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 99132,
+       "direct": 108529,
+       "direct_4": 115639
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 73409,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 0,
+      "queue_ns": 770,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 101371471195,
+      "admit_ns": 283,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17699581952,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 108422,
+       "direct": 105308,
+       "direct_4": 114414
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 24,
+      "sync_ns": 202714,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 0,
+      "queue_ns": 1005,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 101337594804,
+      "admit_ns": 279,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17700024320,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.98:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 0,
+      "queue_ns": 871,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 108720038869,
+      "admit_ns": 182,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 518922240,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 0,
+      "queue_ns": 1488,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 105855886742,
+      "admit_ns": 193,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 518946816,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23537494523904,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 0,
+      "queue_ns": 1281,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 105551458167,
+      "admit_ns": 208,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 518844416,
+     "numa_free_bytes": -1
+    }
+   },
+   "procs": [
+    {
+     "pid": 319619,
+     "role": "mdt",
+     "addr": "172.31.31.98:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.12,
+       "sys": 6.27
+      },
+      "server": {
+       "user": 4.109999999999999,
+       "sys": 8.01
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.910000000000002
+      }
+     },
+     "rss_kb": 17285928,
+     "node": 0
+    },
+    {
+     "pid": 319622,
+     "role": "ost",
+     "addr": "172.31.31.98:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.13,
+       "sys": 0.22
+      },
+      "server": {
+       "user": 4.47,
+       "sys": 8.16
+      },
+      "exited": {
+       "user": 0.05000000000000071,
+       "sys": 0.049999999999998934
+      }
+     },
+     "rss_kb": 506768,
+     "node": 0
+    },
+    {
+     "pid": 62316,
+     "role": "ost",
+     "addr": "172.31.31.51:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.11,
+       "sys": 0.24
+      },
+      "server": {
+       "user": 4.45,
+       "sys": 8.1
+      },
+      "exited": {
+       "user": 0.0699999999999994,
+       "sys": 0.08000000000000007
+      }
+     },
+     "rss_kb": 506792,
+     "node": 1
+    },
+    {
+     "pid": 62317,
+     "role": "mdt",
+     "addr": "172.31.31.51:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.12,
+       "sys": 6.28
+      },
+      "server": {
+       "user": 4.34,
+       "sys": 7.680000000000001
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 2.0500000000000007
+      }
+     },
+     "rss_kb": 17284752,
+     "node": 1
+    },
+    {
+     "pid": 55366,
+     "role": "mdt",
+     "addr": "172.31.16.134:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.11,
+       "sys": 6.71
+      },
+      "server": {
+       "user": 5.29,
+       "sys": 8.25
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.3900000000000006
+      }
+     },
+     "rss_kb": 17285188,
+     "node": 2
+    },
+    {
+     "pid": 55367,
+     "role": "ost",
+     "addr": "172.31.16.134:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.12,
+       "sys": 0.25
+      },
+      "server": {
+       "user": 5.48,
+       "sys": 8.669999999999998
+      },
+      "exited": {
+       "user": 0.1899999999999995,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 506692,
+     "node": 2
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 16871.39,
+     "nice": 4.06,
+     "system": 10286.47,
+     "idle": 113248.14,
+     "iowait": 592.86,
+     "irq": 0.0,
+     "softirq": 3.2,
+     "steal": 2.31,
+     "cores": 48
+    },
+    "1": {
+     "user": 10313.54,
+     "nice": 4.1,
+     "system": 7651.18,
+     "idle": 123939.75,
+     "iowait": 424.33,
+     "irq": 0.0,
+     "softirq": 2.51,
+     "steal": 4.15,
+     "cores": 48
+    },
+    "2": {
+     "user": 8748.64,
+     "nice": 4.21,
+     "system": 4580.42,
+     "idle": 128921.45,
+     "iowait": 432.61,
+     "irq": 0.0,
+     "softirq": 2.39,
+     "steal": 2.08,
+     "cores": 48
+    }
+   }
+  },
+  {
+   "phase": "ior-easy-write",
+   "t": 3127.550812696,
+   "servers": {
+    "172.31.31.98:19901": {
+     "kind": "mdt",
+     "reqs": 2,
+     "handler_cpu_ns": 25121,
+     "handler_wall_ns": 24591,
+     "bytes_in": 89,
+     "bytes_out": 162,
+     "inflight_max": 1,
+     "lock_wait_ns": 10059,
+     "lock_hold_ns": 3204,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 1,
+     "slots_published": 1,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 1,
+      "2": 1
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 97415,
+       "direct": 108300,
+       "direct_4": 116282
+      },
+      "records": 2,
+      "commits": 2,
+      "bytes": 8192,
+      "sync_ns": 175390,
+      "append_failures": 0,
+      "replies_held": 1,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 3,
+      "queue_ns": 3498,
+      "busy_ns": 133255,
+      "reply_wait_ns": 0,
+      "async_replies": 3,
+      "reply_ring_full": 0,
+      "thread_ns": 116069153094,
+      "admit_ns": 732,
+      "handler_ns": 113853,
+      "send_ns": 7996,
+      "repost_ns": 2060,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 2,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 1,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17700823040,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19901": {
+     "kind": "mdt",
+     "reqs": 4,
+     "handler_cpu_ns": 47674,
+     "handler_wall_ns": 47002,
+     "bytes_in": 160,
+     "bytes_out": 297,
+     "inflight_max": 1,
+     "lock_wait_ns": 23968,
+     "lock_hold_ns": 6546,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 2,
+     "slots_published": 2,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 2,
+      "2": 2
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 4,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 99132,
+       "direct": 108529,
+       "direct_4": 115639
+      },
+      "records": 3,
+      "commits": 3,
+      "bytes": 12288,
+      "sync_ns": 247079,
+      "append_failures": 0,
+      "replies_held": 2,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 5,
+      "queue_ns": 3699,
+      "busy_ns": 132600,
+      "reply_wait_ns": 0,
+      "async_replies": 5,
+      "reply_ring_full": 0,
+      "thread_ns": 112620886843,
+      "admit_ns": 835,
+      "handler_ns": 115059,
+      "send_ns": 15071,
+      "repost_ns": 3518,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 4,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 2,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17699631104,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 108422,
+       "direct": 105308,
+       "direct_4": 114414
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 24,
+      "sync_ns": 202714,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 1,
+      "queue_ns": 4127,
+      "busy_ns": 75938,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 112595864652,
+      "admit_ns": 571,
+      "handler_ns": 66303,
+      "send_ns": 7247,
+      "repost_ns": 1382,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17700032512,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.98:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 1,
+      "queue_ns": 1926,
+      "busy_ns": 74284,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 120496935109,
+      "admit_ns": 340,
+      "handler_ns": 60927,
+      "send_ns": 2076,
+      "repost_ns": 783,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 518930432,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 1,
+      "queue_ns": 2421,
+      "busy_ns": 78091,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 117112970402,
+      "admit_ns": 408,
+      "handler_ns": 65749,
+      "send_ns": 10397,
+      "repost_ns": 1192,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 518955008,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23537494523904,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 1,
+      "queue_ns": 2233,
+      "busy_ns": 53963,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 116811502143,
+      "admit_ns": 361,
+      "handler_ns": 49739,
+      "send_ns": 2588,
+      "repost_ns": 843,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 518852608,
+     "numa_free_bytes": -1
+    }
+   },
+   "procs": [
+    {
+     "pid": 319619,
+     "role": "mdt",
+     "addr": "172.31.31.98:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.12,
+       "sys": 6.27
+      },
+      "server": {
+       "user": 4.590000000000001,
+       "sys": 8.89
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.9699999999999989
+      }
+     },
+     "rss_kb": 17285964,
+     "node": 0
+    },
+    {
+     "pid": 319622,
+     "role": "ost",
+     "addr": "172.31.31.98:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.13,
+       "sys": 0.22
+      },
+      "server": {
+       "user": 4.94,
+       "sys": 9.04
+      },
+      "exited": {
+       "user": 0.0699999999999994,
+       "sys": 0.0600000000000005
+      }
+     },
+     "rss_kb": 506772,
+     "node": 0
+    },
+    {
+     "pid": 319922,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.01,
+       "sys": 0.06
+      },
+      "fuse_io": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 119656,
+     "node": 0
+    },
+    {
+     "pid": 319923,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.01
+      }
+     },
+     "rss_kb": 12844,
+     "node": 0
+    },
+    {
+     "pid": 319924,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12776,
+     "node": 0
+    },
+    {
+     "pid": 319925,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12708,
+     "node": 0
+    },
+    {
+     "pid": 319926,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12820,
+     "node": 0
+    },
+    {
+     "pid": 319927,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12824,
+     "node": 0
+    },
+    {
+     "pid": 319928,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12868,
+     "node": 0
+    },
+    {
+     "pid": 319929,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12752,
+     "node": 0
+    },
+    {
+     "pid": 319930,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12728,
+     "node": 0
+    },
+    {
+     "pid": 319931,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12896,
+     "node": 0
+    },
+    {
+     "pid": 319932,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12792,
+     "node": 0
+    },
+    {
+     "pid": 319933,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12748,
+     "node": 0
+    },
+    {
+     "pid": 319934,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12868,
+     "node": 0
+    },
+    {
+     "pid": 319935,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12788,
+     "node": 0
+    },
+    {
+     "pid": 319936,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12860,
+     "node": 0
+    },
+    {
+     "pid": 319937,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 0
+    },
+    {
+     "pid": 319938,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12784,
+     "node": 0
+    },
+    {
+     "pid": 319939,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12772,
+     "node": 0
+    },
+    {
+     "pid": 319940,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12896,
+     "node": 0
+    },
+    {
+     "pid": 319941,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12828,
+     "node": 0
+    },
+    {
+     "pid": 319942,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12692,
+     "node": 0
+    },
+    {
+     "pid": 319943,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12840,
+     "node": 0
+    },
+    {
+     "pid": 319944,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12856,
+     "node": 0
+    },
+    {
+     "pid": 319945,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12808,
+     "node": 0
+    },
+    {
+     "pid": 319946,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12768,
+     "node": 0
+    },
+    {
+     "pid": 319947,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12816,
+     "node": 0
+    },
+    {
+     "pid": 319948,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12840,
+     "node": 0
+    },
+    {
+     "pid": 319949,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12776,
+     "node": 0
+    },
+    {
+     "pid": 319950,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12852,
+     "node": 0
+    },
+    {
+     "pid": 319951,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12772,
+     "node": 0
+    },
+    {
+     "pid": 319952,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12856,
+     "node": 0
+    },
+    {
+     "pid": 319953,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12808,
+     "node": 0
+    },
+    {
+     "pid": 62316,
+     "role": "ost",
+     "addr": "172.31.31.51:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.11,
+       "sys": 0.24
+      },
+      "server": {
+       "user": 4.96,
+       "sys": 9.02
+      },
+      "exited": {
+       "user": 0.04999999999999982,
+       "sys": 0.0600000000000005
+      }
+     },
+     "rss_kb": 506796,
+     "node": 1
+    },
+    {
+     "pid": 62317,
+     "role": "mdt",
+     "addr": "172.31.31.51:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.12,
+       "sys": 6.28
+      },
+      "server": {
+       "user": 4.8,
+       "sys": 8.629999999999999
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 2.09
+      }
+     },
+     "rss_kb": 17284800,
+     "node": 1
+    },
+    {
+     "pid": 62873,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12844,
+     "node": 1
+    },
+    {
+     "pid": 62874,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12784,
+     "node": 1
+    },
+    {
+     "pid": 62875,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 1
+    },
+    {
+     "pid": 62876,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12720,
+     "node": 1
+    },
+    {
+     "pid": 62877,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12764,
+     "node": 1
+    },
+    {
+     "pid": 62878,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12792,
+     "node": 1
+    },
+    {
+     "pid": 62879,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12788,
+     "node": 1
+    },
+    {
+     "pid": 62880,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12844,
+     "node": 1
+    },
+    {
+     "pid": 62881,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12712,
+     "node": 1
+    },
+    {
+     "pid": 62882,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12812,
+     "node": 1
+    },
+    {
+     "pid": 62883,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12756,
+     "node": 1
+    },
+    {
+     "pid": 62884,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.01
+      }
+     },
+     "rss_kb": 12776,
+     "node": 1
+    },
+    {
+     "pid": 62885,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.01
+      }
+     },
+     "rss_kb": 12736,
+     "node": 1
+    },
+    {
+     "pid": 62886,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12800,
+     "node": 1
+    },
+    {
+     "pid": 62887,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12764,
+     "node": 1
+    },
+    {
+     "pid": 62888,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12792,
+     "node": 1
+    },
+    {
+     "pid": 62889,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12812,
+     "node": 1
+    },
+    {
+     "pid": 62890,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12872,
+     "node": 1
+    },
+    {
+     "pid": 62891,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12768,
+     "node": 1
+    },
+    {
+     "pid": 62892,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12824,
+     "node": 1
+    },
+    {
+     "pid": 62893,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12800,
+     "node": 1
+    },
+    {
+     "pid": 62894,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12800,
+     "node": 1
+    },
+    {
+     "pid": 62895,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12804,
+     "node": 1
+    },
+    {
+     "pid": 62896,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12812,
+     "node": 1
+    },
+    {
+     "pid": 62897,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12728,
+     "node": 1
+    },
+    {
+     "pid": 62898,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12764,
+     "node": 1
+    },
+    {
+     "pid": 62899,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 1
+    },
+    {
+     "pid": 62900,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12852,
+     "node": 1
+    },
+    {
+     "pid": 62901,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12768,
+     "node": 1
+    },
+    {
+     "pid": 62902,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12828,
+     "node": 1
+    },
+    {
+     "pid": 62903,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12788,
+     "node": 1
+    },
+    {
+     "pid": 62904,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12796,
+     "node": 1
+    },
+    {
+     "pid": 55366,
+     "role": "mdt",
+     "addr": "172.31.16.134:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.11,
+       "sys": 6.71
+      },
+      "server": {
+       "user": 5.880000000000001,
+       "sys": 9.219999999999999
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.4299999999999997
+      }
+     },
+     "rss_kb": 17285192,
+     "node": 2
+    },
+    {
+     "pid": 55367,
+     "role": "ost",
+     "addr": "172.31.16.134:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.12,
+       "sys": 0.25
+      },
+      "server": {
+       "user": 6.15,
+       "sys": 9.530000000000001
+      },
+      "exited": {
+       "user": 0.17999999999999972,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 506696,
+     "node": 2
+    },
+    {
+     "pid": 55920,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12876,
+     "node": 2
+    },
+    {
+     "pid": 55921,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12776,
+     "node": 2
+    },
+    {
+     "pid": 55922,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12792,
+     "node": 2
+    },
+    {
+     "pid": 55923,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12764,
+     "node": 2
+    },
+    {
+     "pid": 55924,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12884,
+     "node": 2
+    },
+    {
+     "pid": 55925,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12808,
+     "node": 2
+    },
+    {
+     "pid": 55926,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12744,
+     "node": 2
+    },
+    {
+     "pid": 55927,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12816,
+     "node": 2
+    },
+    {
+     "pid": 55928,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12724,
+     "node": 2
+    },
+    {
+     "pid": 55929,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12844,
+     "node": 2
+    },
+    {
+     "pid": 55930,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12784,
+     "node": 2
+    },
+    {
+     "pid": 55931,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.01
+      }
+     },
+     "rss_kb": 12780,
+     "node": 2
+    },
+    {
+     "pid": 55932,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12800,
+     "node": 2
+    },
+    {
+     "pid": 55933,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12880,
+     "node": 2
+    },
+    {
+     "pid": 55934,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12716,
+     "node": 2
+    },
+    {
+     "pid": 55935,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.01
+      }
+     },
+     "rss_kb": 12768,
+     "node": 2
+    },
+    {
+     "pid": 55936,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12772,
+     "node": 2
+    },
+    {
+     "pid": 55937,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12692,
+     "node": 2
+    },
+    {
+     "pid": 55938,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12728,
+     "node": 2
+    },
+    {
+     "pid": 55939,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12624,
+     "node": 2
+    },
+    {
+     "pid": 55940,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12688,
+     "node": 2
+    },
+    {
+     "pid": 55941,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12788,
+     "node": 2
+    },
+    {
+     "pid": 55942,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12828,
+     "node": 2
+    },
+    {
+     "pid": 55943,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12676,
+     "node": 2
+    },
+    {
+     "pid": 55944,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12780,
+     "node": 2
+    },
+    {
+     "pid": 55945,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12732,
+     "node": 2
+    },
+    {
+     "pid": 55946,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12684,
+     "node": 2
+    },
+    {
+     "pid": 55947,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12760,
+     "node": 2
+    },
+    {
+     "pid": 55948,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.01
+      }
+     },
+     "rss_kb": 12784,
+     "node": 2
+    },
+    {
+     "pid": 55949,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12724,
+     "node": 2
+    },
+    {
+     "pid": 55950,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12780,
+     "node": 2
+    },
+    {
+     "pid": 55951,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12856,
+     "node": 2
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 16872.55,
+     "nice": 4.06,
+     "system": 10287.78,
+     "idle": 113288.5,
+     "iowait": 592.86,
+     "irq": 0.0,
+     "softirq": 3.21,
+     "steal": 2.31,
+     "cores": 48
+    },
+    "1": {
+     "user": 10314.31,
+     "nice": 4.1,
+     "system": 7652.46,
+     "idle": 123980.03,
+     "iowait": 424.33,
+     "irq": 0.0,
+     "softirq": 2.53,
+     "steal": 4.15,
+     "cores": 48
+    },
+    "2": {
+     "user": 8749.72,
+     "nice": 4.21,
+     "system": 4582.0,
+     "idle": 128961.84,
+     "iowait": 432.61,
+     "irq": 0.0,
+     "softirq": 2.39,
+     "steal": 2.08,
+     "cores": 48
+    }
+   }
+  },
+  {
+   "phase": "mdtest-easy-write",
+   "t": 3204.17194695,
+   "servers": {
+    "172.31.31.98:19901": {
+     "kind": "mdt",
+     "reqs": 15050,
+     "handler_cpu_ns": 153838932,
+     "handler_wall_ns": 151880535,
+     "bytes_in": 1116582,
+     "bytes_out": 1964315,
+     "inflight_max": 3,
+     "lock_wait_ns": 14426235,
+     "lock_hold_ns": 47183444,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 36,
+     "slots_published": 14071,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 944,
+      "2": 36,
+      "3": 14000,
+      "14": 35
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 100663296,
+      "calibration_records_s": {
+       "append": 97415,
+       "direct": 108300,
+       "direct_4": 116282
+      },
+      "records": 14072,
+      "commits": 14005,
+      "bytes": 57364480,
+      "sync_ns": 1190248781,
+      "append_failures": 0,
+      "replies_held": 14071,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 35,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 15053,
+      "queue_ns": 44032991,
+      "busy_ns": 208616989,
+      "reply_wait_ns": 0,
+      "async_replies": 15053,
+      "reply_ring_full": 0,
+      "thread_ns": 1035528246126,
+      "admit_ns": 4963218,
+      "handler_ns": 182716072,
+      "send_ns": 75292889,
+      "repost_ns": 25360929,
+      "ep_reqs_min": 864,
+      "ep_reqs_max": 1292,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 14071,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17701183488,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19901": {
+     "kind": "mdt",
+     "reqs": 17948,
+     "handler_cpu_ns": 183329076,
+     "handler_wall_ns": 182686597,
+     "bytes_in": 1335076,
+     "bytes_out": 2346845,
+     "inflight_max": 4,
+     "lock_wait_ns": 14940458,
+     "lock_hold_ns": 56441203,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 44,
+     "slots_published": 16886,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 1020,
+      "2": 44,
+      "3": 16800,
+      "14": 42
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 4,
+      "inflight_max": 3,
+      "prefill_bytes": 134217728,
+      "calibration_records_s": {
+       "append": 99132,
+       "direct": 108529,
+       "direct_4": 115639
+      },
+      "records": 16887,
+      "commits": 16796,
+      "bytes": 68796416,
+      "sync_ns": 1257676647,
+      "append_failures": 0,
+      "replies_held": 16886,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 42,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 17951,
+      "queue_ns": 48356037,
+      "busy_ns": 246765905,
+      "reply_wait_ns": 0,
+      "async_replies": 17951,
+      "reply_ring_full": 0,
+      "thread_ns": 1032087527311,
+      "admit_ns": 5857433,
+      "handler_ns": 218586426,
+      "send_ns": 92422587,
+      "repost_ns": 28315513,
+      "ep_reqs_min": 1279,
+      "ep_reqs_max": 1713,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 16886,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17700003840,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19901": {
+     "kind": "mdt",
+     "reqs": 8123,
+     "handler_cpu_ns": 93222460,
+     "handler_wall_ns": 91651622,
+     "bytes_in": 604252,
+     "bytes_out": 1062251,
+     "inflight_max": 2,
+     "lock_wait_ns": 8489640,
+     "lock_hold_ns": 30652253,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 19,
+     "slots_published": 7638,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 466,
+      "2": 19,
+      "3": 7600,
+      "14": 19
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 108422,
+       "direct": 105308,
+       "direct_4": 114414
+      },
+      "records": 7639,
+      "commits": 7615,
+      "bytes": 511941,
+      "sync_ns": 1726602712,
+      "append_failures": 0,
+      "replies_held": 7638,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 19,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 8126,
+      "queue_ns": 23245861,
+      "busy_ns": 124182967,
+      "reply_wait_ns": 0,
+      "async_replies": 8126,
+      "reply_ring_full": 0,
+      "thread_ns": 1032056288100,
+      "admit_ns": 2928307,
+      "handler_ns": 107998421,
+      "send_ns": 51749057,
+      "repost_ns": 13296758,
+      "ep_reqs_min": 428,
+      "ep_reqs_max": 857,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 7638,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 17700331520,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.98:19951": {
+     "kind": "ost",
+     "reqs": 205302,
+     "handler_cpu_ns": 19931546056,
+     "handler_wall_ns": 75492220962,
+     "bytes_in": 215293227132,
+     "bytes_out": 19914294,
+     "inflight_max": 12,
+     "objects": 205302,
+     "bytes": 215274749952,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 215274749952,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 205302,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 215274749952,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 205302
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 205302,
+      "commits": 164188,
+      "bytes": 20119596,
+      "sync_ns": 42871908347,
+      "append_failures": 0,
+      "replies_held": 205302,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 205305,
+      "queue_ns": 300537832585,
+      "busy_ns": 395996664510,
+      "reply_wait_ns": 0,
+      "async_replies": 205305,
+      "reply_ring_full": 0,
+      "thread_ns": 1039960162417,
+      "admit_ns": 45493578,
+      "handler_ns": 75907747657,
+      "send_ns": 12814062689,
+      "repost_ns": 40265847005,
+      "ep_reqs_min": 17032,
+      "ep_reqs_max": 17196,
+      "pull_local_n": 68436,
+      "pull_local_ns": 103490009959,
+      "pull_local_bytes": 71760347136,
+      "pull_remote_n": 136866,
+      "pull_remote_ns": 203822057598,
+      "pull_remote_bytes": 143514402816,
+      "deferred_replies": 205302,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 769761280,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19951": {
+     "kind": "ost",
+     "reqs": 205325,
+     "handler_cpu_ns": 19619982765,
+     "handler_wall_ns": 61098112751,
+     "bytes_in": 215317346450,
+     "bytes_out": 19916525,
+     "inflight_max": 10,
+     "objects": 205325,
+     "bytes": 215298867200,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 215298867200,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 205325,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 215298867200,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 205325
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 205325,
+      "commits": 173002,
+      "bytes": 20121850,
+      "sync_ns": 40785350834,
+      "append_failures": 0,
+      "replies_held": 205325,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 205328,
+      "queue_ns": 178254718419,
+      "busy_ns": 351524648226,
+      "reply_wait_ns": 0,
+      "async_replies": 205328,
+      "reply_ring_full": 0,
+      "thread_ns": 1036574295866,
+      "admit_ns": 46423390,
+      "handler_ns": 61497493183,
+      "send_ns": 11569127501,
+      "repost_ns": 33509911306,
+      "ep_reqs_min": 16970,
+      "ep_reqs_max": 17214,
+      "pull_local_n": 68443,
+      "pull_local_ns": 93555276158,
+      "pull_local_bytes": 71767687168,
+      "pull_remote_n": 136882,
+      "pull_remote_ns": 186408832420,
+      "pull_remote_bytes": 143531180032,
+      "deferred_replies": 205325,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 769851392,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19951": {
+     "kind": "ost",
+     "reqs": 205309,
+     "handler_cpu_ns": 19463286854,
+     "handler_wall_ns": 67466771849,
+     "bytes_in": 215300567794,
+     "bytes_out": 19914973,
+     "inflight_max": 12,
+     "objects": 205309,
+     "bytes": 215282089984,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23537494523904,
+     "tier_used": 215282089984,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 205309,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 215282089984,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 205309
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 205309,
+      "commits": 163357,
+      "bytes": 20120282,
+      "sync_ns": 42070238196,
+      "append_failures": 0,
+      "replies_held": 205309,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 205312,
+      "queue_ns": 9202826150218,
+      "busy_ns": 719600048690,
+      "reply_wait_ns": 0,
+      "async_replies": 205312,
+      "reply_ring_full": 0,
+      "thread_ns": 1036276869339,
+      "admit_ns": 40721015,
+      "handler_ns": 67858344503,
+      "send_ns": 25630807590,
+      "repost_ns": 109494237975,
+      "ep_reqs_min": 16169,
+      "ep_reqs_max": 18517,
+      "pull_local_n": 68440,
+      "pull_local_ns": 198454039414,
+      "pull_local_bytes": 71764541440,
+      "pull_remote_n": 136869,
+      "pull_remote_ns": 400974326164,
+      "pull_remote_bytes": 143517548544,
+      "deferred_replies": 205309,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 769695744,
+     "numa_free_bytes": -1
+    }
+   },
+   "procs": [
+    {
+     "pid": 319619,
+     "role": "mdt",
+     "addr": "172.31.31.98:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.42,
+       "sys": 6.75
+      },
+      "server": {
+       "user": 52.88999999999999,
+       "sys": 77.24999999999999
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 3.5100000000000193
+      }
+     },
+     "rss_kb": 17286320,
+     "node": 0
+    },
+    {
+     "pid": 319622,
+     "role": "ost",
+     "addr": "172.31.31.98:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.98,
+       "sys": 8.92
+      },
+      "server": {
+       "user": 87.64,
+       "sys": 57.1
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 0.4000000000000057
+      }
+     },
+     "rss_kb": 751724,
+     "node": 0
+    },
+    {
+     "pid": 319922,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.54
+      },
+      "fuse_io": {
+       "user": 8.530000000000001,
+       "sys": 9.37
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 220004,
+     "node": 0
+    },
+    {
+     "pid": 319923,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.91,
+       "sys": 0.57
+      },
+      "fuse_io": {
+       "user": 7.550000000000001,
+       "sys": 8.02
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219168,
+     "node": 0
+    },
+    {
+     "pid": 319924,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.82,
+       "sys": 9.3
+      },
+      "exited": {
+       "user": 0.2599999999999998,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219100,
+     "node": 0
+    },
+    {
+     "pid": 319925,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.01,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 8.16,
+       "sys": 8.750000000000002
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219112,
+     "node": 0
+    },
+    {
+     "pid": 319926,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.07,
+       "sys": 0.6
+      },
+      "fuse_io": {
+       "user": 8.3,
+       "sys": 8.64
+      },
+      "exited": {
+       "user": 0.3099999999999987,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219204,
+     "node": 0
+    },
+    {
+     "pid": 319927,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.03,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.73,
+       "sys": 9.27
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219132,
+     "node": 0
+    },
+    {
+     "pid": 319928,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.96,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 8.100000000000001,
+       "sys": 8.509999999999998
+      },
+      "exited": {
+       "user": 0.2799999999999976,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219156,
+     "node": 0
+    },
+    {
+     "pid": 319929,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 8.629999999999999,
+       "sys": 9.43
+      },
+      "exited": {
+       "user": 0.3100000000000005,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 218984,
+     "node": 0
+    },
+    {
+     "pid": 319930,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.95,
+       "sys": 0.63
+      },
+      "fuse_io": {
+       "user": 7.74,
+       "sys": 8.02
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219880,
+     "node": 0
+    },
+    {
+     "pid": 319931,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.71
+      },
+      "fuse_io": {
+       "user": 8.760000000000002,
+       "sys": 9.41
+      },
+      "exited": {
+       "user": 0.2699999999999978,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219176,
+     "node": 0
+    },
+    {
+     "pid": 319932,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.96,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 8.770000000000001,
+       "sys": 9.3
+      },
+      "exited": {
+       "user": 0.2699999999999996,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219072,
+     "node": 0
+    },
+    {
+     "pid": 319933,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.72
+      },
+      "fuse_io": {
+       "user": 8.850000000000001,
+       "sys": 9.43
+      },
+      "exited": {
+       "user": 0.2799999999999976,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219072,
+     "node": 0
+    },
+    {
+     "pid": 319934,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.92,
+       "sys": 0.62
+      },
+      "fuse_io": {
+       "user": 8.79,
+       "sys": 9.39
+      },
+      "exited": {
+       "user": 0.3100000000000005,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219184,
+     "node": 0
+    },
+    {
+     "pid": 319935,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.97,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.9,
+       "sys": 9.629999999999999
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219092,
+     "node": 0
+    },
+    {
+     "pid": 319936,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.02,
+       "sys": 0.6
+      },
+      "fuse_io": {
+       "user": 8.11,
+       "sys": 8.33
+      },
+      "exited": {
+       "user": 0.27000000000000135,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219160,
+     "node": 0
+    },
+    {
+     "pid": 319937,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.0,
+       "sys": 0.71
+      },
+      "fuse_io": {
+       "user": 8.360000000000001,
+       "sys": 9.0
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219176,
+     "node": 0
+    },
+    {
+     "pid": 319938,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.96,
+       "sys": 0.62
+      },
+      "fuse_io": {
+       "user": 8.49,
+       "sys": 8.679999999999998
+      },
+      "exited": {
+       "user": 0.27000000000000135,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219912,
+     "node": 0
+    },
+    {
+     "pid": 319939,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.88,
+       "sys": 0.6
+      },
+      "fuse_io": {
+       "user": 8.599999999999998,
+       "sys": 8.729999999999999
+      },
+      "exited": {
+       "user": 0.2700000000000031,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219112,
+     "node": 0
+    },
+    {
+     "pid": 319940,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.97,
+       "sys": 0.71
+      },
+      "fuse_io": {
+       "user": 8.7,
+       "sys": 9.209999999999999
+      },
+      "exited": {
+       "user": 0.2699999999999996,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219220,
+     "node": 0
+    },
+    {
+     "pid": 319941,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.04,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 8.91,
+       "sys": 9.15
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219148,
+     "node": 0
+    },
+    {
+     "pid": 319942,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 8.39,
+       "sys": 8.95
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219028,
+     "node": 0
+    },
+    {
+     "pid": 319943,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.93,
+       "sys": 0.57
+      },
+      "fuse_io": {
+       "user": 7.419999999999999,
+       "sys": 7.8999999999999995
+      },
+      "exited": {
+       "user": 0.25,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219168,
+     "node": 0
+    },
+    {
+     "pid": 319944,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.02,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 7.889999999999999,
+       "sys": 8.360000000000001
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219180,
+     "node": 0
+    },
+    {
+     "pid": 319945,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.95,
+       "sys": 0.56
+      },
+      "fuse_io": {
+       "user": 8.4,
+       "sys": 8.87
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219132,
+     "node": 0
+    },
+    {
+     "pid": 319946,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.0,
+       "sys": 0.73
+      },
+      "fuse_io": {
+       "user": 8.360000000000001,
+       "sys": 8.690000000000001
+      },
+      "exited": {
+       "user": 0.2699999999999996,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219896,
+     "node": 0
+    },
+    {
+     "pid": 319947,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.02,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.9,
+       "sys": 9.239999999999998
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219108,
+     "node": 0
+    },
+    {
+     "pid": 319948,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.93,
+       "sys": 0.58
+      },
+      "fuse_io": {
+       "user": 8.030000000000001,
+       "sys": 8.100000000000001
+      },
+      "exited": {
+       "user": 0.2599999999999998,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219124,
+     "node": 0
+    },
+    {
+     "pid": 319949,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.0,
+       "sys": 0.74
+      },
+      "fuse_io": {
+       "user": 9.02,
+       "sys": 9.260000000000002
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219104,
+     "node": 0
+    },
+    {
+     "pid": 319950,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.97,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.01,
+       "sys": 8.480000000000002
+      },
+      "exited": {
+       "user": 0.2400000000000002,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219172,
+     "node": 0
+    },
+    {
+     "pid": 319951,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.01,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 8.319999999999999,
+       "sys": 8.569999999999999
+      },
+      "exited": {
+       "user": 0.27000000000000135,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219076,
+     "node": 0
+    },
+    {
+     "pid": 319952,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.95,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.829999999999998,
+       "sys": 9.64
+      },
+      "exited": {
+       "user": 0.2800000000000029,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219172,
+     "node": 0
+    },
+    {
+     "pid": 319953,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.04,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 8.73,
+       "sys": 9.39
+      },
+      "exited": {
+       "user": 0.33999999999999986,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219148,
+     "node": 0
+    },
+    {
+     "pid": 62316,
+     "role": "ost",
+     "addr": "172.31.31.51:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.04,
+       "sys": 9.56
+      },
+      "server": {
+       "user": 88.98999999999998,
+       "sys": 60.99999999999999
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 0.6200000000000188
+      }
+     },
+     "rss_kb": 751812,
+     "node": 1
+    },
+    {
+     "pid": 62317,
+     "role": "mdt",
+     "addr": "172.31.31.51:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.52,
+       "sys": 6.880000000000001
+      },
+      "server": {
+       "user": 52.77999999999999,
+       "sys": 76.92000000000002
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 3.489999999999995
+      }
+     },
+     "rss_kb": 17285164,
+     "node": 1
+    },
+    {
+     "pid": 62873,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.0,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.76,
+       "sys": 9.739999999999998
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219928,
+     "node": 1
+    },
+    {
+     "pid": 62874,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.72
+      },
+      "fuse_io": {
+       "user": 7.88,
+       "sys": 8.330000000000002
+      },
+      "exited": {
+       "user": 0.2400000000000002,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219172,
+     "node": 1
+    },
+    {
+     "pid": 62875,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.97,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.21,
+       "sys": 8.679999999999998
+      },
+      "exited": {
+       "user": 0.24999999999999822,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219156,
+     "node": 1
+    },
+    {
+     "pid": 62876,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.01,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 8.889999999999999,
+       "sys": 9.600000000000001
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219040,
+     "node": 1
+    },
+    {
+     "pid": 62877,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.63
+      },
+      "fuse_io": {
+       "user": 8.590000000000002,
+       "sys": 8.909999999999998
+      },
+      "exited": {
+       "user": 0.2699999999999978,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219104,
+     "node": 1
+    },
+    {
+     "pid": 62878,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.02,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.639999999999999,
+       "sys": 9.3
+      },
+      "exited": {
+       "user": 0.3100000000000023,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219108,
+     "node": 1
+    },
+    {
+     "pid": 62879,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.05,
+       "sys": 0.72
+      },
+      "fuse_io": {
+       "user": 9.010000000000002,
+       "sys": 9.219999999999999
+      },
+      "exited": {
+       "user": 0.2699999999999978,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219080,
+     "node": 1
+    },
+    {
+     "pid": 62880,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.94,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 8.370000000000001,
+       "sys": 8.71
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219116,
+     "node": 1
+    },
+    {
+     "pid": 62881,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.0,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 8.77,
+       "sys": 9.260000000000002
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219848,
+     "node": 1
+    },
+    {
+     "pid": 62882,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 8.530000000000001,
+       "sys": 9.19
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219156,
+     "node": 1
+    },
+    {
+     "pid": 62883,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.01,
+       "sys": 0.72
+      },
+      "fuse_io": {
+       "user": 8.779999999999998,
+       "sys": 9.44
+      },
+      "exited": {
+       "user": 0.2800000000000029,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219056,
+     "node": 1
+    },
+    {
+     "pid": 62884,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 8.940000000000001,
+       "sys": 9.399999999999999
+      },
+      "exited": {
+       "user": 0.2699999999999978,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219112,
+     "node": 1
+    },
+    {
+     "pid": 62885,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.95,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 8.76,
+       "sys": 9.450000000000001
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219052,
+     "node": 1
+    },
+    {
+     "pid": 62886,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 7.75,
+       "sys": 8.01
+      },
+      "exited": {
+       "user": 0.2699999999999996,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219064,
+     "node": 1
+    },
+    {
+     "pid": 62887,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.97,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.66,
+       "sys": 9.249999999999998
+      },
+      "exited": {
+       "user": 0.2699999999999996,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219048,
+     "node": 1
+    },
+    {
+     "pid": 62888,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.01,
+       "sys": 0.7
+      },
+      "fuse_io": {
+       "user": 9.040000000000001,
+       "sys": 9.500000000000002
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219052,
+     "node": 1
+    },
+    {
+     "pid": 62889,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.03,
+       "sys": 0.63
+      },
+      "fuse_io": {
+       "user": 8.68,
+       "sys": 9.24
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219936,
+     "node": 1
+    },
+    {
+     "pid": 62890,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.9,
+       "sys": 0.55
+      },
+      "fuse_io": {
+       "user": 8.379999999999999,
+       "sys": 8.69
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219128,
+     "node": 1
+    },
+    {
+     "pid": 62891,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.6
+      },
+      "fuse_io": {
+       "user": 8.61,
+       "sys": 9.25
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219088,
+     "node": 1
+    },
+    {
+     "pid": 62892,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.95,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 9.040000000000001,
+       "sys": 9.51
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219156,
+     "node": 1
+    },
+    {
+     "pid": 62893,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.0,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.64,
+       "sys": 9.16
+      },
+      "exited": {
+       "user": 0.3200000000000003,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219116,
+     "node": 1
+    },
+    {
+     "pid": 62894,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.01,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.72,
+       "sys": 9.470000000000002
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219100,
+     "node": 1
+    },
+    {
+     "pid": 62895,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.75
+      },
+      "fuse_io": {
+       "user": 8.510000000000002,
+       "sys": 9.049999999999999
+      },
+      "exited": {
+       "user": 0.28999999999999737,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219144,
+     "node": 1
+    },
+    {
+     "pid": 62896,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.76
+      },
+      "fuse_io": {
+       "user": 8.8,
+       "sys": 9.620000000000001
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219204,
+     "node": 1
+    },
+    {
+     "pid": 62897,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.05,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.72,
+       "sys": 9.580000000000002
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219908,
+     "node": 1
+    },
+    {
+     "pid": 62898,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.06,
+       "sys": 0.7
+      },
+      "fuse_io": {
+       "user": 8.809999999999999,
+       "sys": 9.559999999999999
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219072,
+     "node": 1
+    },
+    {
+     "pid": 62899,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.94,
+       "sys": 0.64
+      },
+      "fuse_io": {
+       "user": 7.8999999999999995,
+       "sys": 8.52
+      },
+      "exited": {
+       "user": 0.2699999999999996,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219172,
+     "node": 1
+    },
+    {
+     "pid": 62900,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.71
+      },
+      "fuse_io": {
+       "user": 8.860000000000001,
+       "sys": 9.75
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219124,
+     "node": 1
+    },
+    {
+     "pid": 62901,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.96,
+       "sys": 0.6
+      },
+      "fuse_io": {
+       "user": 8.6,
+       "sys": 8.92
+      },
+      "exited": {
+       "user": 0.28000000000000114,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219900,
+     "node": 1
+    },
+    {
+     "pid": 62902,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.96,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.700000000000001,
+       "sys": 9.610000000000001
+      },
+      "exited": {
+       "user": 0.2599999999999998,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219080,
+     "node": 1
+    },
+    {
+     "pid": 62903,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.98,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 7.84,
+       "sys": 8.440000000000001
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219084,
+     "node": 1
+    },
+    {
+     "pid": 62904,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.99,
+       "sys": 0.66
+      },
+      "fuse_io": {
+       "user": 8.830000000000002,
+       "sys": 9.399999999999999
+      },
+      "exited": {
+       "user": 0.2799999999999976,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219084,
+     "node": 1
+    },
+    {
+     "pid": 55366,
+     "role": "mdt",
+     "addr": "172.31.16.134:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.16,
+       "sys": 7.18
+      },
+      "server": {
+       "user": 57.59,
+       "sys": 79.46999999999998
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 3.3700000000000188
+      }
+     },
+     "rss_kb": 17285484,
+     "node": 2
+    },
+    {
+     "pid": 55367,
+     "role": "ost",
+     "addr": "172.31.16.134:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.91,
+       "sys": 9.309999999999999
+      },
+      "server": {
+       "user": 86.45,
+       "sys": 40.13
+      },
+      "exited": {
+       "user": 0.23000000000000398,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 751664,
+     "node": 2
+    },
+    {
+     "pid": 55920,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.08,
+       "sys": 0.61
+      },
+      "fuse_io": {
+       "user": 9.41,
+       "sys": 9.35
+      },
+      "exited": {
+       "user": 0.2599999999999998,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219944,
+     "node": 2
+    },
+    {
+     "pid": 55921,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.15,
+       "sys": 0.7
+      },
+      "fuse_io": {
+       "user": 9.639999999999997,
+       "sys": 9.409999999999998
+      },
+      "exited": {
+       "user": 0.32000000000000206,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219128,
+     "node": 2
+    },
+    {
+     "pid": 55922,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.03,
+       "sys": 0.61
+      },
+      "fuse_io": {
+       "user": 8.849999999999998,
+       "sys": 8.970000000000002
+      },
+      "exited": {
+       "user": 0.3000000000000025,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219112,
+     "node": 2
+    },
+    {
+     "pid": 55923,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.1,
+       "sys": 0.64
+      },
+      "fuse_io": {
+       "user": 9.52,
+       "sys": 9.510000000000002
+      },
+      "exited": {
+       "user": 0.3100000000000005,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219088,
+     "node": 2
+    },
+    {
+     "pid": 55924,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.08,
+       "sys": 0.64
+      },
+      "fuse_io": {
+       "user": 9.41,
+       "sys": 9.500000000000002
+      },
+      "exited": {
+       "user": 0.3200000000000003,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 220008,
+     "node": 2
+    },
+    {
+     "pid": 55925,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.08,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.84,
+       "sys": 9.040000000000001
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219144,
+     "node": 2
+    },
+    {
+     "pid": 55926,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.11,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 9.71,
+       "sys": 9.399999999999999
+      },
+      "exited": {
+       "user": 0.3100000000000005,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219064,
+     "node": 2
+    },
+    {
+     "pid": 55927,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.15,
+       "sys": 0.71
+      },
+      "fuse_io": {
+       "user": 9.330000000000002,
+       "sys": 9.649999999999999
+      },
+      "exited": {
+       "user": 0.30999999999999694,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219084,
+     "node": 2
+    },
+    {
+     "pid": 55928,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.06,
+       "sys": 0.77
+      },
+      "fuse_io": {
+       "user": 9.479999999999999,
+       "sys": 9.68
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219856,
+     "node": 2
+    },
+    {
+     "pid": 55929,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.11,
+       "sys": 0.72
+      },
+      "fuse_io": {
+       "user": 9.45,
+       "sys": 9.64
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219156,
+     "node": 2
+    },
+    {
+     "pid": 55930,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.04,
+       "sys": 0.59
+      },
+      "fuse_io": {
+       "user": 8.92,
+       "sys": 9.06
+      },
+      "exited": {
+       "user": 0.3199999999999985,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219088,
+     "node": 2
+    },
+    {
+     "pid": 55931,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.07,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 9.74,
+       "sys": 9.7
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219128,
+     "node": 2
+    },
+    {
+     "pid": 55932,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.16,
+       "sys": 0.64
+      },
+      "fuse_io": {
+       "user": 9.45,
+       "sys": 9.61
+      },
+      "exited": {
+       "user": 0.27000000000000135,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219108,
+     "node": 2
+    },
+    {
+     "pid": 55933,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.07,
+       "sys": 0.7
+      },
+      "fuse_io": {
+       "user": 9.46,
+       "sys": 9.59
+      },
+      "exited": {
+       "user": 0.3199999999999985,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219204,
+     "node": 2
+    },
+    {
+     "pid": 55934,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.07,
+       "sys": 0.63
+      },
+      "fuse_io": {
+       "user": 9.42,
+       "sys": 9.499999999999998
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219028,
+     "node": 2
+    },
+    {
+     "pid": 55935,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.1,
+       "sys": 0.77
+      },
+      "fuse_io": {
+       "user": 9.45,
+       "sys": 9.640000000000002
+      },
+      "exited": {
+       "user": 0.2900000000000009,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219028,
+     "node": 2
+    },
+    {
+     "pid": 55936,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.1,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 9.620000000000001,
+       "sys": 9.900000000000002
+      },
+      "exited": {
+       "user": 0.28999999999999915,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219904,
+     "node": 2
+    },
+    {
+     "pid": 55937,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.08,
+       "sys": 0.63
+      },
+      "fuse_io": {
+       "user": 9.129999999999999,
+       "sys": 9.440000000000001
+      },
+      "exited": {
+       "user": 0.3000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219012,
+     "node": 2
+    },
+    {
+     "pid": 55938,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.06,
+       "sys": 0.68
+      },
+      "fuse_io": {
+       "user": 9.040000000000001,
+       "sys": 9.200000000000001
+      },
+      "exited": {
+       "user": 0.29999999999999893,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219080,
+     "node": 2
+    },
+    {
+     "pid": 55939,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.05,
+       "sys": 0.64
+      },
+      "fuse_io": {
+       "user": 9.34,
+       "sys": 9.81
+      },
+      "exited": {
+       "user": 0.3200000000000003,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 218928,
+     "node": 2
+    },
+    {
+     "pid": 55940,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.11,
+       "sys": 0.73
+      },
+      "fuse_io": {
+       "user": 9.519999999999998,
+       "sys": 9.27
+      },
+      "exited": {
+       "user": 0.2800000000000029,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 218980,
+     "node": 2
+    },
+    {
+     "pid": 55941,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.05,
+       "sys": 0.57
+      },
+      "fuse_io": {
+       "user": 8.5,
+       "sys": 8.580000000000002
+      },
+      "exited": {
+       "user": 0.3199999999999985,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219100,
+     "node": 2
+    },
+    {
+     "pid": 55942,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.17,
+       "sys": 0.71
+      },
+      "fuse_io": {
+       "user": 9.3,
+       "sys": 9.280000000000001
+      },
+      "exited": {
+       "user": 0.3099999999999987,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219156,
+     "node": 2
+    },
+    {
+     "pid": 55943,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.14,
+       "sys": 0.73
+      },
+      "fuse_io": {
+       "user": 9.66,
+       "sys": 9.700000000000001
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219056,
+     "node": 2
+    },
+    {
+     "pid": 55944,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.06,
+       "sys": 0.56
+      },
+      "fuse_io": {
+       "user": 9.319999999999999,
+       "sys": 9.74
+      },
+      "exited": {
+       "user": 0.3200000000000003,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219892,
+     "node": 2
+    },
+    {
+     "pid": 55945,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.08,
+       "sys": 0.69
+      },
+      "fuse_io": {
+       "user": 8.99,
+       "sys": 8.760000000000002
+      },
+      "exited": {
+       "user": 0.29999999999999893,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219024,
+     "node": 2
+    },
+    {
+     "pid": 55946,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.11,
+       "sys": 0.66
+      },
+      "fuse_io": {
+       "user": 9.299999999999999,
+       "sys": 9.530000000000001
+      },
+      "exited": {
+       "user": 0.3000000000000025,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219012,
+     "node": 2
+    },
+    {
+     "pid": 55947,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.11,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 9.160000000000002,
+       "sys": 9.040000000000001
+      },
+      "exited": {
+       "user": 0.27999999999999936,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219120,
+     "node": 2
+    },
+    {
+     "pid": 55948,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.09,
+       "sys": 0.67
+      },
+      "fuse_io": {
+       "user": 8.610000000000001,
+       "sys": 8.81
+      },
+      "exited": {
+       "user": 0.3099999999999987,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 220000,
+     "node": 2
+    },
+    {
+     "pid": 55949,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.07,
+       "sys": 0.62
+      },
+      "fuse_io": {
+       "user": 8.190000000000001,
+       "sys": 7.84
+      },
+      "exited": {
+       "user": 0.29999999999999893,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219036,
+     "node": 2
+    },
+    {
+     "pid": 55950,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.13,
+       "sys": 0.65
+      },
+      "fuse_io": {
+       "user": 8.98,
+       "sys": 9.04
+      },
+      "exited": {
+       "user": 0.33000000000000007,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219080,
+     "node": 2
+    },
+    {
+     "pid": 55951,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 2.2,
+       "sys": 0.76
+      },
+      "fuse_io": {
+       "user": 9.17,
+       "sys": 9.59
+      },
+      "exited": {
+       "user": 0.3199999999999985,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 219192,
+     "node": 2
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 17192.54,
+     "nice": 4.06,
+     "system": 10574.66,
+     "idle": 115754.1,
+     "iowait": 644.14,
+     "irq": 0.0,
+     "softirq": 3.33,
+     "steal": 2.35,
+     "cores": 48
+    },
+    "1": {
+     "user": 10634.99,
+     "nice": 4.1,
+     "system": 7946.87,
+     "idle": 126441.05,
+     "iowait": 462.8,
+     "irq": 0.0,
+     "softirq": 2.65,
+     "steal": 4.24,
+     "cores": 48
+    },
+    "2": {
+     "user": 9088.2,
+     "nice": 4.21,
+     "system": 4861.89,
+     "idle": 131411.94,
+     "iowait": 475.79,
+     "irq": 0.0,
+     "softirq": 2.51,
+     "steal": 2.11,
+     "cores": 48
+    }
+   }
+  },
+  {
+   "phase": "end",
+   "t": 3269.703753316,
+   "servers": {
+    "172.31.31.98:19901": {
+     "kind": "mdt",
+     "reqs": 8138374,
+     "handler_cpu_ns": 50099855632,
+     "handler_wall_ns": 72184795853,
+     "bytes_in": 945149744,
+     "bytes_out": 1319393039,
+     "inflight_max": 12,
+     "lock_wait_ns": 2275286987,
+     "lock_hold_ns": 53903342294,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 8110568,
+     "slots_published": 8124603,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 1593,
+      "2": 8110568,
+      "3": 14000,
+      "14": 35
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 5469372416,
+      "calibration_records_s": {
+       "append": 97415,
+       "direct": 108300,
+       "direct_4": 116282
+      },
+      "records": 8124604,
+      "commits": 1321128,
+      "bytes": 5430927360,
+      "sync_ns": 49369558820,
+      "append_failures": 0,
+      "replies_held": 26244,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 8110537,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 8138379,
+      "queue_ns": 181023703625,
+      "busy_ns": 176474290433,
+      "reply_wait_ns": 0,
+      "async_replies": 8138379,
+      "reply_ring_full": 0,
+      "thread_ns": 1821909144954,
+      "admit_ns": 1143373838,
+      "handler_ns": 81491705685,
+      "send_ns": 88938137122,
+      "repost_ns": 73745004662,
+      "ep_reqs_min": 605314,
+      "ep_reqs_max": 733160,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 26244,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 18921422848,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19901": {
+     "kind": "mdt",
+     "reqs": 8141395,
+     "handler_cpu_ns": 83457949860,
+     "handler_wall_ns": 449227198624,
+     "bytes_in": 945386497,
+     "bytes_out": 1319799713,
+     "inflight_max": 12,
+     "lock_wait_ns": 2497397247,
+     "lock_hold_ns": 344240458544,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 8110709,
+     "slots_published": 8127551,
+     "slots_unpublished": 1,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 1668,
+      "2": 8110710,
+      "3": 16800,
+      "14": 42
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 4,
+      "inflight_max": 4,
+      "prefill_bytes": 8791261184,
+      "calibration_records_s": {
+       "append": 99132,
+       "direct": 108529,
+       "direct_4": 115639
+      },
+      "records": 8127553,
+      "commits": 2124836,
+      "bytes": 8740917248,
+      "sync_ns": 93444361982,
+      "append_failures": 0,
+      "replies_held": 29049,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 8110678,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 8141400,
+      "queue_ns": 864925887079,
+      "busy_ns": 551692267367,
+      "reply_wait_ns": 0,
+      "async_replies": 8141400,
+      "reply_ring_full": 0,
+      "thread_ns": 1818466043539,
+      "admit_ns": 1224739535,
+      "handler_ns": 458465331662,
+      "send_ns": 86420890975,
+      "repost_ns": 50546126064,
+      "ep_reqs_min": 632914,
+      "ep_reqs_max": 722398,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 29049,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 18921869312,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19901": {
+     "kind": "mdt",
+     "reqs": 8135352,
+     "handler_cpu_ns": 42637499612,
+     "handler_wall_ns": 43076564939,
+     "bytes_in": 945083000,
+     "bytes_out": 1319116996,
+     "inflight_max": 11,
+     "lock_wait_ns": 2354284058,
+     "lock_hold_ns": 26103289236,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 8114237,
+     "slots_published": 8121856,
+     "slots_unpublished": 3,
+     "inline_bytes": 0,
+     "inline_budget": 120376524800,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 1338,
+      "2": 8114240,
+      "3": 7600,
+      "14": 19
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 108422,
+       "direct": 105308,
+       "direct_4": 114414
+      },
+      "records": 8121860,
+      "commits": 427933,
+      "bytes": 879708976,
+      "sync_ns": 64541243045,
+      "append_failures": 0,
+      "replies_held": 19812,
+      "handler_waits": 0
+     },
+     "mdt_async": {
+      "early_replies": 8114202,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 8135357,
+      "queue_ns": 274318135181,
+      "busy_ns": 180304378692,
+      "reply_wait_ns": 0,
+      "async_replies": 8135357,
+      "reply_ring_full": 0,
+      "thread_ns": 1818441358116,
+      "admit_ns": 1150027108,
+      "handler_ns": 52357210953,
+      "send_ns": 122160154394,
+      "repost_ns": 99098838422,
+      "ep_reqs_min": 620141,
+      "ep_reqs_max": 721237,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 19812,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 18921832448,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.98:19951": {
+     "kind": "ost",
+     "reqs": 205302,
+     "handler_cpu_ns": 19931546056,
+     "handler_wall_ns": 75492220962,
+     "bytes_in": 215293227132,
+     "bytes_out": 19914294,
+     "inflight_max": 12,
+     "objects": 205302,
+     "bytes": 215274749952,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 215274749952,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 205302,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 215274749952,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 205302
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 205302,
+      "commits": 164188,
+      "bytes": 20119596,
+      "sync_ns": 42871908347,
+      "append_failures": 0,
+      "replies_held": 205302,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 205307,
+      "queue_ns": 300537834877,
+      "busy_ns": 395996766279,
+      "reply_wait_ns": 0,
+      "async_replies": 205307,
+      "reply_ring_full": 0,
+      "thread_ns": 1826349015277,
+      "admit_ns": 45493987,
+      "handler_ns": 75907839202,
+      "send_ns": 12814069649,
+      "repost_ns": 40265848191,
+      "ep_reqs_min": 17034,
+      "ep_reqs_max": 17196,
+      "pull_local_n": 68436,
+      "pull_local_ns": 103490009959,
+      "pull_local_bytes": 71760347136,
+      "pull_remote_n": 136866,
+      "pull_remote_ns": 203822057598,
+      "pull_remote_bytes": 143514402816,
+      "deferred_replies": 205302,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 769769472,
+     "numa_free_bytes": -1
+    },
+    "172.31.31.51:19951": {
+     "kind": "ost",
+     "reqs": 205325,
+     "handler_cpu_ns": 19619982765,
+     "handler_wall_ns": 61098112751,
+     "bytes_in": 215317346450,
+     "bytes_out": 19916525,
+     "inflight_max": 10,
+     "objects": 205325,
+     "bytes": 215298867200,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23531052072960,
+     "tier_used": 215298867200,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 205325,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 215298867200,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 205325
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 205325,
+      "commits": 173002,
+      "bytes": 20121850,
+      "sync_ns": 40785350834,
+      "append_failures": 0,
+      "replies_held": 205325,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 205330,
+      "queue_ns": 178254721318,
+      "busy_ns": 351524771646,
+      "reply_wait_ns": 0,
+      "async_replies": 205330,
+      "reply_ring_full": 0,
+      "thread_ns": 1822958751182,
+      "admit_ns": 46423736,
+      "handler_ns": 61497606145,
+      "send_ns": 11569134441,
+      "repost_ns": 33509915507,
+      "ep_reqs_min": 16971,
+      "ep_reqs_max": 17214,
+      "pull_local_n": 68443,
+      "pull_local_ns": 93555276158,
+      "pull_local_bytes": 71767687168,
+      "pull_remote_n": 136882,
+      "pull_remote_ns": 186408832420,
+      "pull_remote_bytes": 143531180032,
+      "deferred_replies": 205325,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 769859584,
+     "numa_free_bytes": -1
+    },
+    "172.31.16.134:19951": {
+     "kind": "ost",
+     "reqs": 205309,
+     "handler_cpu_ns": 19463286854,
+     "handler_wall_ns": 67466771849,
+     "bytes_in": 215300567794,
+     "bytes_out": 19914973,
+     "inflight_max": 12,
+     "objects": 205309,
+     "bytes": 215282089984,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 23537494523904,
+     "tier_used": 215282089984,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 80250667008,
+     "direct_writes": 205309,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 215282089984,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 205309
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0
+      },
+      "records": 205309,
+      "commits": 163357,
+      "bytes": 20120282,
+      "sync_ns": 42070238196,
+      "append_failures": 0,
+      "replies_held": 205309,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "transport": {
+      "endpoints": 12,
+      "threads": 12,
+      "reqs": 205314,
+      "queue_ns": 9202826154213,
+      "busy_ns": 719600184770,
+      "reply_wait_ns": 0,
+      "async_replies": 205314,
+      "reply_ring_full": 0,
+      "thread_ns": 1822673023791,
+      "admit_ns": 40721410,
+      "handler_ns": 67858468676,
+      "send_ns": 25630815336,
+      "repost_ns": 109494239582,
+      "ep_reqs_min": 16169,
+      "ep_reqs_max": 18517,
+      "pull_local_n": 68440,
+      "pull_local_ns": 198454039414,
+      "pull_local_bytes": 71764541440,
+      "pull_remote_n": 136869,
+      "pull_remote_ns": 400974326164,
+      "pull_remote_bytes": 143517548544,
+      "deferred_replies": 205309,
+      "defer_full": 0,
+      "pull_pipeline": 1,
+      "pull_pipeline_max": 0,
+      "big_replies": 0,
+      "big_replies_async": 0,
+      "pool_registrations_refused": 0
+     },
+     "rss_bytes": 769712128,
+     "numa_free_bytes": -1
+    }
+   },
+   "procs": [
+    {
+     "pid": 319619,
+     "role": "mdt",
+     "addr": "172.31.31.98:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 18.45,
+       "sys": 27.23
+      },
+      "server": {
+       "user": 229.83,
+       "sys": 447.02000000000004
+      },
+      "exited": {
+       "user": 0.18999999999999773,
+       "sys": 1.2499999999999432
+      }
+     },
+     "rss_kb": 18477972,
+     "node": 0
+    },
+    {
+     "pid": 319622,
+     "role": "ost",
+     "addr": "172.31.31.98:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.99,
+       "sys": 8.94
+      },
+      "server": {
+       "user": 133.42999999999998,
+       "sys": 113.92000000000002
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.4899999999999807
+      }
+     },
+     "rss_kb": 751764,
+     "node": 0
+    },
+    {
+     "pid": 62316,
+     "role": "ost",
+     "addr": "172.31.31.51:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.05,
+       "sys": 9.58
+      },
+      "server": {
+       "user": 129.87000000000003,
+       "sys": 115.75000000000001
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.4799999999999898
+      }
+     },
+     "rss_kb": 751824,
+     "node": 1
+    },
+    {
+     "pid": 62317,
+     "role": "mdt",
+     "addr": "172.31.31.51:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 35.57,
+       "sys": 52.57
+      },
+      "server": {
+       "user": 198.15999999999997,
+       "sys": 185.65
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 2.3600000000000136
+      }
+     },
+     "rss_kb": 18478404,
+     "node": 1
+    },
+    {
+     "pid": 55366,
+     "role": "mdt",
+     "addr": "172.31.16.134:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 1.6500000000000001,
+       "sys": 23.490000000000002
+      },
+      "server": {
+       "user": 225.83000000000004,
+       "sys": 322.18
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 2.069999999999993
+      }
+     },
+     "rss_kb": 18478368,
+     "node": 2
+    },
+    {
+     "pid": 55367,
+     "role": "ost",
+     "addr": "172.31.16.134:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.92,
+       "sys": 9.329999999999998
+      },
+      "server": {
+       "user": 137.69000000000003,
+       "sys": 94.27
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 1.4200000000000017
+      }
+     },
+     "rss_kb": 751692,
+     "node": 2
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 18188.63,
+     "nice": 4.06,
+     "system": 11070.54,
+     "idle": 117027.28,
+     "iowait": 667.27,
+     "irq": 0.0,
+     "softirq": 3.42,
+     "steal": 2.39,
+     "cores": 48
+    },
+    "1": {
+     "user": 11560.52,
+     "nice": 4.1,
+     "system": 8225.41,
+     "idle": 127964.87,
+     "iowait": 503.06,
+     "irq": 0.0,
+     "softirq": 2.73,
+     "steal": 4.31,
+     "cores": 48
+    },
+    "2": {
+     "user": 10083.12,
+     "nice": 4.21,
+     "system": 5247.47,
+     "idle": 132800.64,
+     "iowait": 485.76,
+     "irq": 0.0,
+     "softirq": 2.6,
+     "steal": 2.14,
+     "cores": 48
+    }
+   }
+  }
+ ],
+ "profiles": {},
+ "server_endpoints_check": {
+  "ok": true,
+  "mismatches": []
+ },
+ "node_facts": [
+  {
+   "cores": 48,
+   "mem_gib": 373.7,
+   "mem_avail_gib": 359.2,
+   "nic_gbps": null,
+   "netdev": "ens5",
+   "nvme_count": 5,
+   "nvme_gib": 28339.7,
+   "numa_nodes": 1,
+   "efa_max_qp": 256,
+   "efa_max_mr": 262144,
+   "efa_max_mr_size": 103079215104,
+   "efa_devices": 1
+  },
+  {
+   "cores": 48,
+   "mem_gib": 373.7,
+   "mem_avail_gib": 359.2,
+   "nic_gbps": null,
+   "netdev": "ens5",
+   "nvme_count": 5,
+   "nvme_gib": 28339.7,
+   "numa_nodes": 1,
+   "efa_max_qp": 256,
+   "efa_max_mr": 262144,
+   "efa_max_mr_size": 103079215104,
+   "efa_devices": 1
+  },
+  {
+   "cores": 48,
+   "mem_gib": 373.7,
+   "mem_avail_gib": 359.5,
+   "nic_gbps": null,
+   "netdev": "ens5",
+   "nvme_count": 5,
+   "nvme_gib": 28339.7,
+   "numa_nodes": 1,
+   "efa_max_qp": 256,
+   "efa_max_mr": 262144,
+   "efa_max_mr_size": 103079215104,
+   "efa_devices": 1
+  }
+ ],
+ "analysis": {
+  "measured_per_op": {
+   "ior-easy-write": {
+    "ops": 645849394708.48,
+    "nodes": 3,
+    "unit": "byte",
+    "measured": 7.979504,
+    "measured_unit": "GiB/s",
+    "time_s": 75.602,
+    "cpu_s_per_op": {
+     "client": 0.0,
+     "ranks": 3.1023022029839997e-09,
+     "server_handler": 9.204178843402342e-11,
+     "server_transport": 1.100527262974096e-09,
+     "emulator": 0.0
+    },
+    "emulator_share": 0.0,
+    "kinds": {
+     "mdt": {
+      "rpcs_per_op": 6.366035230018024e-08,
+      "bytes_per_op": 1.305043105878339e-05,
+      "hot_share": 0.4364343913413596,
+      "servers": 3,
+      "cpu_us_per_req": 10.466196594916697,
+      "hold_us_per_req_hot": 3.1450433013820773,
+      "lock_stripes": 64,
+      "hot_cpu_us_per_req": 10.214077240303165
+     },
+     "ost": {
+      "rpcs_per_op": 9.536836374647652e-07,
+      "bytes_per_op": 1.0001881126784595,
+      "hot_share": 0.33335443942227766,
+      "servers": 3,
+      "cpu_us_per_req": 95.81322682064369,
+      "hold_us_per_req_hot": 0.0,
+      "lock_stripes": 1,
+      "hot_cpu_us_per_req": 95.55574218921222,
+      "tier": "file",
+      "tier_capacity": 70599598669824,
+      "direct_writes_per_op": 9.536836374647652e-07
+     }
+    },
+    "missing_data": [],
+    "fuse": {
+     "reqs_per_op": 0.0,
+     "mix_per_op": {},
+     "client_cpu_us_per_req": 0.0,
+     "writes_per_op": 0.0
+    },
+    "host_busy": 0.19687182503609424,
+    "host_softirq_share": 0.0001955618328489553
+   }
+  },
+  "profile": {
+   "nodes": 3,
+   "cores": 48,
+   "cpu_speed": 1.0,
+   "nic_gbps": 100,
+   "ram_gib": 373.7,
+   "ranks_per_node": 32,
+   "client_threads": 16,
+   "rtt_us": 6.0,
+   "rdma_msg_cpu_us": 2.0,
+   "memcpy_gb_s": 10.0,
+   "cpu_util": 0.85,
+   "nic_eff": 0.85,
+   "mem_usable": 0.6,
+   "fuse_mount_kops": 150.0,
+   "fuse_mount_gib_s": 4.0,
+   "fuse_req_overhead_us": 25.0,
+   "lock_convoy": 1.5,
+   "nvme_gib": 28339.7,
+   "nvme_gib_s": 12.5,
+   "name": "these hosts",
+   "intercept": true
+  },
+  "projection": {
+   "phases": {
+    "ior-easy-write": {
+     "value": 26.260964268609683,
+     "unit": "GiB/s",
+     "bottleneck": "latency",
+     "next_limit": {
+      "name": "cpu_cluster",
+      "value": 33.542868772128756
+     },
+     "limits": {
+      "cpu_cluster": 33.542868772128756,
+      "mdt_lock": 137500.15498547888,
+      "cpu_hot_node": 33.542868772128756,
+      "client_threads": 446.58678274738804,
+      "nic": 44.52886059880257,
+      "latency": 26.260964268609683,
+      "nvme_capacity": 212.54775,
+      "nvme_bw": 37.5
+     }
+    }
+   },
+   "bw_gib_s": 26.26096426860969,
+   "md_kiops": 0.0,
+   "score": 0.0
+  },
+  "score_band": {
+   "pessimistic": 0.0,
+   "optimistic": 0.0
+  },
+  "sensitivity": {
+   "fuse_mount_kops": [
+    0.0,
+    0.0
+   ],
+   "fuse_mount_gib_s": [
+    0.0,
+    0.0
+   ],
+   "fuse_req_overhead_us": [
+    0.0,
+    0.0
+   ],
+   "nvme_gib_s": [
+    0.0,
+    0.0
+   ],
+   "lock_convoy": [
+    0.0,
+    0.0
+   ],
+   "rdma_msg_cpu_us": [
+    0.0,
+    0.0
+   ],
+   "cpu_speed": [
+    0.0,
+    0.0
+   ],
+   "rtt_us": [
+    0.0,
+    0.0
+   ]
+  },
+  "scenarios": [
+   {
+    "key": "as_is",
+    "text": "as measured, valid 300 s run",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   },
+   {
+    "key": "dir_sharding",
+    "text": "+ one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   },
+   {
+    "key": "parallel_writes",
+    "text": "+ FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   },
+   {
+    "key": "fuse_uring",
+    "text": "+ FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   },
+   {
+    "key": "intercept",
+    "text": "+ the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   },
+   {
+    "key": "one_sided",
+    "text": "+ one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   },
+   {
+    "key": "nvme_tier",
+    "text": "+ the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)",
+    "score": 0.0,
+    "bw_gib_s": 26.26096426860969,
+    "md_kiops": 0.0,
+    "bottlenecks": {
+     "ior-easy-write": "latency"
+    }
+   }
+  ],
+  "vs_weka": {
+   "score_ratio": null,
+   "bw_ratio": 1.2672801980763637,
+   "md_ratio": null
+  }
+ },
+ "submission": {
+  "dir": "/root/rocepool/.bench_cache/io500_run/submission",
+  "tarball": "/root/rocepool/.bench_cache/io500_run/submission.tgz",
+  "verify_ok": false,
+  "verify_hashes_ok": false,
+  "verify_tail": "version         = io500-sc26_v4",
+  "system_information": false,
+  "io500_version": "io500-sc26_v4",
+  "io500_pristine": true
+ },
+ "tier_fragmentation": {
+  "node0": "/nvmedata/rocepool_ost_0.tier: 26 extents found",
+  "node1": "/nvmedata/rocepool_ost_1.tier: 26 extents found",
+  "node2": "/nvmedata/rocepool_ost_2.tier: 26 extents found"
+ }
+}

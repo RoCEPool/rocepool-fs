@@ -1,0 +1,1589 @@
+{
+ "config": {
+  "workload": "md,md_shared,data",
+  "ladder": "1,10,50,100,200,500",
+  "threads_per_proc": 10,
+  "duration": 20.0,
+  "attr_ttl": 0.0,
+  "file_bytes": 1048576,
+  "mdts": 2,
+  "osts": 4,
+  "batcher_workers": 4,
+  "batcher_per_peer": 2,
+  "server_env": {},
+  "gdb_servers": false,
+  "core_dumps": false,
+  "mem_probe_at": [],
+  "python_servers": false,
+  "log_dir": "/tmp/stress_logs",
+  "report": "/root/rocepool/onsite_stress.json"
+ },
+ "steps": [
+  {
+   "clients": 1,
+   "workload": "md",
+   "ops_ok": 162999,
+   "ops_err": 0,
+   "ops_per_s": 8149.9,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 0.1,
+     "p99": 0.3,
+     "max": 0.3
+    },
+    "stat": {
+     "p50": 0.1,
+     "p99": 0.2,
+     "max": 0.2
+    },
+    "unlink": {
+     "p50": 0.1,
+     "p99": 0.2,
+     "max": 0.3
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 751.8,
+      "peak_fds": 8,
+      "cpu_pct": 188.0
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 122.2
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.9,
+      "peak_fds": 7,
+      "cpu_pct": 122.1
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 365824.0,
+    "peak_loadavg1": 7.96
+   },
+   "ops_per_second_timeline": [
+    7944,
+    7945,
+    7952,
+    7996,
+    7968,
+    7969,
+    7964,
+    7968,
+    7944,
+    7963,
+    7967,
+    7961,
+    8010,
+    7989,
+    7996,
+    7983,
+    7974,
+    7953,
+    7992,
+    7992
+   ]
+  },
+  {
+   "clients": 10,
+   "workload": "md",
+   "ops_ok": 227805,
+   "ops_err": 0,
+   "ops_per_s": 11390.2,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 1.0,
+     "p99": 2.2,
+     "max": 3.0
+    },
+    "stat": {
+     "p50": 0.5,
+     "p99": 1.4,
+     "max": 2.1
+    },
+    "unlink": {
+     "p50": 1.0,
+     "p99": 2.0,
+     "max": 3.0
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 752.1,
+      "peak_fds": 17,
+      "cpu_pct": 221.9
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 122.4
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 122.1
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 365674.0,
+    "peak_loadavg1": 9.52
+   },
+   "ops_per_second_timeline": [
+    5959,
+    11557,
+    11617,
+    11671,
+    11557,
+    11007,
+    10335,
+    10929,
+    10841,
+    10837,
+    11335,
+    10951,
+    10883,
+    11085,
+    11110,
+    10798,
+    11025,
+    11229,
+    11228,
+    11134
+   ]
+  },
+  {
+   "clients": 50,
+   "workload": "md",
+   "ops_ok": 822489,
+   "ops_err": 0,
+   "ops_per_s": 41124.4,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 1.4,
+     "p99": 3.4,
+     "max": 5.9
+    },
+    "stat": {
+     "p50": 0.7,
+     "p99": 2.2,
+     "max": 4.2
+    },
+    "unlink": {
+     "p50": 1.4,
+     "p99": 3.4,
+     "max": 6.6
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 753.0,
+      "peak_fds": 57,
+      "cpu_pct": 514.9
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 118.0
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 118.2
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 365488.0,
+    "peak_loadavg1": 14.14
+   },
+   "ops_per_second_timeline": [
+    29369,
+    40193,
+    40245,
+    40197,
+    40184,
+    40117,
+    40144,
+    40204,
+    40183,
+    40143,
+    39797,
+    39986,
+    40050,
+    40017,
+    40148,
+    40090,
+    40175,
+    40144,
+    40136,
+    40116
+   ]
+  },
+  {
+   "clients": 100,
+   "workload": "md",
+   "ops_ok": 1284405,
+   "ops_err": 0,
+   "ops_per_s": 64220.2,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 1.9,
+     "p99": 3.5,
+     "max": 10.7
+    },
+    "stat": {
+     "p50": 0.9,
+     "p99": 2.2,
+     "max": 8.4
+    },
+    "unlink": {
+     "p50": 1.9,
+     "p99": 3.5,
+     "max": 7.7
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 753.4,
+      "peak_fds": 107,
+      "cpu_pct": 379.4
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 122.0
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 122.0
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 365144.0,
+    "peak_loadavg1": 19.49
+   },
+   "ops_per_second_timeline": [
+    42515,
+    62506,
+    62647,
+    62837,
+    62615,
+    62613,
+    62717,
+    62833,
+    62764,
+    62612,
+    62802,
+    62648,
+    62491,
+    62893,
+    62836,
+    62502,
+    62695,
+    62306,
+    62661,
+    62634
+   ]
+  },
+  {
+   "clients": 200,
+   "workload": "md",
+   "ops_ok": 1596258,
+   "ops_err": 0,
+   "ops_per_s": 79812.9,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 3.0,
+     "p99": 5.7,
+     "max": 15.9
+    },
+    "stat": {
+     "p50": 1.5,
+     "p99": 3.4,
+     "max": 10.8
+    },
+    "unlink": {
+     "p50": 3.0,
+     "p99": 5.6,
+     "max": 12.4
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 754.2,
+      "peak_fds": 207,
+      "cpu_pct": 290.4
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 118.3
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 119.0
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 363560.0,
+    "peak_loadavg1": 27.88
+   },
+   "ops_per_second_timeline": [
+    66708,
+    77394,
+    78341,
+    77890,
+    78035,
+    78038,
+    77751,
+    77642,
+    77711,
+    78381,
+    77751,
+    78740,
+    77609,
+    77577,
+    77342,
+    78258,
+    78054,
+    78135,
+    78022,
+    78004
+   ]
+  },
+  {
+   "clients": 500,
+   "workload": "md",
+   "ops_ok": 1659135,
+   "ops_err": 0,
+   "ops_per_s": 82956.8,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 7.0,
+     "p99": 17.9,
+     "max": 32.5
+    },
+    "stat": {
+     "p50": 3.4,
+     "p99": 11.3,
+     "max": 39.8
+    },
+    "unlink": {
+     "p50": 7.0,
+     "p99": 17.9,
+     "max": 41.5
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 756.3,
+      "peak_fds": 507,
+      "cpu_pct": 215.0
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 114.8
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 114.6
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 354926.0,
+    "peak_loadavg1": 47.13
+   },
+   "ops_per_second_timeline": [
+    80839,
+    80753,
+    80912,
+    80954,
+    80422,
+    80977,
+    81113,
+    80872,
+    81254,
+    81177,
+    80887,
+    80844,
+    81415,
+    81354,
+    81186,
+    81844,
+    81066,
+    80359,
+    80167,
+    80726
+   ]
+  },
+  {
+   "clients": 1,
+   "workload": "md_shared",
+   "ops_ok": 163275,
+   "ops_err": 0,
+   "ops_per_s": 8163.8,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 0.1,
+     "p99": 0.3,
+     "max": 0.6
+    },
+    "stat": {
+     "p50": 0.1,
+     "p99": 0.2,
+     "max": 0.2
+    },
+    "unlink": {
+     "p50": 0.1,
+     "p99": 0.2,
+     "max": 0.5
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 751.8,
+      "peak_fds": 8,
+      "cpu_pct": 187.4
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 118.9
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 119.0
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 366522.0,
+    "peak_loadavg1": 37.69
+   },
+   "ops_per_second_timeline": [
+    5790,
+    8004,
+    8063,
+    8035,
+    8071,
+    8059,
+    8058,
+    8048,
+    8032,
+    7964,
+    7958,
+    7977,
+    7990,
+    8014,
+    7955,
+    7998,
+    7956,
+    7957,
+    7955,
+    8013
+   ]
+  },
+  {
+   "clients": 10,
+   "workload": "md_shared",
+   "ops_ok": 230751,
+   "ops_err": 0,
+   "ops_per_s": 11537.5,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 1.0,
+     "p99": 1.9,
+     "max": 2.8
+    },
+    "stat": {
+     "p50": 0.5,
+     "p99": 1.1,
+     "max": 2.2
+    },
+    "unlink": {
+     "p50": 1.0,
+     "p99": 2.0,
+     "max": 2.7
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 752.0,
+      "peak_fds": 17,
+      "cpu_pct": 176.0
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 119.9
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 120.0
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 366389.0,
+    "peak_loadavg1": 25.25
+   },
+   "ops_per_second_timeline": [
+    11465,
+    11509,
+    11418,
+    11398,
+    11277,
+    11320,
+    11100,
+    11146,
+    11495,
+    11398,
+    11298,
+    11043,
+    11069,
+    11391,
+    11522,
+    11571,
+    11363,
+    10707,
+    10768,
+    10906
+   ]
+  },
+  {
+   "clients": 50,
+   "workload": "md_shared",
+   "ops_ok": 823782,
+   "ops_err": 0,
+   "ops_per_s": 41189.1,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 1.4,
+     "p99": 3.5,
+     "max": 6.0
+    },
+    "stat": {
+     "p50": 0.7,
+     "p99": 2.3,
+     "max": 5.0
+    },
+    "unlink": {
+     "p50": 1.4,
+     "p99": 3.4,
+     "max": 6.0
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 752.6,
+      "peak_fds": 57,
+      "cpu_pct": 472.3
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 121.2
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 120.7
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 365869.0,
+    "peak_loadavg1": 21.39
+   },
+   "ops_per_second_timeline": [
+    40036,
+    40085,
+    40155,
+    40130,
+    40181,
+    40175,
+    40183,
+    40173,
+    40222,
+    40264,
+    40265,
+    40054,
+    40255,
+    40227,
+    40234,
+    40260,
+    40208,
+    40193,
+    40232,
+    40204
+   ]
+  },
+  {
+   "clients": 100,
+   "workload": "md_shared",
+   "ops_ok": 1327305,
+   "ops_err": 0,
+   "ops_per_s": 66365.2,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 1.8,
+     "p99": 3.8,
+     "max": 21.2
+    },
+    "stat": {
+     "p50": 0.9,
+     "p99": 2.4,
+     "max": 20.4
+    },
+    "unlink": {
+     "p50": 1.8,
+     "p99": 3.8,
+     "max": 13.9
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 752.7,
+      "peak_fds": 107,
+      "cpu_pct": 402.1
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 121.3
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.7,
+      "peak_fds": 7,
+      "cpu_pct": 121.2
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 365112.0,
+    "peak_loadavg1": 23.68
+   },
+   "ops_per_second_timeline": [
+    63918,
+    64961,
+    64914,
+    64878,
+    64856,
+    64827,
+    64866,
+    64880,
+    64852,
+    64971,
+    64493,
+    64853,
+    65025,
+    64852,
+    64859,
+    64816,
+    64759,
+    64893,
+    64815,
+    64941
+   ]
+  },
+  {
+   "clients": 200,
+   "workload": "md_shared",
+   "ops_ok": 1750986,
+   "ops_err": 0,
+   "ops_per_s": 87549.3,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 2.7,
+     "p99": 5.2,
+     "max": 24.7
+    },
+    "stat": {
+     "p50": 1.4,
+     "p99": 3.3,
+     "max": 20.6
+    },
+    "unlink": {
+     "p50": 2.8,
+     "p99": 5.4,
+     "max": 21.7
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 752.8,
+      "peak_fds": 207,
+      "cpu_pct": 294.9
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 117.5
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 117.6
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 363591.0,
+    "peak_loadavg1": 33.14
+   },
+   "ops_per_second_timeline": [
+    43910,
+    84982,
+    85174,
+    85273,
+    85493,
+    85602,
+    85696,
+    85715,
+    85801,
+    85337,
+    85512,
+    85533,
+    85434,
+    86006,
+    85944,
+    85200,
+    85022,
+    85818,
+    85858,
+    85321
+   ]
+  },
+  {
+   "clients": 500,
+   "workload": "md_shared",
+   "ops_ok": 1923312,
+   "ops_err": 0,
+   "ops_per_s": 96165.6,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "create": {
+     "p50": 5.7,
+     "p99": 15.9,
+     "max": 67.7
+    },
+    "stat": {
+     "p50": 2.9,
+     "p99": 10.5,
+     "max": 41.2
+    },
+    "unlink": {
+     "p50": 6.0,
+     "p99": 16.3,
+     "max": 43.6
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 752.8,
+      "peak_fds": 507,
+      "cpu_pct": 202.2
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 108.6
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 495.8,
+      "peak_fds": 7,
+      "cpu_pct": 108.5
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 354178.0,
+    "peak_loadavg1": 62.88
+   },
+   "ops_per_second_timeline": [
+    93399,
+    94131,
+    95111,
+    93800,
+    91861,
+    93911,
+    93393,
+    94133,
+    95489,
+    94305,
+    93878,
+    94010,
+    93949,
+    94333,
+    94465,
+    94127,
+    94216,
+    94429,
+    93351,
+    94079
+   ]
+  },
+  {
+   "clients": 1,
+   "workload": "data",
+   "ops_ok": 10842,
+   "ops_err": 0,
+   "ops_per_s": 542.1,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "write": {
+     "p50": 3.1,
+     "p99": 3.6,
+     "max": 73.9
+    },
+    "read": {
+     "p50": 2.1,
+     "p99": 2.3,
+     "max": 2.5
+    },
+    "unlink": {
+     "p50": 0.4,
+     "p99": 0.6,
+     "max": 0.7
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 751.8,
+      "peak_fds": 8,
+      "cpu_pct": 129.8
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 561.2,
+      "peak_fds": 8,
+      "cpu_pct": 123.6
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 561.2,
+      "peak_fds": 8,
+      "cpu_pct": 124.0
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 366348.0,
+    "peak_loadavg1": 50.26
+   },
+   "ops_per_second_timeline": [
+    534,
+    534,
+    532,
+    530,
+    532,
+    533,
+    533,
+    535,
+    532,
+    534,
+    533,
+    532,
+    534,
+    534,
+    536,
+    529,
+    532,
+    533,
+    533,
+    531
+   ]
+  },
+  {
+   "clients": 10,
+   "workload": "data",
+   "ops_ok": 27990,
+   "ops_err": 0,
+   "ops_per_s": 1399.5,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "write": {
+     "p50": 14.1,
+     "p99": 19.1,
+     "max": 113.8
+    },
+    "read": {
+     "p50": 4.5,
+     "p99": 7.7,
+     "max": 55.7
+    },
+    "unlink": {
+     "p50": 3.0,
+     "p99": 6.4,
+     "max": 8.8
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 751.8,
+      "peak_fds": 17,
+      "cpu_pct": 144.3
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 567.2,
+      "peak_fds": 17,
+      "cpu_pct": 131.5
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 568.1,
+      "peak_fds": 17,
+      "cpu_pct": 132.2
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 366256.0,
+    "peak_loadavg1": 35.16
+   },
+   "ops_per_second_timeline": [
+    857,
+    1433,
+    1412,
+    1375,
+    1375,
+    1368,
+    1364,
+    1370,
+    1353,
+    1368,
+    1377,
+    1372,
+    1384,
+    1351,
+    1362,
+    1378,
+    1360,
+    1359,
+    1349,
+    1361
+   ]
+  },
+  {
+   "clients": 50,
+   "workload": "data",
+   "ops_ok": 99936,
+   "ops_err": 0,
+   "ops_per_s": 4996.8,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "write": {
+     "p50": 19.6,
+     "p99": 27.6,
+     "max": 123.7
+    },
+    "read": {
+     "p50": 6.3,
+     "p99": 11.2,
+     "max": 51.9
+    },
+    "unlink": {
+     "p50": 4.2,
+     "p99": 9.2,
+     "max": 41.0
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 753.1,
+      "peak_fds": 57,
+      "cpu_pct": 223.0
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 639.6,
+      "peak_fds": 57,
+      "cpu_pct": 169.2
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 639.5,
+      "peak_fds": 57,
+      "cpu_pct": 169.9
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 364883.0,
+    "peak_loadavg1": 25.18
+   },
+   "ops_per_second_timeline": [
+    3509,
+    4916,
+    4825,
+    4912,
+    4894,
+    4904,
+    4908,
+    4911,
+    4913,
+    4897,
+    4906,
+    4942,
+    4908,
+    4910,
+    4905,
+    4897,
+    4890,
+    4906,
+    4908,
+    4902
+   ]
+  },
+  {
+   "clients": 100,
+   "workload": "data",
+   "ops_ok": 156564,
+   "ops_err": 0,
+   "ops_per_s": 7828.2,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "write": {
+     "p50": 24.9,
+     "p99": 36.3,
+     "max": 217.2
+    },
+    "read": {
+     "p50": 8.0,
+     "p99": 14.4,
+     "max": 135.2
+    },
+    "unlink": {
+     "p50": 5.4,
+     "p99": 11.4,
+     "max": 111.4
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 753.4,
+      "peak_fds": 107,
+      "cpu_pct": 306.7
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 712.9,
+      "peak_fds": 107,
+      "cpu_pct": 177.8
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 777.9,
+      "peak_fds": 107,
+      "cpu_pct": 178.0
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 363207.0,
+    "peak_loadavg1": 25.25
+   },
+   "ops_per_second_timeline": [
+    3566,
+    7644,
+    7800,
+    7678,
+    7775,
+    7743,
+    7706,
+    7761,
+    7735,
+    7754,
+    7732,
+    7754,
+    7694,
+    7759,
+    7755,
+    7641,
+    7677,
+    7582,
+    7677,
+    7656
+   ]
+  },
+  {
+   "clients": 200,
+   "workload": "data",
+   "ops_ok": 195792,
+   "ops_err": 0,
+   "ops_per_s": 9789.6,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "write": {
+     "p50": 39.4,
+     "p99": 63.9,
+     "max": 360.7
+    },
+    "read": {
+     "p50": 12.4,
+     "p99": 25.2,
+     "max": 264.4
+    },
+    "unlink": {
+     "p50": 8.4,
+     "p99": 19.2,
+     "max": 222.6
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 754.1,
+      "peak_fds": 207,
+      "cpu_pct": 302.6
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 991.4,
+      "peak_fds": 207,
+      "cpu_pct": 166.3
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 996.4,
+      "peak_fds": 207,
+      "cpu_pct": 166.1
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 359865.0,
+    "peak_loadavg1": 32.28
+   },
+   "ops_per_second_timeline": [
+    1612,
+    9489,
+    9808,
+    9788,
+    9946,
+    9735,
+    9814,
+    9747,
+    9713,
+    9675,
+    9662,
+    9743,
+    9651,
+    9671,
+    9736,
+    9744,
+    9730,
+    9726,
+    9733,
+    9742
+   ]
+  },
+  {
+   "clients": 500,
+   "workload": "data",
+   "ops_ok": 196530,
+   "ops_err": 0,
+   "ops_per_s": 9826.5,
+   "error_rate": 0.0,
+   "errors_top": {},
+   "hung_clients": 0,
+   "failed_workers": 0,
+   "setup_errors": 0,
+   "setup_error_sample": [],
+   "dead_servers": [],
+   "dead_detail": {},
+   "mem_probes": {
+    "mdt0@172.31.31.98:19901": [],
+    "mdt1@172.31.31.51:19902": [],
+    "ost0@172.31.31.98:19951": [],
+    "ost1@172.31.31.51:19952": [],
+    "ost2@172.31.31.98:19953": [],
+    "ost3@172.31.31.51:19954": []
+   },
+   "latency_ms": {
+    "write": {
+     "p50": 95.9,
+     "p99": 269.5,
+     "max": 711.1
+    },
+    "read": {
+     "p50": 28.8,
+     "p99": 80.8,
+     "max": 506.7
+    },
+    "unlink": {
+     "p50": 21.1,
+     "p99": 63.4,
+     "max": 510.1
+    }
+   },
+   "resources": {
+    "servers": {
+     "mdt0@172.31.31.98:19901": {
+      "peak_threads": 14,
+      "peak_rss_mb": 756.3,
+      "peak_fds": 507,
+      "cpu_pct": 207.1
+     },
+     "ost0@172.31.31.98:19951": {
+      "peak_threads": 14,
+      "peak_rss_mb": 1422.7,
+      "peak_fds": 507,
+      "cpu_pct": 136.5
+     },
+     "ost2@172.31.31.98:19953": {
+      "peak_threads": 14,
+      "peak_rss_mb": 1499.8,
+      "peak_fds": 507,
+      "cpu_pct": 136.1
+     }
+    },
+    "ns": {},
+    "min_mem_available_mb": 346960.0,
+    "peak_loadavg1": 54.75
+   },
+   "ops_per_second_timeline": [
+    2460,
+    7536,
+    9966,
+    9906,
+    9965,
+    9829,
+    9919,
+    9969,
+    10053,
+    9923,
+    9964,
+    9859,
+    9921,
+    9839,
+    9838,
+    9940,
+    9858,
+    9903,
+    9779,
+    9812
+   ]
+  }
+ ]
+}

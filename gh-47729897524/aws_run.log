@@ -1,0 +1,179 @@
+[aws 01:34:55] account 243478201880 as arn:aws:iam::243478201880:user/rocepool-ci, region us-east-2
+[aws 01:34:56] 3 x i3en.12xlarge: 48 vCPU, 384 GiB, 50 Gigabit, NVMe 30000 GB, EFA yes
+[aws 01:34:57] vCPU quota 500 >= 144 needed (instances already running count against it too)
+[aws 01:35:07] no i3en.12xlarge capacity in us-east-2a: trying the next
+[aws 01:35:08] launched i-06ba6c7d9adf157ed, i-097a424c6e43eec6d, i-01dc4a3d99ad594ef
+[aws 01:36:10] running: 3.23.85.52 (172.31.31.98), 3.143.221.141 (172.31.31.51), 18.191.37.37 (172.31.16.134)
+[aws 01:38:47] 3.23.85.52: ready (efa)
+[aws 01:38:48] 3.143.221.141: ready (efa)
+[aws 01:39:52] 18.191.37.37: ready (efa)
+[aws 01:39:56] run.sh started on 3.23.85.52 (3 hosts); following its progress
+  | == rocepool 20261017a run Mon Dec  7 01:39:56 UTC 2026 ==
+  | == 1/4 依赖
+  | == 2/4 编译 + 自检
+  |    模拟器版库、FUSE 客户端、拦截库、KV 库：已编译
+  | == 集群节点：root 免密登录、主机名
+  |    本机：<this host>；其余 2 台
+  |    节点就绪：root@172.31.31.51=172.31.31.51,root@172.31.16.134=172.31.16.134
+  | == 3/4 运行
+  |    节点：本机 + root@172.31.31.51=172.31.31.51,root@172.31.16.134=172.31.16.134
+  |    网卡：RoCE -> verbs 传输后端
+  | [PASS]   kernel   7.0.0-1021-aws: fork() is safe with registered memory
+  | [PASS]   memlock  locked-memory limit 47834 MiB >= 2560 MiB needed
+  | [PASS]   power    governor n/a, no deep idle states enabled
+  | [PASS]   device   1 AWS EFA device(s): rdmap0s27 -- the ofi (libfabric) transport backend
+  | [PASS]   ip       172.31.31.98: the bootstrap/control address (data goes over rdmap0s27)
+  | [PASS]   libfabric libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)
+  | [WARN]   rdma_read i3en.12xlarge: not known to do EFA RDMA read in hardware (Nitro v4+ does); libfabric emulates reads with the target's CPU -- correct, slower one-sided reads; the client probe in tools/io500_run.py decides between one-sided and RPC reads
+  | [PASS]   lossless EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure
+  | [PASS]   tuning   48 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)
+  | [WARN] preflight  rdmap0s27 port None (None) ip 172.31.31.98; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 48 deep idle states (exit latency > 20 us) (until reboot)']
+  | [ ... ] peers      checking root@172.31.31.51, root@172.31.16.134 (SSH, root, RoCE IP, hostname)
+  | [PASS] peers      local: ip-172-31-31-98 172.31.31.98; root@172.31.31.51: ip-172-31-31-51 172.31.31.51; root@172.31.16.134: ip-172-31-16-134 172.31.16.134
+  | [PASS] build      [build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [PASS] transport  pooling, stale-connection recovery, drain, SRQ back-pressure, bounded registration, native OST/MDT parity + CAS atomicity over 172.31.31.98 (90.5s)
+  | [ ... ] spin       measuring the completion busy-poll on this NIC (about 30 s)
+[aws 01:42:36] progress written back: aws_run.out
+  | [PASS] spin       ROCE_POLL_SPIN_US=50 (measured: 0 us: 1 thr 16054/s p50 62 us, 8 thr 29258/s; 20 us: 1 thr 12402/s p50 81 us, 8 thr 24814/s; 50 us: 1 thr 27724/s p50 36 us, 8 thr 39610/s; 100 us: 1 thr 27826/s p50 36 us, 8 thr 41204/s; 200 us: 1 thr 27775/s p50 36 us, 8 thr 40999/s; 400 us: 1 thr 27612/s p50 36 us, 8 thr 40814/s)
+  | [ ... ] peer       copying this tree to root@172.31.31.51:/tmp/rocepool_onsite, then its preflight and build
+  | [WARN] peer       root@172.31.31.51: rdmap0s27 172.31.31.51; env {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; failing: none
+  | [PASS] peer-build e> for the SPDK backend)
+  | [build] built /tmp/rocepool_onsite/roce/native/libroce_transport.so
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-fuse (native FUSE client)
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-agent (per-node MDT agent)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_intercept.so (LD_PRELOAD interception client)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [ ... ] functional smoke / pool / mpi / hpc / stream phases over RoCE (a few minutes)
+  | [PASS] functional [PASS] smoke [PASS] pool [PASS] mpi [PASS] hpc [PASS] stream
+  | [ ... ] bench      concurrency ladder 1,10,50,100,200,500 clients (md, md_shared, data)
+[aws 01:45:16] progress written back: aws_run.out
+[aws 01:47:53] progress written back: aws_run.out
+[aws 01:50:32] progress written back: aws_run.out
+[aws 01:53:10] progress written back: aws_run.out
+  | [PASS] bench      N=   1 md        ok/s=  8149.9 err=  0.0% p99max=     0.3ms srv_threads=  14 srv_fds=    8 TIME_WAIT=     0 listen_ovf=    0 hung=0 dead=[]
+  | [ ... ] ior        IOR + mdtest through the native FUSE client (builds MPI/IOR from deps/ the first time)
+[aws 01:55:49] progress written back: aws_run.out
+  | [PASS] ior        [deps] mpich: unpacked the bundled mpich-4.2.3-ch3.tar.xz
+  | [deps] ior: unpacked the bundled ior-49b11cc.tar.xz
+  | [PASS] shared_1m        write    66.27 MiB/s (  1068.2 IOPS)   read  1069.09 MiB/s ( 1219.32 IOPS)
+  | [PASS] shared_64k       write   363.37 MiB/s (  8245.0 IOPS)   read  1129.63 MiB/s ( 21320.0 IOPS)
+  | [PASS] fpp_1m           write  1183.45 MiB/s (  4193.0 IOPS)   read  1872.25 MiB/s (  2022.2 IOPS)
+  | [PASS] shared_4m_large  write   869.99 MiB/s (  217.94 IOPS)   read  1649.27 MiB/s (  475.24 IOPS)
+  | [PASS] fpp_256k         write   506.89 MiB/s (  9969.0 IOPS)   read  1732.15 MiB/s (  7314.0 IOPS)
+  | [PASS] mdtest           File creation=6,660/s  File stat=1,012,505/s  File read=81,566/s  File removal=15,460/s  Tree creation=2,883/s  Tree removal=3,676/s
+  | [ ... ] ior_hard   IO500's hard pair: ior-hard + mdtest-hard
+  | [PASS] ior_hard   [PASS] ior_hard         write   152.03 MiB/s (  6791.0 IOPS)   read   349.66 MiB/s (  8418.0 IOPS)
+  | [PASS] mdtest           File creation=5,722/s  File stat=303,276/s  File read=23,390/s  File removal=15,482/s  Tree creation=4,049/s  Tree removal=2,747/s
+  | [ ... ] kv         native KV API vs the Python client
+[aws 01:58:28] progress written back: aws_run.out
+  | [PASS] kv         {"client": "native", "mode": "get", "threads": 1, "value_bytes": 64, "ops_per_s": 16950.8, "p50_us": 44.1, "p99_us": 139.9, "rpcs": 170508}
+  | [ ... ] gds        GPUs and GPUDirect Storage streaming into GPU memory
+  | [PASS] gds        no NVIDIA GPU on this host: nothing to stream into (GPUDirect path covered by tests/test_gds.py)
+  | [ ... ] kvcache    KV-cache reuse: prefix lookup + load into GPU memory, TTFT
+[aws 02:01:06] progress written back: aws_run.out
+[aws 02:03:44] progress written back: aws_run.out
+[aws 02:06:22] progress written back: aws_run.out
+[aws 02:09:00] progress written back: aws_run.out
+  | [PASS] kvcache    llama3-70b, 6144 of 8192 tokens cached (1920 MiB KV): host load p50 3248.6 ms (2.3 GB/s, block keys) -> TTFT 5102.3 ms vs 7414.8 ms recomputed (x1.45, prefill estimated)
+  | [ ... ] cluster-prep MPI + IO500 (built from deps/ the first time: ~10 min), then this tree and those builds to every peer, their preflight and build
+  | [deps] io500: unpacked the bundled io500-sc26.tar.xz
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |                                     ^
+  |                  from ior.c:15:
+  |     inlined from ‘GetPlatformName’ at ior.c:591:9:
+  |    30 |   return __builtin___sprintf_chk (__s, __USE_FORTIFY_LEVEL - 1,
+  |       |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    31 |                                   __glibc_objsize (__s), __fmt,
+  |       |                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    32 |                                   __va_arg_pack ());
+  |       |                                   ~~~~~~~~~~~~~~~~~
+  | [io500] built io500-sc26_v4 (IOR e4e457852b2f, pfind 27427343bb66)
+  | [WARN] cluster-prep root@172.31.31.51: copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight WARN (rdmap0s27 172.31.31.51)
+  | [PASS] nvme-preflight local: tier file:/nvmedata/rocepool_ost_{n}.tier:21921 (O_DIRECT write 2515 MiB/s); P2P memory none
+  | [ ... ] config-1-base IO500 configuration base (1/8): the SC26 configuration: create then write, OST commits one by one; 60 s per write phase
+[aws 02:11:39] progress written back: aws_run.out
+[aws 02:14:18] progress written back: aws_run.out
+  | [FAIL] config-1-base w  12.79 GiB/s, md   672.2 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |        92.7  (bw  12.79 GiB/s, md   672.2 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |        92.7  (bw  12.79 GiB/s, md   672.2 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |        92.7  (bw  12.79 GiB/s, md   672.2 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |        92.7  (bw  12.79 GiB/s, md   672.2 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |        92.7  (bw  12.79 GiB/s, md   672.2 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-2-dc IO500 configuration dc (2/8): deferred create (create_write, #104); 60 s per write phase
+[aws 02:16:58] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-2-dc (bw  26.17 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.17 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.17 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.17 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.17 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.17 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-3-async IO500 configuration async (3/8): OST stripe writes durable at fsync/close (#107); 60 s per write phase
+[aws 02:19:36] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-3-async   26.66 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.66 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.66 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.66 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.66 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.66 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-4-dcasync IO500 configuration dcasync (4/8): deferred create and OST async together (#104 + #107); 60 s per write phase
+[aws 02:22:16] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 02:24:55] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-4-dcasync 26.54 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.54 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.54 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.54 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.54 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.54 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-5-log4 IO500 configuration log4 (5/8): the OST log as before #53: calibrated (direct, several commits in flight); 60 s per write phase
+[aws 02:27:34] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-5-log4 w  26.22 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.22 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.22 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.22 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.22 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.22 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-6-nopipe IO500 configuration nopipe (6/8): OFI server waits as before #81/#109: one pull at a time, large replies and tier reads in the endpoint's thread; 60 s per write phase
+[aws 02:30:13] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-6-nopipe  26.26 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.26 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.26 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.26 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.26 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.26 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-7-agent IO500 configuration agent (7/8): node agent batching small-file writes (#106; implies deferred create); 60 s per write phase
+[aws 02:32:53] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-7-agent   26.27 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.27 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.27 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.27 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.27 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.27 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [ ... ] config-8-base IO500 configuration base (8/8): the SC26 configuration: create then write, OST commits one by one; 60 s per write phase
+[aws 02:35:32] progress written back: aws_run.out, onsite_configs_progress.json
+  | [FAIL] config-8-base w  26.20 GiB/s, md     0.0 kIOPS)  + one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)
+  |         0.0  (bw  26.20 GiB/s, md     0.0 kIOPS)  + FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file
+  |         0.0  (bw  26.20 GiB/s, md     0.0 kIOPS)  + FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.20 GiB/s, md     0.0 kIOPS)  + the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)
+  |         0.0  (bw  26.20 GiB/s, md     0.0 kIOPS)  + one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)
+  |         0.0  (bw  26.20 GiB/s, md     0.0 kIOPS)  + the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)
+  | [WARN] configs        base (2 run(s)): score None
+  |       dc (1 run(s)): score None | vs base: ior-easy-write x0.997
+  |    async (1 run(s)): score None | vs base: ior-easy-write x0.986
+  |     log4 (1 run(s)): score None | vs base: ior-easy-write x1.007
+  |    agent (1 run(s)): score None | vs base: ior-easy-write x1.014
+  | verdict: FAIL   report: onsite_report.json
+  | == 4/4 完成（rc=1）：onsite_report.json 
+  |    base     runs 2  score None
+  |    dc       runs 1  score None
+  |    async    runs 1  score None
+  |    dcasync  runs 1  score None
+  |    log4     runs 1  score None
+  |    nopipe   runs 1  score None
+  |    agent    runs 1  score None
+  | == 结果包：/root/rocepool/rocepool-results-ip-172-31-31-98-20261207-023549.tar.gz（把这个文件发回来即可）
+[aws 02:36:26] reports in aws_runs/gh-47729897524/: onsite_report.json, run.log, aws_run.out, onsite_crossover.json, onsite_stress.json, onsite_ior.json, onsite_ior_hard.json, onsite_kv.json, onsite_gds.json, onsite_kvcache.json, onsite_config_1_base.json, onsite_config_2_dc.json, onsite_config_3_async.json, onsite_config_4_dcasync.json, onsite_config_5_log4.json, onsite_config_6_nopipe.json, onsite_config_7_agent.json, onsite_config_8_base.json, onsite_configs.json, onsite_configs_progress.json, host0_kernel.txt, host1_kernel.txt, host2_kernel.txt, io500_logs.tar.gz, io500_submission.tgz, io500_submission_quick.tgz
+[aws 02:36:26] run.sh exit code 1
+[aws 02:36:27] terminating i-06ba6c7d9adf157ed, i-097a424c6e43eec6d, i-01dc4a3d99ad594ef
+[aws 02:37:16] all resources released

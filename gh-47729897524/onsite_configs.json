@@ -1,0 +1,800 @@
+{
+ "runs": [
+  {
+   "config": "base",
+   "run": 1,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 366,
+   "report": "onsite_config_1_base.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.412,
+    "mdtest-easy-write": 372.589,
+    "ior-hard-write": 3.348
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 10568,
+     "mdt:2": 42473560,
+     "mdt:3": 60192,
+     "mdt:4": 96,
+     "mdt:6": 6,
+     "mdt:7": 8546570,
+     "mdt:13": 12,
+     "mdt:14": 384,
+     "mdt:8": 2,
+     "ost:1": 761856,
+     "ost:11": 4798188,
+     "ost:40": 288
+    },
+    "counters": {
+     "log.direct": 1,
+     "log.pipeline": 9,
+     "log.inflight_max": 9,
+     "log.prefill_bytes": 29360128000,
+     "log.calibration_records_s.append": 313714,
+     "log.calibration_records_s.direct": 313324,
+     "log.calibration_records_s.direct_4": 339869,
+     "log.records": 56739057,
+     "log.commits": 7914683,
+     "log.bytes": 55570813453,
+     "log.sync_ns": 891641735405,
+     "log.append_failures": 0,
+     "log.replies_held": 14228832,
+     "mdt_async.early_replies": 42473355,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 56712955,
+     "transport.queue_ns": 9969524982935,
+     "transport.busy_ns": 3628585608590,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 56712955,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 24415463177860,
+     "transport.admit_ns": 8014645874,
+     "transport.send_ns": 917764033566,
+     "transport.repost_ns": 964471628919,
+     "transport.ep_reqs_min": 4427503,
+     "transport.ep_reqs_max": 5004434,
+     "transport.pull_local_n": 253946,
+     "transport.pull_local_ns": 1544675892612,
+     "transport.pull_local_bytes": 266281680896,
+     "transport.pull_remote_n": 507910,
+     "transport.pull_remote_ns": 3134456070829,
+     "transport.pull_remote_bytes": 532582236160,
+     "transport.deferred_replies": 14228832,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   }
+  },
+  {
+   "config": "dc",
+   "run": 2,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "0"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 163,
+   "report": "onsite_config_2_dc.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.392
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4314,
+     "mdt:2": 28458364,
+     "mdt:3": 34752,
+     "mdt:14": 96,
+     "ost:1": 557568
+    },
+    "counters": {
+     "log.direct": 0,
+     "log.pipeline": 6,
+     "log.inflight_max": 6,
+     "log.prefill_bytes": 0,
+     "log.calibration_records_s.append": 318116,
+     "log.calibration_records_s.direct": 321077,
+     "log.calibration_records_s.direct_4": 338371,
+     "log.records": 29050783,
+     "log.commits": 1653372,
+     "log.bytes": 3142334819,
+     "log.sync_ns": 309439668461,
+     "log.append_failures": 0,
+     "log.replies_held": 628270,
+     "mdt_async.early_replies": 28458263,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 29090877,
+     "transport.queue_ns": 6018533018911,
+     "transport.busy_ns": 1267515922148,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 29090877,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10051888461805,
+     "transport.admit_ns": 4381827116,
+     "transport.send_ns": 583294543537,
+     "transport.repost_ns": 489669495900,
+     "transport.ep_reqs_min": 2258820,
+     "transport.ep_reqs_max": 2575362,
+     "transport.pull_local_n": 185856,
+     "transport.pull_local_ns": 1115371360647,
+     "transport.pull_local_bytes": 194884141056,
+     "transport.pull_remote_n": 371712,
+     "transport.pull_remote_ns": 2255097358209,
+     "transport.pull_remote_bytes": 389768282112,
+     "transport.deferred_replies": 628270,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   }
+  },
+  {
+   "config": "async",
+   "run": 3,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "1"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 172,
+   "report": "onsite_config_3_async.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.298
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4552,
+     "mdt:2": 25315107,
+     "mdt:3": 38112,
+     "mdt:14": 96,
+     "ost:1": 611328,
+     "ost:46": 452
+    },
+    "counters": {
+     "log.direct": 1,
+     "log.pipeline": 9,
+     "log.inflight_max": 9,
+     "log.prefill_bytes": 9026142208,
+     "log.calibration_records_s.append": 322601,
+     "log.calibration_records_s.direct": 316599,
+     "log.calibration_records_s.direct_4": 340986,
+     "log.records": 25964646,
+     "log.commits": 3543540,
+     "log.bytes": 10857613446,
+     "log.sync_ns": 352460297725,
+     "log.append_failures": 0,
+     "log.replies_held": 76519,
+     "mdt_async.early_replies": 25315006,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 26007435,
+     "transport.queue_ns": 7724034762045,
+     "transport.busy_ns": 1859753712766,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 26007435,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10818312857179,
+     "transport.admit_ns": 3786822955,
+     "transport.send_ns": 857632423941,
+     "transport.repost_ns": 343817303398,
+     "transport.ep_reqs_min": 1982806,
+     "transport.ep_reqs_max": 2335999,
+     "transport.pull_local_n": 203783,
+     "transport.pull_local_ns": 1145290252522,
+     "transport.pull_local_bytes": 213681963008,
+     "transport.pull_remote_n": 407545,
+     "transport.pull_remote_ns": 2308652196912,
+     "transport.pull_remote_bytes": 427341905920,
+     "transport.deferred_replies": 76519,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 611328,
+     "commit_barriers": 452
+    }
+   }
+  },
+  {
+   "config": "dcasync",
+   "run": 4,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 170,
+   "report": "onsite_config_4_dcasync.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.319
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4503,
+     "mdt:2": 22603620,
+     "mdt:3": 37152,
+     "mdt:14": 96,
+     "ost:1": 595968,
+     "ost:46": 541
+    },
+    "counters": {
+     "log.direct": 2,
+     "log.pipeline": 12,
+     "log.inflight_max": 12,
+     "log.prefill_bytes": 18052284416,
+     "log.calibration_records_s.append": 303213,
+     "log.calibration_records_s.direct": 312851,
+     "log.calibration_records_s.direct_4": 341192,
+     "log.records": 23236839,
+     "log.commits": 5259371,
+     "log.bytes": 18832559447,
+     "log.sync_ns": 377518124299,
+     "log.append_failures": 0,
+     "log.replies_held": 74995,
+     "mdt_async.early_replies": 22603519,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 23279015,
+     "transport.queue_ns": 7382619691714,
+     "transport.busy_ns": 2054784438113,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 23279015,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10678620915637,
+     "transport.admit_ns": 3388538230,
+     "transport.send_ns": 797621400925,
+     "transport.repost_ns": 288454639821,
+     "transport.ep_reqs_min": 1791210,
+     "transport.ep_reqs_max": 2097724,
+     "transport.pull_local_n": 198657,
+     "transport.pull_local_ns": 1141134834826,
+     "transport.pull_local_bytes": 208306962432,
+     "transport.pull_remote_n": 397311,
+     "transport.pull_remote_ns": 2302941378177,
+     "transport.pull_remote_bytes": 416610779136,
+     "transport.deferred_replies": 74995,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 595968,
+     "commit_barriers": 541
+    }
+   }
+  },
+  {
+   "config": "log4",
+   "run": 5,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCEPOOL_OST_LOG_CALIBRATE": "1"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 165,
+   "report": "onsite_config_5_log4.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.472
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4397,
+     "mdt:2": 22541765,
+     "mdt:3": 35040,
+     "mdt:14": 96,
+     "ost:1": 562176
+    },
+    "counters": {
+     "log.direct": 2,
+     "log.pipeline": 12,
+     "log.inflight_max": 12,
+     "log.prefill_bytes": 18018729984,
+     "log.calibration_records_s.append": 650702,
+     "log.calibration_records_s.direct": 640186,
+     "log.calibration_records_s.direct_4": 684896,
+     "log.records": 23139080,
+     "log.commits": 5227513,
+     "log.bytes": 18760760253,
+     "log.sync_ns": 378271809896,
+     "log.append_failures": 0,
+     "log.replies_held": 634717,
+     "mdt_async.early_replies": 22541664,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 23180808,
+     "transport.queue_ns": 5816069915623,
+     "transport.busy_ns": 1734994113451,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 23180808,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10305981176974,
+     "transport.admit_ns": 3316280785,
+     "transport.send_ns": 377764877786,
+     "transport.repost_ns": 317375533797,
+     "transport.ep_reqs_min": 1823837,
+     "transport.ep_reqs_max": 2065542,
+     "transport.pull_local_n": 187392,
+     "transport.pull_local_ns": 1177121098835,
+     "transport.pull_local_bytes": 196494753792,
+     "transport.pull_remote_n": 374784,
+     "transport.pull_remote_ns": 2382237867825,
+     "transport.pull_remote_bytes": 392989507584,
+     "transport.deferred_replies": 634717,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   }
+  },
+  {
+   "config": "nopipe",
+   "run": 6,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCE_OFI_PULL_PIPELINE": "1",
+    "ROCE_OFI_BIG_REPLIES": "0",
+    "ROCE_OFI_DEFER_BIG": "0"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 173,
+   "report": "onsite_config_6_nopipe.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 7.98
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4599,
+     "mdt:2": 24335518,
+     "mdt:3": 38400,
+     "mdt:14": 96,
+     "ost:1": 615936
+    },
+    "counters": {
+     "log.direct": 2,
+     "log.pipeline": 9,
+     "log.inflight_max": 9,
+     "log.prefill_bytes": 14260633600,
+     "log.calibration_records_s.append": 304969,
+     "log.calibration_records_s.direct": 322137,
+     "log.calibration_records_s.direct_4": 346335,
+     "log.records": 24989953,
+     "log.commits": 4374444,
+     "log.bytes": 15111915312,
+     "log.sync_ns": 333082661224,
+     "log.append_failures": 0,
+     "log.replies_held": 691041,
+     "mdt_async.early_replies": 24335417,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 25031087,
+     "transport.queue_ns": 11001886436293,
+     "transport.busy_ns": 2375592659187,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 25031087,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10930797336859,
+     "transport.admit_ns": 3650779614,
+     "transport.send_ns": 347533201917,
+     "transport.repost_ns": 406659972428,
+     "transport.ep_reqs_min": 1908543,
+     "transport.ep_reqs_max": 2229722,
+     "transport.pull_local_n": 205319,
+     "transport.pull_local_ns": 395499325531,
+     "transport.pull_local_bytes": 215292575744,
+     "transport.pull_remote_n": 410617,
+     "transport.pull_remote_ns": 791205216182,
+     "transport.pull_remote_bytes": 430563131392,
+     "transport.deferred_replies": 691041,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 6,
+     "transport.pull_pipeline_max": 0,
+     "transport.big_replies": 0,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   }
+  },
+  {
+   "config": "agent",
+   "run": 7,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "0"
+   },
+   "args": [
+    "--agent",
+    "on"
+   ],
+   "returncode": 1,
+   "wall_s": 163,
+   "report": "onsite_config_7_agent.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.533
+   },
+   "defer_create": true,
+   "agent": true,
+   "evidence": {
+    "defer_create": true,
+    "agent": true,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4354,
+     "mdt:2": 24596417,
+     "mdt:3": 34560,
+     "mdt:14": 96,
+     "ost:1": 554496
+    },
+    "counters": {
+     "log.direct": 1,
+     "log.pipeline": 9,
+     "log.inflight_max": 9,
+     "log.prefill_bytes": 8824815616,
+     "log.calibration_records_s.append": 332692,
+     "log.calibration_records_s.direct": 325483,
+     "log.calibration_records_s.direct_4": 344577,
+     "log.records": 25185572,
+     "log.commits": 3435843,
+     "log.bytes": 10613975917,
+     "log.sync_ns": 344091931953,
+     "log.append_failures": 0,
+     "log.replies_held": 625985,
+     "mdt_async.early_replies": 24596316,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 25226685,
+     "transport.queue_ns": 5666539150665,
+     "transport.busy_ns": 1510853147679,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 25226685,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10192261787634,
+     "transport.admit_ns": 3730541866,
+     "transport.send_ns": 433085060594,
+     "transport.repost_ns": 370865816037,
+     "transport.ep_reqs_min": 1988634,
+     "transport.ep_reqs_max": 2261037,
+     "transport.pull_local_n": 184833,
+     "transport.pull_local_ns": 1185604747392,
+     "transport.pull_local_bytes": 193811447808,
+     "transport.pull_remote_n": 369663,
+     "transport.pull_remote_ns": 2393518183252,
+     "transport.pull_remote_bytes": 387619749888,
+     "transport.deferred_replies": 625985,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   }
+  },
+  {
+   "config": "base",
+   "run": 8,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0"
+   },
+   "args": [],
+   "returncode": 1,
+   "wall_s": 164,
+   "report": "onsite_config_8_base.json",
+   "score": null,
+   "bw_gib_s": null,
+   "md_kiops": null,
+   "phases": {
+    "ior-easy-write": 8.415
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 4395,
+     "mdt:2": 28838427,
+     "mdt:3": 36000,
+     "mdt:14": 96,
+     "ost:1": 576768
+    },
+    "counters": {
+     "log.direct": 0,
+     "log.pipeline": 6,
+     "log.inflight_max": 6,
+     "log.prefill_bytes": 0,
+     "log.calibration_records_s.append": 324443,
+     "log.calibration_records_s.direct": 317836,
+     "log.calibration_records_s.direct_4": 339980,
+     "log.records": 29451294,
+     "log.commits": 1668213,
+     "log.bytes": 3185640100,
+     "log.sync_ns": 313831478271,
+     "log.append_failures": 0,
+     "log.replies_held": 648771,
+     "mdt_async.early_replies": 28838326,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 29491522,
+     "transport.queue_ns": 6182441067845,
+     "transport.busy_ns": 1291297233017,
+     "transport.reply_wait_ns": 0,
+     "transport.async_replies": 29491522,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 10214337333525,
+     "transport.admit_ns": 4439331426,
+     "transport.send_ns": 588790109631,
+     "transport.repost_ns": 495148958451,
+     "transport.ep_reqs_min": 2280643,
+     "transport.ep_reqs_max": 2675389,
+     "transport.pull_local_n": 192263,
+     "transport.pull_local_ns": 1157532886640,
+     "transport.pull_local_bytes": 201602367488,
+     "transport.pull_remote_n": 384505,
+     "transport.pull_remote_ns": 2336802762984,
+     "transport.pull_remote_bytes": 403182714880,
+     "transport.deferred_replies": 648771,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 24,
+     "transport.pull_pipeline_max": 12,
+     "transport.big_replies": 24,
+     "transport.big_replies_async": 0,
+     "transport.pool_registrations_refused": 0,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   }
+  }
+ ],
+ "stonewall": "60",
+ "summary": {
+  "base": {
+   "runs": 2,
+   "what": "the SC26 configuration: create then write, OST commits one by one",
+   "phases": {
+    "ior-easy-write": {
+     "median": 8.413,
+     "range": [
+      8.412,
+      8.415
+     ]
+    },
+    "mdtest-easy-write": {
+     "median": 372.589,
+     "range": [
+      372.589,
+      372.589
+     ]
+    },
+    "ior-hard-write": {
+     "median": 3.348,
+     "range": [
+      3.348,
+      3.348
+     ]
+    }
+   }
+  },
+  "dc": {
+   "runs": 1,
+   "what": "deferred create (create_write, #104)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 8.392,
+     "range": [
+      8.392,
+      8.392
+     ],
+     "vs_base": 0.997
+    }
+   }
+  },
+  "async": {
+   "runs": 1,
+   "what": "OST stripe writes durable at fsync/close (#107)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 8.298,
+     "range": [
+      8.298,
+      8.298
+     ],
+     "vs_base": 0.986
+    }
+   }
+  },
+  "dcasync": {
+   "runs": 1,
+   "what": "deferred create and OST async together (#104 + #107)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 8.319,
+     "range": [
+      8.319,
+      8.319
+     ],
+     "vs_base": 0.989
+    }
+   }
+  },
+  "log4": {
+   "runs": 1,
+   "what": "the OST log as before #53: calibrated (direct, several commits in flight)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 8.472,
+     "range": [
+      8.472,
+      8.472
+     ],
+     "vs_base": 1.007
+    }
+   }
+  },
+  "nopipe": {
+   "runs": 1,
+   "what": "OFI server waits as before #81/#109: one pull at a time, large replies and tier reads in the endpoint's thread",
+   "phases": {
+    "ior-easy-write": {
+     "median": 7.98,
+     "range": [
+      7.98,
+      7.98
+     ],
+     "vs_base": 0.948
+    }
+   }
+  },
+  "agent": {
+   "runs": 1,
+   "what": "node agent batching small-file writes (#106; implies deferred create)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 8.533,
+     "range": [
+      8.533,
+      8.533
+     ],
+     "vs_base": 1.014
+    }
+   }
+  }
+ }
+}
