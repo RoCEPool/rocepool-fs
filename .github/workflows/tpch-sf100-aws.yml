@@ -3,7 +3,7 @@
 # the AWS credentials (secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY of the IAM user rocepool-ci).
 #
 # mode=survey  free and read-only: identity, quota, running instances, instance type, prices, AMI.
-# mode=run     launches `nodes` on-demand instances (1 or 2) in one placement group, runs
+# mode=run     launches `nodes` instances (1 or 2; on-demand, or spot with market=spot) in one placement group, runs
 #              tests/tpch_sf1_correctness/aws/run_scale.sh of RapidsSE-RoCE on the first one (it
 #              drives the second by ssh), writes the status to the branch tpch-sf100-status of
 #              this repository every 150 s, collects the report and terminates the instances.
@@ -38,6 +38,9 @@ on:
       region:
         description: "the account's projects may be limited to one region (us-east-2 for RoCEPool's)"
         default: us-east-2
+      market:
+        description: "spot (cheaper, may be taken back: the status already written stays) or on-demand; spot falls back to on-demand when no spot capacity is offered"
+        default: on-demand
 permissions:
   contents: write
 concurrency: tpch-sf100-aws
@@ -74,6 +77,9 @@ jobs:
             Type=TERM_MATCH,Field=operatingSystem,Value=Linux Type=TERM_MATCH,Field=tenancy,Value=Shared \
             Type=TERM_MATCH,Field=preInstalledSw,Value=NA Type=TERM_MATCH,Field=capacitystatus,Value=Used \
             --query 'PriceList[0]' --output text > p.json && python3 -c "import json;od=json.load(open('p.json'))['terms']['OnDemand'];print(list(list(od.values())[0]['priceDimensions'].values())[0]['pricePerUnit']['USD'])"
+          echo "== spot price USD/h per instance, last hour, by zone"
+          aws ec2 describe-spot-price-history --instance-types "$ITYPE" --product-descriptions Linux/UNIX \
+            --start-time "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%S)" --query 'SpotPriceHistory[].[AvailabilityZone,SpotPrice]' --output text | sort -u
           echo "== Ubuntu 24.04 AMI"
           aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text
           echo "== default VPC and its subnets"
@@ -106,12 +112,21 @@ jobs:
         run: |
           AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text)
           printf '#!/bin/bash\nshutdown -h +%d\n' $(( MAX_HOURS * 60 )) > ud.sh
-          IDS=$(aws ec2 run-instances --count "$NODES" --image-id "$AMI" --instance-type "$ITYPE" --key-name "$TAG" \
+          launch() {
+            aws ec2 run-instances --count "$NODES" --image-id "$AMI" --instance-type "$ITYPE" --key-name "$TAG" \
                  --security-group-ids "$SG" --placement "GroupName=$TAG" --instance-initiated-shutdown-behavior terminate \
                  --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=400,VolumeType=gp3,Iops=16000,Throughput=1000,DeleteOnTermination=true}' \
                  --user-data file://ud.sh \
                  --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$TAG}]" \
-                 --query 'Instances[].InstanceId' --output text)
+                 "$@" --query 'Instances[].InstanceId' --output text
+          }
+          IDS=
+          if [ "${{ github.event.inputs.market }}" = spot ]; then
+            IDS=$(launch --instance-market-options 'MarketType=spot,SpotOptions={SpotInstanceType=one-time,InstanceInterruptionBehavior=terminate}') \
+              && echo "market: spot" || { IDS=; echo "no spot capacity: on-demand"; }
+          fi
+          [ -n "$IDS" ] || IDS=$(launch)
+          [ -n "$IDS" ] || { echo "launch failed"; exit 1; }
           echo "IDS=$IDS" >> "$GITHUB_ENV"
           echo "launched $IDS ($NODES x $ITYPE) at $(date -u +%H:%M:%S) UTC"
           aws ec2 wait instance-running --instance-ids $IDS
