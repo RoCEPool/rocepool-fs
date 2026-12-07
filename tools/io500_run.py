@@ -2111,6 +2111,9 @@ def main() -> int:
         else:
             prof = io500_model.load_profile(args.project)
         report["node_facts"] = facts
+        if cluster.real:   # huge pages and leftover processes after the run, beside those before it
+            report["node_facts_end"] = [{k: f.get(k) for k in ("huge_pages", "leftover_procs")}
+                                        for f in node_facts(cluster)]
         report["analysis"] = io500_model.analyze(report, prof)
         try:
             sb = report["submission"] = submission_bundle(work, ini, report, servers, env)

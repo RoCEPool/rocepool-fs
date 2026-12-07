@@ -147,6 +147,46 @@ def efa_devices() -> list[str]:
         return []
 
 
+def huge_pages(path: str = "/proc/meminfo") -> dict:
+    """HugePages_{Total,Free,Rsvd,Surp} and their size (KiB): libfabric's EFA
+    buffers come from them, and a process faulting one in with none left
+    dies with SIGBUS (gh-47729897524)"""
+    out = {}
+    try:
+        for line in open(path):
+            k, _, v = line.partition(":")
+            if k in ("HugePages_Total", "HugePages_Free", "HugePages_Rsvd", "HugePages_Surp"):
+                out[k[len("HugePages_"):].lower()] = int(v.split()[0])
+            elif k == "Hugepagesize":
+                out["size_kib"] = int(v.split()[0])
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+LEFTOVER = ("ior", "mdtest", "io500", "rocepool-servers", "rocepool_servers", "rocepool-agent", "rocepool-fuse", "sync")
+
+
+def leftover_procs(proc: str = "/proc") -> dict:
+    """processes of a run still alive (by command name): at the start of a
+    run, what an earlier one left behind"""
+    out: dict = {}
+    try:
+        for pid in os.listdir(proc):
+            if not pid.isdigit() or int(pid) == os.getpid():
+                continue
+            try:
+                with open(os.path.join(proc, pid, "comm")) as f:
+                    comm = f.read().strip()
+            except OSError:
+                continue
+            if comm in LEFTOVER or comm.startswith("rocepool"):
+                out[comm] = out.get(comm, 0) + 1
+    except OSError:
+        pass
+    return out
+
+
 def efa_max_qp() -> int | None:
     """Queue pairs an EFA device has (ibv_devinfo -v: max_qp), the smallest
     of the host's EFA devices -- shared by every process on the host: each
@@ -240,6 +280,8 @@ def facts(ip: str | None) -> dict:
         out["nvme_gib"] = round(sum(n["size_bytes"] for n in ns) / 2**30, 1)
     except Exception:  # noqa: BLE001
         pass
+    out["huge_pages"] = huge_pages()
+    out["leftover_procs"] = leftover_procs()
     out["efa_max_qp"] = efa_max_qp()
     mr = efa_mr_limits()
     out["efa_max_mr"], out["efa_max_mr_size"] = mr.get("max_mr"), mr.get("max_mr_size")

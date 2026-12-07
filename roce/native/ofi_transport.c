@@ -273,6 +273,56 @@ static int dev_numa(const struct fi_info *i) {
     return n;
 }
 
+/* Huge pages for libfabric's EFA buffers, or ordinary memory when too few
+ * are free. efa takes its packet pools from huge pages by default
+ * (FI_EFA_USE_HUGE_PAGE); a process that faults one in with none left gets
+ * SIGBUS -- on 3 x i3en.12xlarge (gh-47729897524) dozens of `sync`
+ * processes died so inside libfabric and IOR aborted. Before libfabric
+ * first reads its settings: with fewer than ROCEPOOL_HUGEPAGE_MIN_FREE_MIB
+ * (default 1024) MiB of huge pages free, FI_EFA_USE_HUGE_PAGE=0 -- slower
+ * to set up, nothing else changes. A value the user set is left alone.
+ * The transport's stats show what was chosen (huge_pages). */
+static int g_huge_state = -1;          /* -1 not looked at, 0 off (ordinary memory), 1 on */
+static long long g_huge_free_mib = -1;
+/* from a meminfo file: 1 huge pages for libfabric, 0 ordinary memory (fewer
+ * than need_mib free), -2 none configured, -1 unknown (no huge page lines);
+ * *free_mib what is
+ * free. Exported for tests/test_ofi_huge_pages.py. */
+int roce_ofi_huge_decide(const char *meminfo, long long need_mib, long long *free_mib) {
+    long long total = -1, freep = -1, kib = -1;
+    FILE *f = fopen(meminfo, "r");
+    if (f) {
+        char line[256];
+        while (fgets(line, sizeof(line), f)) {
+            long long v;
+            if (sscanf(line, "HugePages_Total: %lld", &v) == 1) total = v;
+            else if (sscanf(line, "HugePages_Free: %lld", &v) == 1) freep = v;
+            else if (sscanf(line, "Hugepagesize: %lld kB", &v) == 1) kib = v;
+        }
+        fclose(f);
+    }
+    if (total < 0 || freep < 0 || kib <= 0) return -1;
+    if (free_mib) *free_mib = freep * kib / 1024;
+    if (total == 0) return -2;                     /* none configured: ordinary memory anyway */
+    return freep * kib / 1024 < need_mib ? 0 : 1;
+}
+static void efa_huge_page_guard(void) {
+    if (g_huge_state != -1) return;
+    const char *set = getenv("FI_EFA_USE_HUGE_PAGE");
+    if (set && *set) { g_huge_state = strcmp(set, "0") ? 1 : 0; return; }
+    const char *mn = getenv("ROCEPOOL_HUGEPAGE_MIN_FREE_MIB");
+    long long need = mn && *mn ? atoll(mn) : 1024;
+    int d = roce_ofi_huge_decide("/proc/meminfo", need, &g_huge_free_mib);
+    if (d == -2) { g_huge_state = 0; return; }     /* none configured */
+    if (d < 0) { g_huge_state = 1; return; }       /* unknown: libfabric decides */
+    g_huge_state = d;
+    if (!d && g_huge_free_mib >= 0) {
+        setenv("FI_EFA_USE_HUGE_PAGE", "0", 1);
+        fprintf(stderr, "ofi: huge pages off for this process: %lld MiB free < %lld MiB (FI_EFA_USE_HUGE_PAGE=0)\n",
+                g_huge_free_mib, need);
+    }
+}
+
 /* the domain of `rail` for local address `src_ip` (NULL: the provider's) */
 static struct ofi_dom *dom_get(const char *src_ip, int rail) {
     const char *prov = ofi_provider();
@@ -282,6 +332,7 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) {
      * EFA device serves same-host peers itself: use it unless asked not to.
      * Read by libfabric when it first initialises the providers. */
     if (!strcmp(prov, "efa")) setenv("FI_EFA_ENABLE_SHM_TRANSFER", "0", 0);
+    if (!strcmp(prov, "efa")) efa_huge_page_guard();
     struct fi_info *hints = fi_allocinfo();
     if (!hints) { set_error("fi_allocinfo failed"); return NULL; }
     hints->ep_attr->type = FI_EP_RDM;
@@ -2827,7 +2878,7 @@ size_t roce_server_stats_json(roce_server_t *s, char *out, size_t out_len) {
                      "\"pull_remote_n\": %llu, \"pull_remote_ns\": %llu, \"pull_remote_bytes\": %llu, "
                      "\"deferred_replies\": %llu, \"defer_full\": %llu, "
                      "\"pull_pipeline\": %d, \"pull_pipeline_max\": %llu, \"big_replies\": %d, \"big_replies_async\": %llu, "
-                     "\"pool_registrations_refused\": %llu",
+                     "\"pool_registrations_refused\": %llu, \"huge_pages\": %d, \"huge_free_mib_at_start\": %lld",
                      s->nw, threads, (unsigned long long)r, (unsigned long long)q, (unsigned long long)b,
                      (unsigned long long)tw, (unsigned long long)as, (unsigned long long)rf, (unsigned long long)up,
                      (unsigned long long)ad, (unsigned long long)hd, (unsigned long long)sd, (unsigned long long)rp,
@@ -2836,7 +2887,7 @@ size_t roce_server_stats_json(roce_server_t *s, char *out, size_t out_len) {
                      (unsigned long long)pn[1], (unsigned long long)pns[1], (unsigned long long)pb[1],
                      (unsigned long long)df, (unsigned long long)dff,
                      s->pull_pipe, (unsigned long long)ppm, s->big_tx, (unsigned long long)bga,
-                     (unsigned long long)atomic_load(&g_pool_refusals));
+                     (unsigned long long)atomic_load(&g_pool_refusals), g_huge_state, g_huge_free_mib);
     return n > 0 && (size_t)n < out_len ? (size_t)n : 0;
 }
 
