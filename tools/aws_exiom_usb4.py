@@ -1,36 +1,28 @@
 #!/usr/bin/env python3
-"""The eXiom USB4 Linux test package (RC4) on two AWS Linux hosts: Ethernet/RXE, both directions,
-T01 to T05 of its dual-host test plan, the 24 h soak included.
+"""AWS hosts for exiom-native-fiber's RoCE-over-USB4 test plan (bench/usb4_dual/plan.py of
+RoCEPool/exiom-native-fiber), on its Ethernet/RXE link ("dual" mode): the same RoCE stack and the
+eXiom USB4 Linux test package (RC4), without the USB4 controller.
 
     aws_exiom_usb4.py probe --region R --type T --max-hours H --budget-usd B   # no cost
-    aws_exiom_usb4.py job --run-id ID --region R ...                           # one GitHub job
+    aws_exiom_usb4.py job --run-id ID --exiom DIR ...                          # one GitHub job
     aws_exiom_usb4.py owner-seal --run-id ID --package ZIP --reply-pub PEM     # the owner's hand-over
     aws_exiom_usb4.py owner-open --chain ID --key PEM --into DIR               # the owner reads
     aws_exiom_usb4.py down --chain ID --region R                               # by tags
+
+This tool makes the hosts and carries them; the plan (its tests, harnesses and verdicts) is
+exiom-native-fiber's. Two hosts A and B (Ubuntu 24.04): the management interface (SSH) and a test
+interface t0 (a second ENI) in a subnet of its own, RXE device rxet0 on t0, the package unzipped.
 
 The package is private and this repository is public: it reaches the run sealed for a key the run
 makes (tools/aws_private_bundle.py), and everything the run brings back leaves sealed for its
 owner's key. The console and the public branches carry steps, exit codes and the hosts' state only.
 
-A GitHub job lasts at most 6 h and the soak 24 h, so one chain of jobs runs the test: the first
-creates the hosts, runs T01 to T04 and starts T05; near its end it starts the next job and hands it
-the hosts (the SSH key and the evidence so far, sealed for that job's own key); the last one
-collects the soak's evidence, judges T01 to T05 and deletes everything. Every --progress-every
-seconds the evidence goes out sealed to branch aws-results/<chain> (a chain cut short keeps it).
-The hosts terminate themselves after --max-hours whatever happens.
-
-Hosts A and B (Ubuntu 24.04): the management interface (SSH) and a test interface t0 (a second
-ENI) in a subnet of its own, RXE device rxet0 on t0. "A->B": A runs the client, B the server.
-
-    prep     package SHA256 on both, install.sh --deps (software check), RXE, preflight, survey
-    T01      --qps 1, A->B then B->A, MTU 1500; resources of both ends before and after (T03)
-    T02      MTU 9001: the default matrix (4 KiB..16 MiB x QP 1..16) each way; then 16 QP x 16 MiB
-             5 times as the package does it and 3 times for 60 s (hot_repeat.py: the phase of any
-             failure)
-    T03      from the T01 runs: foreign QP rejected, abrupt client exit, leases, QP/CQ/MR/PD and
-             the server's FDs back to their baseline, a new client reads (the matrix after it)
-    T04      each way: burst_dual.py, three link cycles in 60 s (ip link on the client's t0)
-    T05      A->B, the highest QP level T02 found stable, --soak-hours; trend samples both ends
+A GitHub job lasts at most 6 h and the soak 24 h, so one chain of jobs runs the plan: the first
+creates the hosts, runs the plan up to the start of the soak; near its end it starts the next job
+and hands it the hosts (the SSH key and the evidence so far, sealed for that job's own key); the
+last one finishes the soak, judges T01 to T05 and deletes everything. Every --progress-every
+seconds the evidence goes out sealed to branch aws-results/<chain>. The hosts terminate themselves
+after --max-hours whatever happens.
 """
 
 import argparse
@@ -59,8 +51,6 @@ PRICE = {"c7i.xlarge": 0.1785, "c7i.2xlarge": 0.357, "m7i.xlarge": 0.2016, "m7i.
 DISK_GIB = 30
 HOSTS = ("A", "B")
 NET, DEV, PORT = "t0", "rxet0", 19980
-CACHE_MIB, PREFETCH, BUFFERS = 256, 8, 2
-HARNESS = Path(__file__).resolve().parent / "exiom_usb4"
 APT = ("APT='-o Acquire::Retries=5 -o Acquire::http::Timeout=30'; "
        "apt_install() { sudo DEBIAN_FRONTEND=noninteractive apt-get $APT update -q >/dev/null; "
        "sudo DEBIAN_FRONTEND=noninteractive apt-get $APT install -y -q \"$@\" >/dev/null && return 0; "
@@ -169,201 +159,6 @@ def probe(a):
     ok &= worst <= a.budget_usd
     log("probe: " + ("everything this run needs is there" if ok else "something is missing (above)"))
     return 0 if ok else 1
-
-
-# Evidence and judgement ---------------------------------------------------------------------------
-
-def jsonl(path):
-    rows = []
-    try:
-        for line in Path(path).read_text(errors="replace").splitlines():
-            line = line.strip()
-            if line.startswith("{"):
-                try:
-                    rows.append(json.loads(line))
-                except ValueError:
-                    pass
-    except OSError:
-        pass
-    return rows
-
-
-def run_dir(plain, host, name):
-    return Path(plain) / host / "reports" / name
-
-
-def diagnostics(d):
-    try:
-        return json.loads((Path(d) / "diagnostics.json").read_text())
-    except (OSError, ValueError):
-        return None
-
-
-def hardware_status(d):
-    diag = diagnostics(d)
-    if not diag:
-        return "NOT RUN"
-    for name, status, *_ in diag["results"]:
-        if name == "hardware":
-            return status
-    for name, status, *_ in diag["results"]:
-        if name == "physical RDMA":
-            return status
-    return "NOT RUN"
-
-
-def counts(rdma):
-    """QP/CQ/MR/PD/CM-ID counts of the RXE device in `rdma -j resource show` output."""
-    out = {}
-    if isinstance(rdma, list):
-        for row in rdma:
-            if row.get("ifname") == DEV:
-                for k in ("pd", "cq", "qp", "cm_id", "mr", "ctx"):
-                    if k in row:
-                        out[k] = row[k]
-    return out
-
-
-DIRS = (("A", "B"), ("B", "A"))
-
-
-def label(c, s):
-    return f"{c}to{s}"
-
-
-def judge(plain):
-    """T01..T05 from the evidence in `plain` (partial evidence gives NOT RUN where it lacks)."""
-    plain = Path(plain)
-    snaps = jsonl(plain / "snapshots.jsonl")
-    steps = jsonl(plain / "steps.jsonl")
-    res = {}
-
-    # T01
-    t01 = {}
-    for c, s in DIRS:
-        d = run_dir(plain, c, f"T01-{label(c, s)}")
-        hw = jsonl(d / "hardware.log")
-        st = hardware_status(d)
-        wr = [r for r in hw if r.get("test") == "write_readback" and r.get("status") == "PASS"]
-        if st == "PASS" and len(wr) == 7:
-            t01[label(c, s)] = "PASS"
-        else:
-            t01[label(c, s)] = st if st != "PASS" else "FAIL"
-    res["T01"] = dict(result=t01, evidence="write_readback 4 KiB..16 MiB, READ verify, cache leases zero")
-
-    # T02
-    matrix, hot = {}, {}
-    for c, s in DIRS:
-        lab = label(c, s)
-        d = run_dir(plain, c, f"T02-{lab}")
-        rows = [r for r in jsonl(d / "hardware.log") if r.get("test") == "read"]
-        matrix[lab] = dict(status=hardware_status(d),
-                           cells=[{k: r.get(k) for k in ("qps", "size", "operations", "mib_s", "p50_ms", "p95_ms",
-                                                         "p99_ms", "status")} for r in rows])
-        hot[lab] = [r for f in ("hot_short.jsonl", "hot_sustain.jsonl") for r in jsonl(d / f)
-                    if r.get("test") == "hot_attempt"]
-    sizes = [4096, 256 << 10, 1 << 20, 2 << 20, 4 << 20, 8 << 20, 16 << 20]
-    stable = None
-    for q in (16, 8, 4, 2, 1):
-        ok = all(any(x["qps"] == q and x["size"] == z and x["status"] == "PASS" for x in matrix[lab]["cells"])
-                 for lab in matrix for z in sizes)
-        if q == 16:
-            ok &= all(hot[lab] and all(r["status"] == "PASS" for r in hot[lab]) for lab in hot)
-        if ok:
-            stable = q
-            break
-    hot16 = {}
-    for lab in hot:
-        attempts = hot[lab]
-        cell = any(x["qps"] == 16 and x["size"] == 16 << 20 and x["status"] == "PASS" for x in matrix[lab]["cells"])
-        fails = [dict(attempt=r.get("attempt"), sustain=r.get("sustain_seconds"), phase=r.get("phase"),
-                      error=(r.get("error") or "")[:200]) for r in attempts if r["status"] != "PASS"]
-        passes = sum(r["status"] == "PASS" for r in attempts)
-        if not attempts and not cell:
-            hot16[lab] = dict(result="NOT RUN")
-        elif fails or not cell:
-            hot16[lab] = dict(result="RAN, STABILITY NOT PASSED" if (passes or cell) else "FAIL",
-                              matrix_cell="PASS" if cell else "FAIL or not reached", attempts=len(attempts),
-                              passes=passes, failures=fails)
-        else:
-            hot16[lab] = dict(result="PASS", attempts=len(attempts), passes=passes)
-    res["T02"] = dict(highest_stable_qps=stable, qp16_16mib=hot16, matrix=matrix)
-
-    # T03 (from the T01 runs and the snapshots around them)
-    t03 = {}
-    for c, s in DIRS:
-        lab = label(c, s)
-        hw = jsonl(run_dir(plain, c, f"T01-{lab}") / "hardware.log")
-        names = {r.get("test") for r in hw if r.get("status") == "PASS"}
-        before = [x for x in snaps if x.get("label") == f"T01-{lab}-before"]
-        after = [x for x in snaps if x.get("label") == f"T01-{lab}-after"]
-        detail = dict(foreign_qp_rejected="foreign_qp_rejected" in names,
-                      abrupt_client_disconnect="abrupt_client_disconnect" in names,
-                      reconnect_reads=any(r.get("test") == "read" for r in hw), leases_zero="cache" in names)
-        same = {}
-        for host in (c, s):
-            b = next((x for x in before if x.get("host") == host), None)
-            e = next((x for x in after if x.get("host") == host), None)
-            if b and e:
-                same[host] = dict(rdma_before=counts(b.get("rdma")), rdma_after=counts(e.get("rdma")),
-                                  server_fds_before=(b.get("server") or {}).get("fds"),
-                                  server_fds_after=(e.get("server") or {}).get("fds"))
-                same[host]["back_to_baseline"] = (same[host]["rdma_before"] == same[host]["rdma_after"] and
-                                                  same[host]["server_fds_before"] == same[host]["server_fds_after"])
-        detail["resources"] = same
-        if not hw:
-            t03[lab] = dict(result="NOT RUN", **detail)
-        else:
-            good = all(detail[k] for k in ("foreign_qp_rejected", "abrupt_client_disconnect", "reconnect_reads",
-                                           "leases_zero")) and same and all(v["back_to_baseline"] for v in same.values())
-            t03[lab] = dict(result="PASS" if good else "FAIL", **detail)
-    res["T03"] = t03
-
-    # T04
-    t04 = {}
-    for c, s in DIRS:
-        lab = label(c, s)
-        ev = jsonl(Path(plain) / c / "reports" / f"T04-{lab}.jsonl")
-        meta = next((x for x in steps if x.get("step") == f"T04-{lab}" and x.get("phase") == "end"), {})
-        if not ev:
-            t04[lab] = dict(result="NOT RUN")
-            continue
-        last = ev[-1]
-        pid_same = meta.get("server_pid_before") and meta.get("server_pid_before") == meta.get("server_pid_after")
-        cycles = [dict(event=e["event"], cycle=e.get("cycle"), elapsed=e.get("elapsed")) for e in ev
-                  if e["event"] in ("LINK_DOWN", "LINK_UP", "CYCLE_READ_OK", "PASS", "FAIL")]
-        ok = last["event"] == "PASS" and bool(pid_same)
-        t04[lab] = dict(result="PASS" if ok else "FAIL", final=last, server_pid_unchanged=bool(pid_same),
-                        instance_id=next((e.get("instance_id") for e in ev if e["event"] == "baseline"), None),
-                        timeline=cycles, method="ip link down/up of the client's test ENI (Ethernet/RXE equivalent)")
-    res["T04"] = t04
-
-    # T05
-    soak = next((x for x in steps if x.get("step") == "T05" and x.get("phase") == "start"), None)
-    if not soak:
-        res["T05"] = dict(result="NOT RUN")
-    else:
-        lab = soak["direction"]
-        d = run_dir(plain, lab[0], "T05-" + lab)
-        hw = jsonl(d / "hardware.log")
-        end = next((x for x in steps if x.get("step") == "T05" and x.get("phase") == "end"), None)
-        soak_row = next((r for r in hw if r.get("test") == "soak"), None)
-        writes = next((r for r in hw if r.get("test") == "soak_writes"), None)
-        samples = jsonl(Path(plain) / lab[0] / "xusb4logs" / "sampler-client.jsonl")
-        probe_errors = sum(1 for x in samples if "probe_error" in x)
-        lat = [max(x["probe_ms"]) for x in samples if x.get("probe_ms")]
-        fds = [x["process"]["fds"] for x in samples if x.get("process")]
-        hours = ((end or {}).get("unix_time", time.time()) - soak["unix_time"]) / 3600
-        st = hardware_status(d)
-        result = ("RUNNING" if not end else "PASS" if st == "PASS" and soak_row else "FAIL")
-        res["T05"] = dict(result=result, direction=lab, qps=soak.get("qps"), planned_hours=soak.get("hours"),
-                          actual_hours=round(hours, 2), soak=soak_row, soak_writes=writes,
-                          samples=len(samples), probe_errors=probe_errors,
-                          probe_max_ms=dict(first=lat[0] if lat else None, last=lat[-1] if lat else None,
-                                            worst=max(lat) if lat else None),
-                          client_fds=dict(first=fds[0] if fds else None, last=fds[-1] if fds else None),
-                          end=end)
-    return res
 
 
 # The run ------------------------------------------------------------------------------------------
@@ -531,9 +326,9 @@ class Chain:
         return "B" if host == "A" else "A"
 
     def pkg(self):
-        return "$(ls -d ~/pkg/*/extensions/exiom_usb4 | head -1)"
+        return "~/pkg/*/extensions/exiom_usb4"
 
-    # Set-up.
+    # Set-up of the hosts (the plan's own prep does the rest: install.sh --deps, preflight, survey).
 
     def iface_cmd(self, host, mtu=1500):
         e = next(x for x in self.st["enis"] if x["host"] == host)
@@ -545,272 +340,41 @@ class Chain:
 
     def setup(self, host):
         zip_path = next(self.inbox.glob("*.zip"))
-        self.ssh(host, "mkdir -p ~/pkg ~/harness ~/reports ~/xusb4logs")
+        self.ssh(host, "mkdir -p ~/pkg")
         self.put(host, zip_path, f"/home/ubuntu/{zip_path.name}")
-        for f in HARNESS.glob("*.py"):
-            self.put(host, f, f"/home/ubuntu/harness/{f.name}")
         self.ssh(host, "for i in $(seq 60); do [ $(ls /sys/class/net | wc -l) -ge 3 ] && break; sleep 2; done", timeout=180)
         self.ssh(host, self.iface_cmd(host), timeout=120)
-        r = self.ssh(host, APT + "apt_install unzip build-essential pkg-config libibverbs-dev librdmacm-dev rdma-core "
-                     "ibverbs-utils iproute2 ethtool python3 python3-openpyxl linux-modules-extra-$(uname -r); "
-                     f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && sha256sum ../{shlex.quote(zip_path.name)} && "
+        r = self.ssh(host, APT + "apt_install unzip rdma-core ibverbs-utils iproute2 ethtool linux-modules-extra-$(uname -r); "
+                     f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && "
                      "sudo modprobe rdma_rxe && sudo modprobe rdma_ucm && "
                      f"(rdma link show | grep -q ' {DEV}/' || sudo rdma link add {DEV} type rxe netdev {NET}) && "
                      "rdma link show && echo setup-ok", timeout=2400)
         if "setup-ok" not in r.stdout:
             raise RuntimeError(f"set-up did not finish: {r.stdout[-300:]}")
-        self.st["instances"][host]["package_sha256"] = r.stdout.split()[0] if r.stdout.split() else None
+        self.st["instances"][host]["zip"] = f"/home/ubuntu/{zip_path.name}"
         log(f"{host}: set up")
 
-    def software_check(self, host):
-        """The manual's first step: install.sh (simulation: unit tests, simulation matrix, native build)."""
-        r = self.ssh(host, f"cd {self.pkg()} && sudo ./install.sh --output ~/reports/prep-software > /dev/null 2>&1; echo $?",
-                     timeout=1800, check=False)
-        self.step(f"prep-software-{host}", "end", exit=int((r.stdout.strip() or "1").split()[-1]))
-
-    def preflight(self, host):
-        p = self.peer(host)
-        cmd = (f"cd {self.pkg()} && sudo python3 -c 'from usb4_pool import check; "
-               f"check(\"{NET}\", \"{DEV}\", \"{self.test_ip(host)}\", \"{self.test_ip(p)}\", \"dual\"); print(\"preflight-ok\")'")
-        r = self.ssh(host, cmd, check=False)
-        self.step(f"preflight-{host}", "end", exit=r.returncode, detail=(r.stdout + r.stderr).strip()[-300:])
-        return r.returncode == 0
-
-    def survey(self, label="survey"):
-        out = {}
+    def hosts_json(self):
+        """The plan's hosts.json: SSH through this job's key, the test interface, the package."""
+        path = self.dir / "hosts.json"
+        hosts = {}
         for host in HOSTS:
-            r = self.ssh(host, "cat /etc/os-release | grep -E '^(PRETTY_NAME|VERSION_ID)='; uname -r; nproc; free -m | head -2; "
-                         f"ip -br addr; ip -d link show {NET} | head -3; ethtool -i {NET} | head -3; rdma link show; "
-                         f"ibv_devinfo -v -d {DEV} | grep -E 'state|active_mtu|max_mtu|GID' | head -12; "
-                         f"ulimit -l; sha256sum ~/*.zip", check=False)
-            out[host] = dict(instance=self.st["instances"][host], test_ip=self.test_ip(host), text=r.stdout)
-        r = self.ssh("A", f"ping -c 20 -i 0.2 -q -I {NET} {self.test_ip('B')} | tail -1", check=False)
-        out["rtt_A_to_B"] = r.stdout.strip()
-        out["subnet"] = self.st["subnet"]
-        (self.plain / f"{label}.json").write_text(json.dumps(out, indent=1))
+            hosts[host] = dict(ssh=self.ssh_base(host), net=NET, dev=DEV, ip=self.test_ip(host),
+                               package=self.pkg(), zip=self.st["instances"][host].get("zip"))
+        path.write_text(json.dumps(dict(mode="dual", port=PORT, jumbo_mtu=9001, hosts=hosts), indent=1))
+        return path
 
-    def set_mtu(self, mtu):
-        for host in HOSTS:
-            self.ssh(host, f"sudo ip link set {NET} mtu {mtu}")
-        time.sleep(3)
-        ok = True
-        for host in HOSTS:
-            size = mtu - 28
-            r = self.ssh(host, f"ping -c 3 -M do -s {size} -I {NET} {self.test_ip(self.peer(host))} | tail -2", check=False)
-            ok &= r.returncode == 0
-        mtus = {h: self.ssh(h, f"ibv_devinfo -d {DEV} | grep -E 'active_mtu'", check=False).stdout.strip() for h in HOSTS}
-        self.step("mtu", "end", mtu=mtu, path_ok=ok, rxe=mtus)
-        if not ok:
-            for host in HOSTS:
-                self.ssh(host, f"sudo ip link set {NET} mtu 1500")
-            self.step("mtu", "end", mtu=1500, note=f"{mtu} not carried end to end: back to 1500")
-        return ok
-
-    # The fixture server (systemd units, so they outlive any SSH session).
-
-    def serve(self, host, tag):
-        unit = f"xusb4-serve-{tag}"
-        p = self.peer(host)
-        cmd = (f"X={self.pkg()}; F=$(sudo mktemp -d /var/tmp/xusb4-fixture.XXXXXX); "
-               f"sudo systemd-run --unit {unit} --property=LimitMEMLOCK=infinity --working-directory=$X "
-               f"/usr/bin/python3 -u native_endpoint.py serve --mode dual --net {NET} --dev {DEV} "
-               f"--local {self.test_ip(host)} --peer {self.test_ip(p)} --port {PORT} --root $F --fixture-writes "
-               f"--cache-mib {CACHE_MIB} --prefetch-depth {PREFETCH} >/dev/null 2>&1; "
-               f"for i in $(seq 100); do sudo journalctl -u {unit} -o cat | grep -qx ready && break; sleep 0.2; done; "
-               f"sudo journalctl -u {unit} -o cat | grep -qx ready && systemctl show -p MainPID --value {unit}")
-        r = self.ssh(host, cmd, check=False)
-        pid = r.stdout.strip().split()[-1] if r.stdout.strip() else ""
-        if not pid.isdigit():
-            self.ssh(host, f"sudo journalctl -u {unit} -o cat > ~/xusb4logs/server-{tag}.log; "
-                     f"sudo systemctl stop {unit}; sudo systemctl reset-failed {unit}", check=False)
-            raise RuntimeError(f"{host}: fixture server {tag} did not become ready")
-        return unit, int(pid)
-
-    def unserve(self, host, unit, tag):
-        self.ssh(host, f"sudo systemctl stop {unit}; sudo journalctl -u {unit} -o cat > ~/xusb4logs/server-{tag}.log; "
-                 f"sudo systemctl reset-failed {unit} 2>/dev/null; true", check=False)
-
-    def server_pid(self, host, unit):
-        r = self.ssh(host, f"systemctl show -p MainPID --value {unit}", check=False)
-        return int(r.stdout.strip() or 0)
-
-    def snapshot(self, tag, server_host=None, unit=None):
-        for host in HOSTS:
-            row = dict(label=tag, host=host, unix_time=time.time())
-            r = self.ssh(host, "rdma -j resource show", check=False)
-            try:
-                row["rdma"] = json.loads(r.stdout)
-            except ValueError:
-                row["rdma"] = r.stdout.strip()[:300]
-            if host == server_host and unit:
-                pid = self.server_pid(host, unit)
-                r = self.ssh(host, f"sudo ls /proc/{pid}/fd | wc -l; grep -E 'Threads|VmRSS' /proc/{pid}/status", check=False)
-                lines = r.stdout.split("\n")
-                row["server"] = dict(pid=pid, fds=int(lines[0]) if lines and lines[0].strip().isdigit() else None,
-                                     status=" ".join(lines[1:]).split())
-            else:
-                # The client asks the server for its status (leases, instance ID).
-                p = self.peer(host)
-                if server_host == p:
-                    r = self.ssh(host, f"cd {self.pkg()} && sudo python3 native_endpoint.py status --mode dual "
-                                 f"--net {NET} --dev {DEV} --local {self.test_ip(host)} --peer {self.test_ip(p)} --port {PORT}",
-                                 check=False, timeout=120)
-                    try:
-                        row["server_status"] = ast.literal_eval(r.stdout.strip().splitlines()[-1])
-                    except Exception:
-                        row["server_status"] = (r.stdout + r.stderr).strip()[-300:]
-            with self.lock:
-                with open(self.plain / "snapshots.jsonl", "a") as f:
-                    f.write(json.dumps(row, sort_keys=True, default=str) + "\n")
-
-    def client(self, c, cmd, timeout):
-        """A command in the package directory on the client host, as root, memlock unlimited."""
-        full = (f"cd {self.pkg()} && sudo bash -c {shlex.quote('ulimit -l unlimited; ' + cmd)}")
-        r = self.ssh(c, full, timeout=timeout, check=False)
-        return r.returncode
-
-    def opts(self, c):
-        s = self.peer(c)
-        return (f"--mode dual --local {self.test_ip(c)} --peer {self.test_ip(s)} --net {NET} --dev {DEV} "
-                f"--port {PORT}")
-
-    # T01..T04.
-
-    def t01(self, c, s):
-        lab = label(c, s)
-        unit, pid = self.serve(s, f"T01-{lab}")
-        self.snapshot(f"T01-{lab}-before", s, unit)
-        self.step(f"T01-{lab}", "start", server_pid=pid)
-        code = self.client(c, f"./install.sh {self.opts(c)} --buffers {BUFFERS} --qps 1 "
-                              f"--output /home/ubuntu/reports/T01-{lab} > /dev/null 2>&1", timeout=3600)
-        self.snapshot(f"T01-{lab}-after", s, unit)
-        self.step(f"T01-{lab}", "end", exit=code, server_pid_after=self.server_pid(s, unit))
-        self.unserve(s, unit, f"T01-{lab}")
-
-    def t02(self, c, s):
-        lab = label(c, s)
-        unit, pid = self.serve(s, f"T02-{lab}")
-        self.snapshot(f"T02-{lab}-before", s, unit)
-        self.step(f"T02-{lab}", "start", server_pid=pid)
-        out = f"/home/ubuntu/reports/T02-{lab}"
-        code = self.client(c, f"./install.sh {self.opts(c)} --buffers {BUFFERS} --output {out} > /dev/null 2>&1",
-                           timeout=4 * 3600)
-        self.step(f"T02-{lab}", "matrix", exit=code)
-        hot = f"env PYTHONPATH=$PWD python3 -u /home/ubuntu/harness/hot_repeat.py {self.opts(c).replace('--mode dual ', '')}"
-        code1 = self.client(c, f"mkdir -p {out}; {hot} --repeats 5 > {out}/hot_short.jsonl 2> {out}/hot_short.err",
-                            timeout=3600)
-        self.step(f"T02-{lab}", "hot-short", exit=code1)
-        code2 = self.client(c, f"{hot} --repeats 3 --sustain-seconds 60 > {out}/hot_sustain.jsonl 2> {out}/hot_sustain.err",
-                            timeout=3600)
-        self.step(f"T02-{lab}", "hot-sustain", exit=code2)
-        self.snapshot(f"T02-{lab}-after", s, unit)
-        self.step(f"T02-{lab}", "end", server_pid_after=self.server_pid(s, unit))
-        self.unserve(s, unit, f"T02-{lab}")
-
-    def t04(self, c, s):
-        lab = label(c, s)
-        unit, pid = self.serve(s, f"T04-{lab}")
-        self.snapshot(f"T04-{lab}-before", s, unit)
-        self.step(f"T04-{lab}", "start", server_pid=pid)
-        code = self.client(c, f"env PYTHONPATH=$PWD timeout 5m python3 -u /home/ubuntu/harness/burst_dual.py "
-                              f"--local {self.test_ip(c)} --peer {self.test_ip(s)} --net {NET} --dev {DEV} --port {PORT} "
-                              f"--output /home/ubuntu/reports/T04-{lab}.jsonl > /home/ubuntu/reports/T04-{lab}.out 2>&1",
-                           timeout=900)
-        # The link is up again whatever happened (the harness leaves it up; this makes sure).
-        self.ssh(c, f"sudo ip link set {NET} up", check=False)
-        after = self.server_pid(s, unit)
-        self.snapshot(f"T04-{lab}-after", s, unit)
-        self.step(f"T04-{lab}", "end", exit=code, server_pid_before=pid, server_pid_after=after)
-        self.unserve(s, unit, f"T04-{lab}")
-
-    def guard(self, name, fn, *args):
-        """A test that raises (its server did not start, an SSH timeout) is recorded and the next one runs."""
-        try:
-            return fn(*args)
-        except Exception as e:
-            self.step(name, "error", error=f"{type(e).__name__}: {str(e)[:300]}")
-            for host in HOSTS:   # No fixture server of a broken test is left running.
-                self.ssh(host, "for u in $(systemctl list-units --plain --no-legend 'xusb4-serve-*' | awk '{print $1}'); "
-                         "do sudo systemctl stop $u; done; true", check=False)
-            return None
-
-    # T05.
-
-    def start_soak(self):
-        self.collect()
-        verdict = judge(self.plain)
-        q = verdict["T02"]["highest_stable_qps"]
-        if not q:
-            self.step("T05", "skipped", note="no QP level was stable in T02 (both directions)")
-            return False
-        c, s = "A", "B"
-        lab = label(c, s)
-        unit, pid = self.serve(s, "soak")
-        self.st["soak"] = dict(server_unit=unit, server_pid=pid, direction=lab, qps=q, hours=self.a.soak_hours)
-        self.save()
-        out = f"/home/ubuntu/reports/T05-{lab}"
-        # The exit code to a file: a transient unit that ends is gone, its status with it.
-        inner = (f"/bin/bash $X/install.sh {self.opts(c)} --buffers {BUFFERS} --qps {q} --soak-hours {self.a.soak_hours} "
-                 f"--output {out}; echo $? > /home/ubuntu/xusb4logs/soak.exit")
-        soak = (f"X={self.pkg()}; rm -f ~/xusb4logs/soak.exit; sudo systemd-run --unit xusb4-soak "
-                f"--property=LimitMEMLOCK=infinity --working-directory=$X --setenv=X=$X /bin/bash -c {shlex.quote(inner)} "
-                f">/dev/null 2>&1; echo started")
-        self.ssh(c, soak)
-        self.step("T05", "start", direction=lab, qps=q, hours=self.a.soak_hours, server_pid=pid)
-        hours = self.a.soak_hours + 2
-        sampler = ("sudo systemd-run --unit {u} --working-directory={x} --on-active=600 "
-                   "/usr/bin/python3 -u /home/ubuntu/harness/sampler.py --unit {target} --every 300 --hours {h} "
-                   "--output /home/ubuntu/xusb4logs/{f} {extra}")
-        x = self.ssh(c, f"echo {self.pkg()}").stdout.strip()
-        self.ssh(c, sampler.format(u="xusb4-sampler", x=x, target="xusb4-soak", h=hours, f="sampler-client.jsonl",
-                                   extra=f"--probe {self.opts(c).replace('--mode dual ', '')}") + " >/dev/null 2>&1")
-        xs = self.ssh(s, f"echo {self.pkg()}").stdout.strip()
-        self.ssh(s, sampler.format(u="xusb4-sampler", x=xs, target=unit, h=hours, f="sampler-server.jsonl", extra="")
-                 .replace("--on-active=600 ", "") + " >/dev/null 2>&1")
-        return True
-
-    def soak_state(self):
-        """running / done / none."""
-        if "soak" not in self.st:
-            return "none"
-        r = self.ssh("A", "cat ~/xusb4logs/soak.exit 2>/dev/null || systemctl is-active xusb4-soak", check=False)
-        state = r.stdout.strip()
-        if state in ("active", "activating"):
-            return "running"
-        return "done"   # The exit file, or the unit gone without one (killed: judged from the evidence).
-
-    def finish_soak(self):
-        soak = self.st["soak"]
-        s = soak["direction"][-1]
-        pid_after = self.server_pid(s, soak["server_unit"])
-        r = self.ssh("A", "cat ~/xusb4logs/soak.exit 2>/dev/null", check=False)
-        self.ssh("A", "sudo journalctl -u xusb4-soak -o cat > ~/xusb4logs/soak-client.log; "
-                 "sudo systemctl stop xusb4-sampler; sudo systemctl reset-failed xusb4-soak xusb4-sampler 2>/dev/null; true",
-                 check=False)
-        self.ssh(s, "sudo systemctl stop xusb4-sampler; true", check=False)
-        self.snapshot("T05-after", s, soak["server_unit"])
-        self.unserve(s, soak["server_unit"], "soak")
-        code = r.stdout.strip()
-        self.step("T05", "end", exit=int(code) if code.lstrip("-").isdigit() else None, server_pid_before=soak["server_pid"],
-                  server_pid_after=pid_after)
-        self.st["soak"]["finished"] = True
-        self.save()
+    def plan(self):
+        sys.path.insert(0, str(Path(self.a.exiom).resolve() / "bench" / "usb4_dual"))
+        import plan as exiom_plan
+        return exiom_plan.Plan(self.hosts_json(), self.plain, self.a.soak_hours)
 
     # Evidence out.
 
     def collect(self):
-        for host in HOSTS:
-            d = self.plain / host
-            d.mkdir(exist_ok=True)
-            r = subprocess.run(self.ssh_base(host) + ["sudo tar czf - -C /home/ubuntu reports xusb4logs 2>/dev/null"],
-                               capture_output=True, timeout=600)
-            if r.returncode == 0 and r.stdout:
-                with tempfile.NamedTemporaryFile(suffix=".tgz") as t:
-                    t.write(r.stdout)
-                    t.flush()
-                    subprocess.run(["tar", "xzf", t.name, "-C", str(d)], check=False)
-        (self.plain / "summary.json").write_text(json.dumps(judge(self.plain), indent=1, default=str))
-        shutil.copy(self.dir / "state.json", self.plain / "state.json") if (self.dir / "state.json").exists() else None
+        self.plan().collect()
+        if (self.dir / "state.json").exists():
+            shutil.copy(self.dir / "state.json", self.plain / "aws_state.json")
 
     def publish(self):
         """The evidence, sealed for the owner (with the SSH key: the owner can always take the hosts
@@ -853,7 +417,8 @@ class Chain:
         subprocess.run(["gh", "workflow", "run", "aws-test.yml", "--repo", repo, "--ref", self.a.ref,
                         "-f", "mode=exiom_usb4", "-f", f"xusb4=watch:{self.chain}", "-f", f"region={self.a.region}",
                         "-f", f"type={self.a.type}", "-f", f"max_hours={self.a.max_hours}",
-                        "-f", f"budget_usd={self.a.budget_usd}"], check=True, timeout=120)
+                        "-f", f"budget_usd={self.a.budget_usd}", "-f", f"exiom_ref={self.a.exiom_sha}"],
+                       check=True, timeout=120)
         run_id = None
         for _ in range(60):
             out = subprocess.run(["gh", "run", "list", "--repo", repo, "--workflow", "aws-test.yml", "--limit", "20",
@@ -905,40 +470,29 @@ class Chain:
         a = self.a
         t0 = time.time()
         stop_at = t0 + a.job_minutes * 60
+        self.st["exiom"] = a.exiom_sha
         if not self.watch:
-            self.step("prep", "start", chain=self.chain)
+            self.step("aws", "start", chain=self.chain, exiom=a.exiom_sha)
             self.up()
             self.parallel(self.setup)
             self.save()
-            self.parallel(self.software_check)
-            ok = all(self.preflight(h) for h in HOSTS)
-            self.survey("survey")
-            self.step("prep", "end", preflight=ok)
-            self.progress()
-            if not ok:
-                raise RuntimeError("preflight failed: see the evidence")
-            for test in (self.t01, "mtu", self.t02, self.t04):
-                if test == "mtu":
-                    self.guard("mtu", lambda: self.set_mtu(9001))
-                    self.guard("survey-mtu", lambda: self.survey("survey-mtu"))
-                    continue
-                for c, s in DIRS:
-                    self.guard(f"{test.__name__.upper()}-{label(c, s)}", test, c, s)
-                    self.progress()
-            self.guard("T05", self.start_soak)
+            self.step("aws", "hosts ready")
+            self.plan().run(progress=self.progress)
             self.progress()
         else:
             self.allow_me()
             self.step("watch", "start", job=a.run_id)
         last = time.time()
         while True:
-            state = self.soak_state()
+            plan = self.plan()
+            state = plan.soak_status()
             if state != "running":
-                if state == "done" and not self.st["soak"].get("finished"):
-                    self.finish_soak()
+                if state == "done":
+                    plan.soak_finish()
                 self.progress()
+                verdict = json.loads((self.plain / "summary.json").read_text()) if (self.plain / "summary.json").exists() else {}
                 self.step("chain", "end", verdict={k: v.get("result", v.get("highest_stable_qps")) if isinstance(v, dict)
-                                                   else v for k, v in judge(self.plain).items()})
+                                                   else v for k, v in verdict.items()})
                 self.progress()
                 return 0
             if time.time() - last >= a.progress_every:
@@ -1094,7 +648,7 @@ def parse_spec(spec):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=("probe", "job", "down", "owner-seal", "owner-open", "judge"))
+    p.add_argument("what", choices=("probe", "job", "down", "owner-seal", "owner-open"))
     p.add_argument("--region", default="us-east-2")
     p.add_argument("--type", default="c7i.xlarge")
     p.add_argument("--run-id", default="local")
@@ -1106,6 +660,7 @@ def main(argv=None):
     p.add_argument("--job-minutes", default=270, type=float, help="when this job hands the hosts over")
     p.add_argument("--progress-every", default=150, type=int)
     p.add_argument("--plain", help="where the evidence is kept in plain (never published)")
+    p.add_argument("--exiom", help="a checkout of RoCEPool/exiom-native-fiber (its bench/usb4_dual runs the plan)")
     p.add_argument("--package")
     p.add_argument("--reply-pub")
     p.add_argument("--key")
@@ -1119,9 +674,6 @@ def main(argv=None):
         return owner_seal(a)
     if a.what == "owner-open":
         return owner_open(a)
-    if a.what == "judge":
-        print(json.dumps(judge(a.plain), indent=1, default=str))
-        return 0
     if a.what == "down":
         a.run_id = a.chain or a.run_id
         c = Chain(a, tempfile.mkdtemp())
@@ -1129,6 +681,7 @@ def main(argv=None):
         return 0
     spec = parse_spec(a.xusb4)
     a.soak_hours = spec.get("soak", 24.0)
+    a.exiom_sha = subprocess.run(["git", "-C", a.exiom, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     inbox = receive(a.run_id, Path(tempfile.mkdtemp()) / "inbox")
     c = Chain(a, inbox)
     if spec["kind"] == "watch" and c.chain != spec["chain"]:

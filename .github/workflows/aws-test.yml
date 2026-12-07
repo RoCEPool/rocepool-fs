@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up; vivado = one host on the FPGA Developer AMI timing exiom-native-fiber's wide RoCE target (tools/aws_vivado.py); u55c = exiom-native-fiber's smallest U55C cluster, emulated cards and rxe GPU servers (tools/aws_u55c.py: 2 x i4i.large, 2 x c7i.large; type and nodes are not used); exiom_usb4 = the eXiom USB4 Linux test package on two hosts, Ethernet/RXE (tools/aws_exiom_usb4.py; nodes not used)"
+        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up; vivado = one host on the FPGA Developer AMI timing exiom-native-fiber's wide RoCE target (tools/aws_vivado.py); u55c = exiom-native-fiber's smallest U55C cluster, emulated cards and rxe GPU servers (tools/aws_u55c.py: 2 x i4i.large, 2 x c7i.large; type and nodes are not used); exiom_usb4 = exiom-native-fiber's RoCE-over-USB4 test plan (bench/usb4_dual) on two hosts, its Ethernet/RXE link (tools/aws_exiom_usb4.py; nodes not used)"
         default: efa
         type: choice
         options: [efa, rxe, gpu, vivado, u55c, exiom_usb4]
@@ -76,7 +76,7 @@ on:
         description: "ask AWS to raise the on-demand G and VT vCPU quota (L-DB2E81BA: g5, g6, g6e, g7e, ...) in the region to this; empty = don't"
         default: ""
       exiom_ref:
-        description: "vivado and u55c modes: branch or commit of RoCEPool/exiom-native-fiber"
+        description: "vivado, u55c and exiom_usb4 modes: branch or commit of RoCEPool/exiom-native-fiber"
         default: main
       vivado_configs:
         description: "vivado mode: configurations of bench/fabric/vivado.py, comma separated (roce128_195, roce64_390: the target alone; eth128_195: the whole chip with two 100G MACs)"
@@ -395,7 +395,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
+          # The plan is exiom-native-fiber's (bench/usb4_dual); this repository makes and carries the hosts.
+          git clone -q https://github.com/RoCEPool/exiom-native-fiber.git "$RUNNER_TEMP/exiom"
+          git -C "$RUNNER_TEMP/exiom" checkout -q "${{ inputs.exiom_ref }}"
+          echo "::notice title=exiom-native-fiber::$(git -C "$RUNNER_TEMP/exiom" log --oneline -1)"
           python3 -u tools/aws_exiom_usb4.py job --run-id "$RUN_ID" --xusb4 "${{ inputs.xusb4 }}" --ref "${{ github.ref_name }}" \
+            --exiom "$RUNNER_TEMP/exiom" \
             --region "${{ inputs.region }}" --type "${{ inputs.type }}" --max-hours "${{ inputs.max_hours }}" \
             --budget-usd "${{ inputs.budget_usd }}" 2>&1 | tee aws_run.log
       - name: run on AWS
