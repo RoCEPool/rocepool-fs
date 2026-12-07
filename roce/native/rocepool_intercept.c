@@ -790,24 +790,36 @@ int fdatasync(int fd) {
 }
 
 /* sync(2): what the kernel holds, then (ROCEPOOL_MDT_ASYNC) every MDT's
- * changes so far -- every process's, not only this one's (rpfs_commit_all).
- * The `sync` command that mdtest -Y runs at the end of each phase is such a
- * process: preloaded, with nothing of its own pending. */
+ * changes so far -- every process's, not only this one's (rpfs_commit_all)
+ * -- when this process has the client up already.
+ *
+ * The `sync` command that mdtest -Y and IOR run at the end of each phase is
+ * a fresh process, preloaded, with nothing of its own pending. Bringing the
+ * client up in it (ROCEPOOL_SYNC_COMMIT_ALL=1, #58) starts one libfabric
+ * endpoint per `sync`: on EFA (i3en, gh-47729897524) dozens of them at once
+ * used up the huge pages and died with SIGBUS, and IOR aborted the run. The
+ * accepted SC26 run's sync() did not bring it up; that is the default. */
 static int mdt_async_env(void) {
     const char *ma = getenv("ROCEPOOL_MDT_ASYNC");
     return ma && !strcmp(ma, "1");
 }
+static int sync_commit_ready(void) {
+    if (!mdt_async_env()) return 0;
+    const char *ca = getenv("ROCEPOOL_SYNC_COMMIT_ALL");
+    if (ca && !strcmp(ca, "1")) return ready();
+    return g_ready == 1 && getpid() == g_pid;   /* up already: never brought up for a sync */
+}
 void sync(void) {
     ENSURE();
     real_sync();
-    if (mdt_async_env() && ready()) rpfs_commit_all();
+    if (sync_commit_ready()) rpfs_commit_all();
 }
 int syncfs(int fd) {
     ENSURE();
     ofile_t *f = fd_get(fd);
     if (!f) {
         int rc = real_syncfs(fd);
-        if (!rc && mdt_async_env() && ready()) rpfs_commit_all();
+        if (!rc && sync_commit_ready()) rpfs_commit_all();
         return rc;
     }
     int rc = flush_file(f);
