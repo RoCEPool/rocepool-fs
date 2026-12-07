@@ -355,15 +355,8 @@ class Chain:
         self.link_up(host)
         ok, detail = self.package_check(host)
         if not ok:
-            # The package's preflight refuses this kernel's RXE device (run gh-47838924790, kernel
-            # 7.0.0-1021-aws): Ubuntu 24.04's own 6.8 AWS kernel, one reboot, the same checks again.
             self.note(host, "package-check-failed " + detail)
-            self.kernel_68(host)
-            self.link_up(host)
-            ok, detail = self.package_check(host)
-            if not ok:
-                self.note(host, "package-check-failed " + detail)
-                raise RuntimeError(f"{host}: the package's preflight fails on kernel 7.0 and 6.8 alike")
+            raise RuntimeError(f"{host}: the package's preflight fails: {detail}")
         self.note(host, "package-check-ok")
         log(f"{host}: set up")
 
@@ -378,13 +371,22 @@ class Chain:
         r = self.ssh(host, APT + "echo kernel $(uname -r); "
                      "if modinfo rdma_rxe >/dev/null 2>&1; then echo rxe-in-kernel-modules; "
                      "else apt_install linux-modules-extra-$(uname -r) && echo rxe-from-modules-extra; fi; "
+                     # rdma-core's rdma-ndd rewrites every device's node_desc to "<host> <device>"; the
+                     # package's preflight knows a kernel RXE device by node_desc "rxe", RXE's own
+                     # default (runs gh-47838924790, gh-47840346480). rdma-ndd off, the default back.
+                     "sudo systemctl disable --now rdma-ndd.service >/dev/null 2>&1; "
+                     "sudo systemctl mask rdma-ndd.service >/dev/null 2>&1; "
+                     "systemctl is-active rdma-ndd.service >/dev/null 2>&1 && echo rdma-ndd-still-active || echo rdma-ndd-off; "
                      "sudo modprobe rdma_rxe && sudo modprobe rdma_ucm && "
                      f"(rdma link show | grep -q ' {DEV}/' || sudo rdma link add {DEV} type rxe netdev {NET}) && "
+                     f"nd=$(cat /sys/class/infiniband/{DEV}/node_desc); "
+                     f"if [ \"$nd\" != rxe ]; then echo -n rxe | sudo tee /sys/class/infiniband/{DEV}/node_desc >/dev/null; "
+                     "echo \"node_desc-was '$nd'-set-to-rxe\"; fi; "
                      f"echo mtu $(cat /sys/class/net/{NET}/mtu) && echo link-ok", timeout=2400)
         if "link-ok" not in r.stdout:
             raise RuntimeError(f"{host}: RXE not up: {(r.stdout + r.stderr)[-300:]}")
         for line in r.stdout.splitlines():
-            if line.startswith(("kernel ", "rxe-", "mtu ")):
+            if line.startswith(("kernel ", "rxe-", "mtu ", "rdma-ndd", "node_desc")):
                 self.note(host, line)
 
     def package_check(self, host):
@@ -400,35 +402,6 @@ class Chain:
                 self.note(host, line)
         detail = (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
         return "check-ok" in r.stdout, detail[0][:300]
-
-    def kernel_68(self, host):
-        """Ubuntu 24.04's 6.8 AWS kernel as the default, reboot, and the self-deletion armed again
-        (a reboot cancels the shutdown the user data scheduled)."""
-        r = self.ssh(host, APT + "v=$(apt-cache search --names-only '^linux-image-6\\.8\\.0-[0-9]+-aws$' | awk '{print $1}' "
-                     "| sort -V | tail -1); [ -n \"$v\" ] || { echo no-6.8-kernel; exit 3; }; k=${v#linux-image-}; "
-                     "apt_install $v linux-modules-$k; apt_install linux-modules-extra-$k || true; "
-                     "echo \"GRUB_DEFAULT=\\\"Advanced options for Ubuntu>Ubuntu, with Linux $k\\\"\" | "
-                     "sudo tee /etc/default/grub.d/99-xusb4.cfg >/dev/null && sudo update-grub >/dev/null 2>&1 && echo kernel-next $k",
-                     timeout=2400, check=False)
-        nxt = next((ln.split()[1] for ln in r.stdout.splitlines() if ln.startswith("kernel-next")), None)
-        if not nxt:
-            raise RuntimeError(f"{host}: no 6.8 kernel: {(r.stdout + r.stderr)[-300:]}")
-        self.note(host, f"kernel-switch-to {nxt}")
-        self.ssh(host, "sudo systemd-run --on-active=3 /bin/systemctl reboot >/dev/null 2>&1; true", check=False)
-        time.sleep(30)
-        for _ in range(60):
-            try:
-                r = self.ssh(host, "uname -r", check=False, timeout=30)
-                if r.returncode == 0 and r.stdout.strip() == nxt:
-                    break
-            except subprocess.TimeoutExpired:
-                pass
-            time.sleep(10)
-        else:
-            raise RuntimeError(f"{host}: not back on {nxt} after the reboot")
-        minutes = max(1, int((self.st["terminates_at"] - time.time()) / 60))
-        self.ssh(host, f"sudo shutdown -h +{minutes} >/dev/null 2>&1; echo armed")
-        self.note(host, f"rebooted on {nxt}; self-deletion in {minutes} min again")
 
     def hosts_json(self):
         """The plan's hosts.json: SSH through this job's key, the test interface, the package."""
