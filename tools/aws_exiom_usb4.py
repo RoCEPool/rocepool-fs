@@ -338,24 +338,36 @@ class Chain:
         return self.st["instances"][host]["net"]
 
     def iface_cmd(self, host, mtu=1500):
+        """Found by its MAC; networkd (re)applies the address; MTU set here; then one link cycle and
+        the subnet's route must be back by itself (what T04 relies on)."""
         e = next(x for x in self.st["enis"] if x["host"] == host)
-        prefix = ipaddress.ip_network(self.st["subnet"]["cidr"]).prefixlen
+        cidr = self.st["subnet"]["cidr"]
         return (f"IF=; for d in $(ls /sys/class/net); do [ \"$(cat /sys/class/net/$d/address)\" = \"{e['mac']}\" ] && IF=$d; done; "
                 "[ -n \"$IF\" ] || { echo no-interface; exit 3; }; "
-                f"sudo ip link set $IF mtu {mtu} up; sudo ip addr flush dev $IF; "
-                f"sudo ip addr add {e['ip']}/{prefix} dev $IF; sudo sysctl -qw net.ipv6.conf.$IF.disable_ipv6=1; echo ifname $IF")
+                f"sudo ip link set $IF mtu {mtu} up; sudo networkctl reconfigure $IF; "
+                f"for i in $(seq 30); do ip -4 addr show dev $IF | grep -q ' {e['ip']}/' && break; sleep 1; done; "
+                f"sudo sysctl -qw net.ipv6.conf.$IF.disable_ipv6=1; "
+                f"sudo ip link set $IF down; sleep 1; sudo ip link set $IF up; "
+                f"for i in $(seq 30); do ip route show dev $IF | grep -q '^{cidr} ' && break; sleep 1; done; "
+                f"ip route show dev $IF | grep -q '^{cidr} ' && echo route-back-after-cycle || echo route-NOT-back-after-cycle; "
+                f"echo mtu-now $(cat /sys/class/net/$IF/mtu); echo ifname $IF")
 
     def setup(self, host):
         zip_path = next(self.inbox.glob("*.zip"))
         self.ssh(host, "mkdir -p ~/pkg")
         self.put(host, zip_path, f"/home/ubuntu/{zip_path.name}")
         self.ssh(host, "for i in $(seq 60); do [ $(ls /sys/class/net | wc -l) -ge 3 ] && break; sleep 2; done", timeout=180)
-        # systemd-networkd must leave the test interface alone (run gh-47836923509: it took the
-        # hot-plugged ENI over by DHCP, MTU 9001). 00-: before netplan's 10-netplan-* files, which
-        # win otherwise (run gh-47838924790).
-        mac = next(x for x in self.st["enis"] if x["host"] == host)["mac"]
-        self.ssh(host, f"printf '[Match]\\nMACAddress={mac}\\n\\n[Link]\\nUnmanaged=yes\\n' | "
-                       "sudo tee /etc/systemd/network/00-xusb4-test.network >/dev/null && sudo networkctl reload", timeout=120)
+        # systemd-networkd holds the test interface's static address, as a deployment would, so the
+        # address and its route come back after a link loss (run gh-47854024115: configured by hand,
+        # the subnet's route was gone after T04's link cycle). No DHCP (it set MTU 9001, run
+        # gh-47836923509), no MTU of its own (the plan sets it). 00-: before netplan's 10-netplan-*.
+        e = next(x for x in self.st["enis"] if x["host"] == host)
+        prefix = ipaddress.ip_network(self.st["subnet"]["cidr"]).prefixlen
+        conf = (f"[Match]\\nMACAddress={e['mac']}\\n\\n[Link]\\nRequiredForOnline=no\\n\\n[Network]\\n"
+                f"Address={e['ip']}/{prefix}\\nDHCP=no\\nLinkLocalAddressing=no\\nIPv6AcceptRA=no\\n"
+                "ConfigureWithoutCarrier=yes\\n")
+        self.ssh(host, f"printf '{conf}' | sudo tee /etc/systemd/network/00-xusb4-test.network >/dev/null && "
+                       "sudo networkctl reload", timeout=120)
         self.ssh(host, APT + "apt_install unzip rdma-core ibverbs-utils iproute2 ethtool && "
                        f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && echo unpacked", timeout=2400)
         self.st["instances"][host]["zip"] = f"/home/ubuntu/{zip_path.name}"
@@ -380,6 +392,11 @@ class Chain:
             raise RuntimeError(f"{host}: test interface not found: {r.stdout[-200:]}")
         self.st["instances"][host]["net"] = name
         self.note(host, f"test interface {name}")
+        for ln in r.stdout.splitlines():
+            if ln.startswith(("route-", "mtu-now")):
+                self.note(host, ln)
+        if "route-back-after-cycle" not in r.stdout:
+            raise RuntimeError(f"{host}: the test subnet's route did not come back after a link cycle")
         NET = name
         r = self.ssh(host, APT + "echo kernel $(uname -r); "
                      "if modinfo rdma_rxe >/dev/null 2>&1; then echo rxe-in-kernel-modules; "
