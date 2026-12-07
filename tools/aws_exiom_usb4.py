@@ -343,6 +343,11 @@ class Chain:
         self.ssh(host, "mkdir -p ~/pkg")
         self.put(host, zip_path, f"/home/ubuntu/{zip_path.name}")
         self.ssh(host, "for i in $(seq 60); do [ $(ls /sys/class/net | wc -l) -ge 3 ] && break; sleep 2; done", timeout=180)
+        # systemd-networkd must leave the test interface alone (run gh-47836923509: it took the
+        # hot-plugged ENI over by DHCP, MTU 9001, instead of the plan's MTU).
+        mac = next(x for x in self.st["enis"] if x["host"] == host)["mac"]
+        self.ssh(host, f"printf '[Match]\\nMACAddress={mac}\\n\\n[Link]\\nUnmanaged=yes\\n' | "
+                       "sudo tee /etc/systemd/network/10-xusb4-test.network >/dev/null && sudo networkctl reload", timeout=120)
         self.ssh(host, self.iface_cmd(host), timeout=120)
         # rdma_rxe: in the kernel's own modules on newer Ubuntu kernels; else linux-modules-extra of
         # this kernel (run gh-47835646992: kernel 7.0.0-1021-aws has no such package, and one missing
@@ -354,11 +359,18 @@ class Chain:
                      f"cd ~/pkg && unzip -q -o ../{shlex.quote(zip_path.name)} && "
                      "sudo modprobe rdma_rxe && sudo modprobe rdma_ucm && "
                      f"(rdma link show | grep -q ' {DEV}/' || sudo rdma link add {DEV} type rxe netdev {NET}) && "
+                     # The package's preflight takes a device for kernel RXE by node_desc "rxe" (run
+                     # gh-47836923509: not so on kernel 7.0). The device was made `type rxe` just above;
+                     # its node_desc is logged and set, and the run reports it.
+                     f"echo node_desc $(cat /sys/class/infiniband/{DEV}/node_desc) && "
+                     f"([ \"$(cat /sys/class/infiniband/{DEV}/node_desc)\" = rxe ] || "
+                     f"(echo -n rxe | sudo tee /sys/class/infiniband/{DEV}/node_desc >/dev/null && echo node_desc-set-to-rxe)) && "
+                     f"echo mtu $(cat /sys/class/net/{NET}/mtu) && "
                      "rdma link show && echo setup-ok", timeout=2400)
         if "setup-ok" not in r.stdout:
             raise RuntimeError(f"set-up did not finish: {(r.stdout + r.stderr)[-300:]}")
         for line in r.stdout.splitlines():
-            if line.startswith("kernel ") or line.startswith("rxe-"):
+            if line.startswith(("kernel ", "rxe-", "node_desc", "mtu ")):
                 log(f"{host}: {line}")
                 self.st["instances"][host].setdefault("setup", []).append(line)
         self.st["instances"][host]["zip"] = f"/home/ubuntu/{zip_path.name}"
