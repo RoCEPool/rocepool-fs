@@ -1680,12 +1680,13 @@ def main() -> int:
         # (create_write, ROCEPOOL_DEFER_CREATE): a file is seen by other
         # processes from its first write, at the latest its close -- which
         # is persisted before it returns (rules 2 and 6). Never O_EXCL,
-        # O_TRUNC or O_APPEND opens (IOR's shared file). Opt-in
-        # (ROCEPOOL_DEFER_CREATE=1): the IO500 path keeps the accepted SC26
-        # run's create-then-write; on, mdtest-hard-write ran 1.47x but the
-        # stat/read/delete phases 4-8% slower locally.
-        # (--agent on batches create_writes, so it turns them on)
-        defer_create = os.environ.get("ROCEPOOL_DEFER_CREATE", "1" if args.agent == "on" else "0")
+        # O_TRUNC or O_APPEND opens (IOR's shared file). On by default
+        # (ROCEPOOL_DEFER_CREATE=0 keeps the accepted SC26 run's
+        # create-then-write). Alone (OST async off), 5 alternating local runs
+        # each: mdtest-hard-write 1.88x (5 of 5 pairs higher), the other
+        # phases within noise (find 0.94); the stat/read/delete drops seen
+        # with OST async also on came from OST async.
+        defer_create = os.environ.get("ROCEPOOL_DEFER_CREATE", "1")
         report["defer_create"] = defer_create == "1"
         # the node agent (--agent on): the ranks' create_writes go to it over
         # a UNIX socket at AGENT_DIR (a directory of each host's own; on a
