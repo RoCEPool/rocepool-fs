@@ -1,0 +1,65 @@
+{
+ "chain": "gh-47948456168",
+ "instances": {
+  "A": {
+   "id": "i-060fdfbb15261120a",
+   "type": "c7i.xlarge",
+   "public_ip": "3.145.125.230",
+   "private_ip": "172.31.11.37",
+   "zip": "/home/ubuntu/eXiom_USB4_Linux_Test_RC4.zip",
+   "net": "enp40s0",
+   "setup": [
+    "test interface enp40s0",
+    "route-back-after-cycle",
+    "mtu-now 1500",
+    "kernel 7.0.0-1021-aws",
+    "rxe-in-kernel-modules",
+    "rdma-ndd-off",
+    "mtu 1500",
+    "node_desc b'rxe\\n'",
+    "package-check-ok"
+   ]
+  },
+  "B": {
+   "id": "i-09d75a2ce31a01611",
+   "type": "c7i.xlarge",
+   "public_ip": "13.185.42.85",
+   "private_ip": "172.31.4.229",
+   "zip": "/home/ubuntu/eXiom_USB4_Linux_Test_RC4.zip",
+   "net": "enp40s0",
+   "setup": [
+    "test interface enp40s0",
+    "route-back-after-cycle",
+    "mtu-now 1500",
+    "kernel 7.0.0-1021-aws",
+    "rxe-in-kernel-modules",
+    "rdma-ndd-off",
+    "mtu 1500",
+    "node_desc b'rxe\\n'",
+    "package-check-ok"
+   ]
+  }
+ },
+ "enis": [
+  {
+   "host": "A",
+   "id": "eni-073e548bb07505bd5",
+   "mac": "02:ff:ff:38:0b:41",
+   "ip": "172.31.48.104"
+  },
+  {
+   "host": "B",
+   "id": "eni-02231a811dafc5d03",
+   "mac": "02:ff:e6:54:d1:ab",
+   "ip": "172.31.48.146"
+  }
+ ],
+ "exiom": "8268f55c1e3999def15623e9a26f49446c8d9894",
+ "key": "rp-xusb4-gh-47948456168",
+ "sg": "sg-06cadbb2673202dea",
+ "subnet": {
+  "id": "subnet-03d5d74a117eb8d14",
+  "cidr": "172.31.48.0/24"
+ },
+ "terminates_at": 1796698390.2271798
+}
