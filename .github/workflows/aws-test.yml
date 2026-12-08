@@ -82,7 +82,7 @@ on:
         description: "vivado mode: configurations of bench/fabric/vivado.py, comma separated (roce128_195, roce64_390: the target alone; eth128_195: the whole chip with two 100G MACs)"
         default: "eth128_195"
       vivado_check:
-        description: "vivado mode: fail the run unless every configuration is routed with WNS >= 0"
+        description: "vivado mode: fail the run unless every configuration is routed with WNS >= 0 (and, for the golden baseline's configuration, passes exiom-native-fiber's golden.py timing)"
         default: false
         type: boolean
       xusb4:
@@ -356,6 +356,22 @@ jobs:
             (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --parse --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job") \
               | tee "aws_runs/$RUN_ID/summary.txt" || true
             echo "::notice title=vivado::$(sed 's/%/%25/g' "aws_runs/$RUN_ID/summary.txt" | awk '{printf "%s%%0A", $0}')"
+            # The commit built, with the reports (the baseline names one).
+            git -C "$RUNNER_TEMP/exiom" log -1 --format='%H %s' > "aws_runs/$RUN_ID/exiom_commit.txt"
+            # Timing regression against the whole chip's golden baseline (exiom-native-fiber
+            # bench/fabric/golden), when the run built the baseline's configuration.
+            if [ -f "$RUNNER_TEMP/exiom/bench/fabric/golden.py" ]; then
+              cfg=$(python3 -c "import json; print(json.load(open('$RUNNER_TEMP/exiom/bench/fabric/golden/chip128_195_slr.json'))['identity']['configuration'])")
+              if python3 -c "import json,sys; sys.exit(0 if '$cfg' in json.load(open('aws_runs/$RUN_ID/job/results.json')) else 1)" 2>/dev/null; then
+                grc=0
+                (cd "$RUNNER_TEMP/exiom" && python3 bench/fabric/golden.py timing --results "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job/results.json") \
+                  > "aws_runs/$RUN_ID/golden_timing.txt" || grc=$?
+                echo "::notice title=golden timing::$(grep -E 'WARN|FAIL|^timing' "aws_runs/$RUN_ID/golden_timing.txt" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+                if [ "$grc" != 0 ] && [ "${{ inputs.vivado_check }}" = "true" ]; then
+                  echo "::error title=golden timing::$(tail -1 "aws_runs/$RUN_ID/golden_timing.txt")"; rc=1
+                fi
+              fi
+            fi
             if [ "${{ inputs.vivado_check }}" = "true" ] && ! (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" \
                  bench/fabric/vivado.py --parse --check --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job" > /dev/null); then
               echo "::error title=timing not met::$(tail -1 "aws_runs/$RUN_ID/summary.txt")"; rc=1
