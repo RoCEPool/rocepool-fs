@@ -73,7 +73,15 @@ class AwsClusterTests(unittest.TestCase):
         start = next(c for c in self.calls(self.ssh_log) if "run.sh" in c[-1])
         self.assertIn("ROCEPOOL_BENCH=configs ROCEPOOL_CONFIGS=base,dc,async,base ROCEPOOL_CONFIG_STONEWALL=60 ",
                       start[-1])
-        for bad in (("--layouts", "configs:base,nosuch"), ("--layouts", "configs:base", "--layout-stonewall", "valid")):
+        # only some phases (an A/B of what a change touches): through to the head as given
+        os.path.exists(self.ssh_log) and os.unlink(self.ssh_log)
+        r = self.run_tool("--mode", "efa", "--nodes", "2", "--layouts", "configs:base,dc,base,dc@md",
+                          "--layout-stonewall", "30", run_id="rp-test-configs-md")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        start = next(c for c in self.calls(self.ssh_log) if "run.sh" in c[-1])
+        self.assertIn("ROCEPOOL_CONFIGS=base,dc,base,dc@md ", start[-1])
+        for bad in (("--layouts", "configs:base,nosuch"), ("--layouts", "configs:base", "--layout-stonewall", "valid"),
+                    ("--layouts", "configs:base,dc@nosuch")):
             os.path.exists(self.aws_log) and os.unlink(self.aws_log)
             r = self.run_tool("--mode", "efa", "--nodes", "3", *bad, run_id="rp-test-configs-bad")
             self.assertEqual(r.returncode, 2, r.stdout + r.stderr)

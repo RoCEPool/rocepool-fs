@@ -492,6 +492,56 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(steps["config-4-agent"][0], roce_onsite.FAIL)
         self.assertEqual(steps["configs"][0], roce_onsite.WARN)
 
+    def test_configs_limited_to_some_phases_ab_in_pairs(self):
+        """"NAMES@md": each configuration runs only the metadata phases (no
+        IOR, no score); repeated pairs say whether every dc run beat every
+        base run"""
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        from tools.roce_onsite import CONFIG_PHASE_SETS, parse_config_phases, parse_configs
+        self.assertIsNone(parse_config_phases("base,dc"))
+        self.assertEqual(parse_config_phases("base,dc@md"), list(CONFIG_PHASE_SETS["md"]))
+        self.assertEqual(parse_config_phases("base@mdtest-hard-write+find"), ["mdtest-hard-write", "find"])
+        self.assertEqual(parse_configs("base,dc,base@md"), ["base", "dc", "base"])
+        for bad in ("base@", "base@nosuch", "base,dc@md+find"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_configs(bad)
+        calls, steps, n = [], {}, [0]
+        hard = {"base": [10.0, 11.0, 10.5], "dc": [18.0, 19.0, 17.5]}
+
+        def run(cmd, **kw):
+            name = "dc" if kw["env"].get("ROCEPOOL_DEFER_CREATE") == "1" else "base"
+            calls.append(cmd)
+            only = cmd[cmd.index("--phases") + 1].split(",")
+            v = hard[name][n[0] // 2]
+            n[0] += 1
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"score": {"score": 0.0}, "defer_create": name == "dc",
+                           "phases": {ph: {"value": v if ph == "mdtest-hard-write" else 200.0} for ph in only}}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.configs_step("c.json", {}, {"nodes": [{}] * 2},
+                                         lambda n, st, d, **kw: steps.__setitem__(n, (st, d)) or True,
+                                         environ={"ROCEPOOL_CONFIGS": "base,dc,base,dc,base,dc@md",
+                                                  "ROCEPOOL_CONFIG_STONEWALL": "30"})
+            with open(os.path.join(tmp, "onsite_configs.json")) as f:
+                out = json.load(f)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(len(calls), 6)
+        self.assertTrue(all(c[c.index("--phases") + 1] == ",".join(CONFIG_PHASE_SETS["md"]) for c in calls))
+        self.assertEqual(out["phases_only"], list(CONFIG_PHASE_SETS["md"]))
+        e = out["summary"]["dc"]["phases"]["mdtest-hard-write"]
+        self.assertEqual((e["vs_base_runs"], e["vs_base"]), ("higher", round(18.0 / 10.5, 3)))
+        self.assertEqual(out["summary"]["dc"]["phases"]["find"]["vs_base_runs"], "overlap")
+        self.assertTrue(all(st == roce_onsite.PASS for st, _ in steps.values()), steps)
+        self.assertIn("mdtest-hard-write x1.714 (higher)", steps["configs"][1])
+        self.assertNotIn("ior-easy-write", steps["configs"][1])
+
     def test_valid_procedure(self):
         from unittest import mock
         from tools import roce_onsite

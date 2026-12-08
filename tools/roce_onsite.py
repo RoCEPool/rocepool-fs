@@ -627,10 +627,44 @@ CONFIGS = {
 }
 
 
+# IO500 phases a targeted configs run may be limited to ("NAMES@md"): the
+# metadata ones -- what deferred create (#104) and the agent (#106) change --
+# without the IOR phases, which take most of a run's time and data
+CONFIG_PHASE_SETS = {
+    "md": ("mdtest-easy-write", "mdtest-hard-write", "find", "mdtest-easy-stat", "mdtest-hard-stat",
+           "mdtest-easy-delete", "mdtest-hard-read", "mdtest-hard-delete"),
+    "mdwrite": ("mdtest-easy-write", "mdtest-hard-write"),
+    "ior": ("ior-easy-write", "ior-hard-write", "ior-easy-read", "ior-hard-read"),
+}
+
+
+def parse_config_phases(spec: str) -> list[str] | None:
+    """the phases after "@" in ROCEPOOL_CONFIGS ("base,dc,base,dc@md"): a
+    set from CONFIG_PHASE_SETS or IO500 phase names joined by "+"
+    ("mdtest-hard-write+find"); None (every phase, a score) without "@".
+    Every configuration then runs only these: a smaller, quicker A/B of the
+    phases a change touches, never a score"""
+    _, at, ph = spec.partition("@")
+    if not at:
+        return None
+    ph = ph.strip()
+    if ph in CONFIG_PHASE_SETS:
+        return list(CONFIG_PHASE_SETS[ph])
+    from tools.io500_run import IO500_PHASES
+    names = [x.strip() for x in ph.split("+") if x.strip()]
+    bad = [n for n in names if n not in IO500_PHASES]
+    if not names or bad:
+        raise ValueError(f"unknown phase(s) after @: {ph!r}; sets: {', '.join(CONFIG_PHASE_SETS)}; "
+                         f"or phases joined by +: {', '.join(IO500_PHASES)}")
+    return names
+
+
 def parse_configs(spec: str) -> list[str]:
-    """ROCEPOOL_CONFIGS ("base,dc,async,base") -> the names, in order; an
-    unknown name is an error. A name may repeat (a second base run)."""
-    names = [x.strip() for x in spec.split(",") if x.strip()]
+    """ROCEPOOL_CONFIGS ("base,dc,async,base", optionally "@PHASES", see
+    parse_config_phases) -> the names, in order; an unknown name is an
+    error. A name may repeat (a second base run)."""
+    parse_config_phases(spec)
+    names = [x.strip() for x in spec.partition("@")[0].split(",") if x.strip()]
     if not names:
         raise ValueError("no configurations given (ROCEPOOL_CONFIGS, e.g. base,dc,async,base)")
     bad = [n for n in names if n not in CONFIGS]
@@ -675,6 +709,9 @@ def config_summary(rows: list[dict]) -> dict:
             if bs and name != "base":
                 bm = statistics.median(bs)
                 e["vs_base"] = round(m / bm, 3) if bm else None
+                if len(xs) > 1 and len(bs) > 1:   # repeated runs: does every run beat (or trail) every base run?
+                    e["vs_base_runs"] = ("higher" if min(xs) > max(bs) else "lower" if max(xs) < min(bs)
+                                         else "overlap")
             d["phases"][k] = e
         out[name] = d
     return out
@@ -694,6 +731,7 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
     onsite_configs.json, with every phase against base."""
     try:
         names = parse_configs(environ.get("ROCEPOOL_CONFIGS", ""))
+        only = parse_config_phases(environ.get("ROCEPOOL_CONFIGS", ""))
     except ValueError as exc:
         step("configs", FAIL, str(exc))
         return
@@ -707,7 +745,10 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
         tag, fname = f"config-{k + 1}-{name}", f"onsite_config_{k + 1}_{name}.json"
         out = os.path.join(out_dir, fname)
         what, cenv, args = CONFIGS[name]
-        begin(tag, f"IO500 configuration {name} ({k + 1}/{len(names)}): {what}; {sw} s per write phase")
+        if only:
+            args = [*args, "--phases", ",".join(only)]
+        begin(tag, f"IO500 configuration {name} ({k + 1}/{len(names)}): {what}; {sw} s per write phase"
+                   + (f"; only {', '.join(only)}" if only else ""))
         cmd = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--project", "auto", "--report", out,
                "--client", client, "--direct-read", direct, "--stonewall", sw, *args, *more]
         t0 = time.monotonic()
@@ -729,11 +770,18 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
             row["error"] = (p.stdout + p.stderr)[-1500:]
         rows.append(row)
         with open(prog, "w") as f:
-            json.dump({"runs": rows, "planned": names, "stonewall": sw, "summary": config_summary(rows)}, f, indent=1)
-        ok = p.returncode == 0 and row.get("score")
+            json.dump({"runs": rows, "planned": names, "phases_only": only, "stonewall": sw,
+                       "summary": config_summary(rows)}, f, indent=1)
+        if only:   # no score from a part of IO500: the phases it ran
+            ok = p.returncode == 0 and all(ph in (row.get("phases") or {}) for ph in only)
+            done = ", ".join(f"{ph} {v}" for ph, v in (row.get("phases") or {}).items())
+        else:
+            ok = p.returncode == 0 and row.get("score")
+            done = (f"score {row['score']:.2f}, bw {row['bw_gib_s']:.2f} GiB/s, md {row['md_kiops']:.1f} kIOPS"
+                    if ok else "")
         hp = row.get("hosts") or {}
         step(tag, PASS if ok else FAIL,
-             (f"score {row['score']:.2f}, bw {row['bw_gib_s']:.2f} GiB/s, md {row['md_kiops']:.1f} kIOPS"
+             (done
               if ok else (row.get("error") or (p.stdout + p.stderr)[-1500:]))
              + (f"\nhuge pages free per host, before -> after: {hp['huge_free_before']} -> {hp['huge_free_after']}"
                 + (" (EXHAUSTED on a host)" if hp.get("exhausted") else "") if hp.get("huge_free_after") else "")
@@ -741,14 +789,18 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
              report_file=fname)
     summary = config_summary(rows)
     with open(os.path.join(out_dir, "onsite_configs.json"), "w") as f:
-        json.dump({"runs": rows, "stonewall": sw, "summary": summary}, f, indent=1)
+        json.dump({"runs": rows, "phases_only": only, "stonewall": sw, "summary": summary}, f, indent=1)
     lines = []
     for name, d in summary.items():
         ph = d["phases"]
-        lines.append(f"{name:>8} ({d['runs']} run(s)): score {ph.get('score', {}).get('median')}"
+        head = (f"score {ph.get('score', {}).get('median')}" if not only else
+                ", ".join(f"{k} {v['median']}" for k, v in ph.items() if k in only))
+        lines.append(f"{name:>8} ({d['runs']} run(s)): {head}"
                      + ("" if name == "base" else " | vs base: " + ", ".join(
-                         f"{k} x{v['vs_base']}" for k, v in ph.items() if v.get("vs_base") is not None)))
-    failed = [r["config"] for r in rows if not r.get("score")]
+                         f"{k} x{v['vs_base']}" + (f" ({v['vs_base_runs']})" if v.get("vs_base_runs") else "")
+                         for k, v in ph.items() if v.get("vs_base") is not None and (not only or k in only))))
+    failed = [r["config"] for r in rows
+              if not (all(ph in (r.get("phases") or {}) for ph in only) if only else r.get("score"))]
     step("configs", WARN if failed else PASS, "\n".join(lines), report_file="onsite_configs.json")
 
 

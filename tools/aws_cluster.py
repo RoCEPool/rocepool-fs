@@ -1014,7 +1014,8 @@ def main() -> int:
                    help="instead of the normal IO500 runs, one per layout of the hosts, e.g. 6c,4c,4+2,2+2 (Nc: N "
                         "nodes each client and storage; C+S: C client-only + S storage-only nodes); or "
                         "configs:NAME,... -- one per named configuration (tools/roce_onsite.py CONFIGS, e.g. "
-                        "configs:base,dc,async,base), every phase against base")
+                        "configs:base,dc,async,base), every phase against base; @PHASES at the end runs only those phases in each "
+                        "(a set: md, mdwrite, ior; or IO500 phases joined by +), e.g. configs:base,dc,base,dc,base,dc@md")
     r.add_argument("--layout-stonewall", default="60",
                    help="with --layouts: seconds per write phase, or 'valid' for the official procedure")
     r.add_argument("--self-test", action="store_true", help="also run the unit suite on the head node (~3 min)")
