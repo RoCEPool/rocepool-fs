@@ -91,7 +91,7 @@ static mdt_q_t *queue_for(const char *addr, size_t n) {
             return &g_q[i];
         }
     mdt_q_t *q = NULL;
-    if (g_nq < MAX_MDTS && n < sizeof(g_q[0].peer.addr)) {
+    if (g_nq < MAX_MDTS && n < sizeof(g_q[0].peer.addrs[0])) {   /* (addr is a pointer: the one of a pair in use) */
         q = &g_q[g_nq];
         char a[128];
         memcpy(a, addr, n);
