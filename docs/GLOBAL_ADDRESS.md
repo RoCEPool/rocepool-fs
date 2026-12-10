@@ -51,7 +51,9 @@ buf.mwrite_async(addrs, offsets=offs, lengths=lens, notify=flag).wait()   # one 
   handle's transfer threads (`ROCEPOOL_GA_ASYNC_THREADS`, default 8) run its
   transfers, those of different OSTs in parallel. `rpga_test` polls,
   `rpga_req_wait` blocks, gives the status per transfer and frees the
-  request. A `_notify` request adds once, after every transfer of it
+  request. `rpga_mread` and `rpga_mwrite` run on the same threads and wait
+  (a single transfer runs on the caller's thread); they had started and
+  joined a thread per OST on every call. A `_notify` request adds once, after every transfer of it
   succeeded. Every request is waited for once; `rpga_close` lets the
   transfers in flight finish.
 - Counters work on OSTs; an exiom entry gives `-EOPNOTSUPP` for add and

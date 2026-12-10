@@ -426,62 +426,25 @@ int rpga_write(rpga_t *ga, rpga_addr_t dstaddr, rpga_mem_t *m, size_t off, size_
     return rc;
 }
 
-/* many: one thread per OST involved, each doing its OST's transfers */
-typedef struct {
-    rpga_t *ga;
-    int write;
-    size_t n, *idx;
-    const rpga_addr_t *a;
-    rpga_mem_t *m;
-    const size_t *offs, *lens;
-    int *status;
-} ga_job_t;
-
-static void *ga_job(void *arg) {
-    ga_job_t *j = arg;
-    for (size_t k = 0; k < j->n; k++) {
-        size_t i = j->idx[k];
-        int rc = j->write ? rpga_write(j->ga, j->a[i], j->m, j->offs[i], j->lens[i])
-                          : rpga_read(j->ga, j->a[i], j->m, j->offs[i], j->lens[i]);
-        if (j->status) j->status[i] = rc;
-    }
-    return NULL;
-}
+/* many: the handle's transfer threads (see submit below) run them, those of
+ * different OSTs in parallel. It started a thread per OST involved and joined
+ * them on every call: a pthread_create and a join per OST per call, tens of
+ * microseconds each, on a path meant for many small transfers. */
+static rpga_req_t *submit(rpga_t *ga, int write, size_t n, const rpga_addr_t *a, rpga_mem_t *m, const size_t *offs,
+                          const size_t *lens, int notify, rpga_addr_t counter, uint64_t delta);
 
 static int many(rpga_t *ga, int write, size_t n, const rpga_addr_t *a, rpga_mem_t *m, const size_t *offs,
                 const size_t *lens, int *status) {
     if (!ga || !m || (n && (!a || !offs || !lens))) return -EINVAL;
-    int *st = status ? status : calloc(n ? n : 1, sizeof(int));
-    size_t *idx = malloc((n ? n : 1) * sizeof(size_t));
-    ga_job_t *jobs = calloc((size_t)ga->n, sizeof(*jobs));
-    pthread_t *th = calloc((size_t)ga->n, sizeof(*th));
-    char *started = calloc((size_t)ga->n, 1);
-    int rc = 0;
-    if (!st || !idx || !jobs || !th || !started) { rc = -ENOMEM; goto out; }
-    size_t pos = 0;
-    for (int o = 0; o < ga->n; o++) {
-        jobs[o] = (ga_job_t){ga, write, 0, idx + pos, a, m, offs, lens, st};
-        for (size_t i = 0; i < n; i++)
-            if (RPGA_OST(a[i]) == o) idx[pos + jobs[o].n++] = i;
-        pos += jobs[o].n;
+    if (n == 1) {   /* one transfer: on the caller's thread */
+        int rc = RPGA_OST(a[0]) >= ga->n ? -EINVAL
+               : write ? rpga_write(ga, a[0], m, offs[0], lens[0]) : rpga_read(ga, a[0], m, offs[0], lens[0]);
+        if (status) status[0] = rc;
+        return rc;
     }
-    for (size_t i = 0; i < n; i++)
-        if (RPGA_OST(a[i]) >= ga->n) st[i] = -EINVAL;
-    for (int o = 0; o < ga->n; o++) {
-        if (!jobs[o].n) continue;
-        if (pthread_create(&th[o], NULL, ga_job, &jobs[o]) == 0) started[o] = 1;
-        else ga_job(&jobs[o]);
-    }
-    for (int o = 0; o < ga->n; o++)
-        if (started[o]) pthread_join(th[o], NULL);
-    for (size_t i = 0; i < n && !rc; i++) rc = st[i];
-out:
-    if (st != status) free(st);
-    free(idx);
-    free(jobs);
-    free(th);
-    free(started);
-    return rc;
+    rpga_req_t *q = submit(ga, write, n, a, m, offs, lens, 0, 0, 0);
+    if (!q) return -ENOMEM;
+    return rpga_req_wait(q, status);
 }
 
 int rpga_mread(rpga_t *ga, size_t n, const rpga_addr_t *src, rpga_mem_t *m, const size_t *offs, const size_t *lens,
