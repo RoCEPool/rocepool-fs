@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 48980516049 (sf100-check against main)
 
-Elapsed 20 min, updated 2026-12-12 13:56:56 UTC
+Elapsed 23 min, updated 2026-12-12 13:59:32 UTC
 
 ```
 13:36:08 [survey] begin machine survey
@@ -57,8 +57,10 @@ Elapsed 20 min, updated 2026-12-12 13:56:56 UTC
 13:55:28 [base] begin build main to compare with
 13:56:21 [base] done in 53 s commit ec6c6b7027
 13:56:21 [ab] begin main, then sf100-check: load, first statements, 22 queries each
+13:58:52 [ab] base: load 80.2 s, first count(*) {'region': 0.58, 'nation': 0.56, 'supplier': 0.57, 'customer': 0.7, 'part': 0.67, 'partsupp': 1.03, 'orders': 2.05, 'lineitem': 8.82}
+13:59:11 [ab] base Q01: first 7907 ms, best 1207 ms 
 
-13:55:27 mem_used_gb=169 shm_used=83G load=26.19 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=168 load=7.49
-13:55:57 mem_used_gb=10 shm_used=83G load=32.48 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=4.85
-13:56:28 mem_used_gb=8 shm_used=1.2G load=25.67 disk_used=112G rapidsse_rss_gb=1.1 node2: mem_used_gb=5 load=3.02
+13:58:30 mem_used_gb=55 shm_used=51G load=38.11 disk_used=112G rapidsse_rss_gb=51.0 node2: mem_used_gb=52 load=0.63
+13:59:00 mem_used_gb=78 shm_used=55G load=36.10 disk_used=112G rapidsse_rss_gb=73.1 node2: mem_used_gb=75 load=2.26
+13:59:31 mem_used_gb=89 shm_used=57G load=33.24 disk_used=112G rapidsse_rss_gb=84.5 node2: mem_used_gb=87 load=4.02
 ```
