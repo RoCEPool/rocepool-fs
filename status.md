@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 48980516049 (sf100-check against main)
 
-Elapsed 2 min, updated 2026-12-12 13:38:45 UTC
+Elapsed 5 min, updated 2026-12-12 13:41:21 UTC
 
 ```
 13:36:08 [survey] begin machine survey
@@ -20,8 +20,10 @@ Elapsed 2 min, updated 2026-12-12 13:38:45 UTC
 13:37:07 [build] begin RapidsSE, -O2, 48 jobs
 13:38:29 [build] done in 82 s 
 13:38:29 [node2] begin node 2: packages and its own copy of the node files
+13:39:02 [node2] done in 33 s same binary on both nodes
+13:39:02 [dbgen] begin SF100 in 48 chunks
 
-13:37:40 mem_used_gb=6 shm_used=0 load=8.00 disk_used=4.2G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.12
-13:38:10 mem_used_gb=8 shm_used=0 load=23.81 disk_used=4.2G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.07
-13:38:41 mem_used_gb=5 shm_used=0 load=17.25 disk_used=4.3G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.33
+13:40:13 mem_used_gb=8 shm_used=0 load=28.41 disk_used=120G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.20
+13:40:43 mem_used_gb=5 shm_used=0 load=18.14 disk_used=153G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.12
+13:41:14 mem_used_gb=4 shm_used=0 load=11.91 disk_used=183G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.07
 ```
