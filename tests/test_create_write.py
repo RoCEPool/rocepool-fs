@@ -97,6 +97,15 @@ print(sorted(os.listdir(P + "/d")) == ["f%03d" % i for i in range(40)],
 """, defer=False)
         self.assertEqual(out.stdout.split()[-2:], ["True", "True"], out.stderr[-2000:])
 
+    def test_a_file_created_and_closed_unwritten_is_there_for_others(self):
+        """MPI-IO's collective open (ROMIO): one rank creates the file and
+        closes it, then every rank opens it without O_CREAT. A deferred
+        create must have been sent by the close"""
+        self.run_client('os.makedirs(P + "/d")')
+        self.run_client('os.close(os.open(P + "/d/shared", os.O_CREAT | os.O_RDWR, 0o644))')
+        out = self.run_client('fd = os.open(P + "/d/shared", os.O_RDWR); print(os.fstat(fd).st_size)', check=False)
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, "0"), out.stderr[-1500:])
+
     def test_deferral_off_sends_what_it_sent_before(self):
         self.run_client('os.makedirs(P + "/d")', defer=False)
         before = self.mdt_ops()

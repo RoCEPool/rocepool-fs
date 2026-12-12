@@ -144,6 +144,14 @@ os.close(fd)
         st = [_stats(self.lib, a) for a in self.srv.mdts.split(",") + self.srv.osts.split(",")]
         self.assertTrue(all(s["durable"] for s in st), st)
         self.assertTrue(all(s["log"]["commits"] > 0 and s["log"]["append_failures"] == 0 for s in st), st)
+        # the strided pieces went as BATCH frames (op 40), several pieces
+        # each, not one WRITE_AT (op 11) request per piece: 200 pieces, and
+        # far fewer requests carrying them
+        osts = st[len(self.srv.mdts.split(",")):]
+        batches = sum(s["by_op"].get("40", 0) for s in osts)
+        singles = sum(s["by_op"].get("11", 0) for s in osts)
+        self.assertGreater(batches, 0, osts)
+        self.assertLess(batches + singles, 60, (batches, singles))
         # the OFI transport (EFA) holds a durable write's reply until its
         # commit while the thread goes on; the RC transport's handler waits
         from roce.native.build_lib import backend
