@@ -609,7 +609,9 @@ def layouts_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
 # ROCEPOOL_FORCE_ENV so the ssh launch takes them to every host.
 CONFIGS = {
     "base": ("the SC26 configuration: create then write, OST commits one by one",
-             {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0"}, []),
+             {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "0"}, []),
+    "batch": ("a flush's small strided pieces as one BATCH frame per OST (#133; ior-hard-write)",
+              {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024"}, []),
     "dc": ("deferred create (create_write, #104)",
            {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0"}, []),
     "async": ("OST stripe writes durable at fsync/close (#107)",
