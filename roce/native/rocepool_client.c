@@ -3,6 +3,8 @@
 #include "rocepool_client.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,10 +177,39 @@ void rp_bulk_stats(uint64_t *bytes, uint64_t *in_use, uint64_t *zero_copy_bytes,
 }
 
 /* ---------------------------------------------------------------- pooled RPC */
+int rp_failover_ms = 60000;
+int rp_pair_connect_ms = 1000;
+static atomic_ullong g_tagseq;
+static uint64_t rp_client_id(void) {
+    static _Atomic uint64_t id;
+    uint64_t v = atomic_load(&id);
+    if (v) return v;
+    int fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || read(fd, &v, sizeof(v)) != sizeof(v)) v = (uint64_t)getpid() << 32 ^ (uint64_t)time(NULL);
+    if (fd >= 0) close(fd);
+    if (!v) v = 1;
+    uint64_t zero = 0;
+    atomic_compare_exchange_strong(&id, &zero, v);
+    return atomic_load(&id);
+}
+
 void rp_peer_init(rp_peer_t *p, const char *addr) {
     memset(p, 0, sizeof(*p));
-    snprintf(p->addr, sizeof(p->addr), "%s", addr);
+    const char *bar = strchr(addr, '|');
+    if (bar) {
+        snprintf(p->addrs[0], sizeof(p->addrs[0]), "%.*s", (int)(bar - addr), addr);
+        snprintf(p->addrs[1], sizeof(p->addrs[1]), "%s", bar + 1);
+        p->naddr = 2;
+    } else {
+        snprintf(p->addrs[0], sizeof(p->addrs[0]), "%s", addr);
+        p->naddr = 1;
+    }
+    p->addr = p->addrs[0];
     pthread_mutex_init(&p->lk, NULL);
+    const char *pc = getenv("ROCEPOOL_PAIR_CONNECT_MS");
+    if (pc && atoi(pc) > 0) rp_pair_connect_ms = atoi(pc);
+    const char *fo = getenv("ROCEPOOL_FAILOVER_S");
+    if (fo && atof(fo) > 0) rp_failover_ms = (int)(atof(fo) * 1000);
     const char *fe = getenv("ROCE_MAX_FRAME_BYTES");
     if (fe && atol(fe) > 0) rp_frame_bytes = (size_t)atol(fe);
 }
@@ -187,6 +218,23 @@ void rp_peer_close_idle(rp_peer_t *p) {
     pthread_mutex_lock(&p->lk);
     while (p->nidle > 0) roce_client_close(p->idle[--p->nidle]);
     pthread_mutex_unlock(&p->lk);
+}
+
+/* the pair's other server from now on -- unless another thread switched
+ * already since `seen` */
+static void peer_switch(rp_peer_t *p, unsigned seen, const char *why) {
+    roce_conn_t *old[RP_POOL_IDLE_MAX];
+    int n = 0;
+    pthread_mutex_lock(&p->lk);
+    if (atomic_load(&p->gen) == seen) {
+        const char *from = p->addr;
+        p->addr = p->addr == p->addrs[0] ? p->addrs[1] : p->addrs[0];
+        atomic_fetch_add(&p->gen, 1);
+        while (p->nidle > 0) old[n++] = p->idle[--p->nidle];  /* connections to the other one */
+        fprintf(stderr, "rocepool: %s %s: to %s\n", from, why, p->addr);
+    }
+    pthread_mutex_unlock(&p->lk);
+    for (int i = 0; i < n; i++) roce_client_close(old[i]);
 }
 
 static roce_conn_t *peer_checkout(rp_peer_t *p) {
@@ -205,9 +253,9 @@ static roce_conn_t *peer_checkout(rp_peer_t *p) {
     return c;
 }
 
-static void peer_checkin(rp_peer_t *p, roce_conn_t *c) {
+static void peer_checkin(rp_peer_t *p, roce_conn_t *c, unsigned gen) {
     pthread_mutex_lock(&p->lk);
-    if (p->nidle < RP_POOL_IDLE_MAX) {
+    if (gen == atomic_load(&p->gen) && p->nidle < RP_POOL_IDLE_MAX) {
         p->idle[p->nidle] = c;
         p->idle_at[p->nidle] = rp_mono_s();
         p->nidle++;
@@ -238,23 +286,33 @@ int rp_rpc_v(rp_peer_t *p, uint8_t op, const char *key, const void *v1, size_t n
              rp_resp_t *out) {
     size_t klen = strlen(key), body = 0;
     for (int i = 0; i < nsegs; i++) body += segs[i].len;
-    size_t head_len = 24 + klen + n1, len = head_len + body;
+    /* a server pair: the request carries this process's id and its own
+     * sequence number, the same on every retry -- a server that did it
+     * already (or the standby it shipped the change to) answers with that
+     * reply instead of doing it twice */
+    size_t tag = p->naddr == 2 ? 16 : 0;
+    size_t head_len = 24 + klen + tag + n1, len = head_len + body;
     if (len > rp_frame_bytes || nsegs > 4) return -EFBIG;
     uint8_t stack[4096];
     uint8_t *buf = head_len <= sizeof(stack) ? stack : malloc(head_len);
     if (!buf) return -ENOMEM;
     uint64_t id = atomic_fetch_add(&g_reqid, 1);
-    uint32_t kl = (uint32_t)klen, vl = (uint32_t)(n1 + body);
+    uint32_t kl = (uint32_t)klen, vl = (uint32_t)(tag + n1 + body);
     memcpy(buf, "RCP1", 4);
     buf[4] = op;
-    buf[5] = rp_next_flags;
+    buf[5] = rp_next_flags | (tag ? RP_RQF_TAG : 0);
     rp_next_flags = 0;
     buf[6] = buf[7] = 0;
     memcpy(buf + 8, &id, 8);   /* little-endian hosts only (x86_64/aarch64) */
     memcpy(buf + 16, &kl, 4);
     memcpy(buf + 20, &vl, 4);
     memcpy(buf + 24, key, klen);
-    if (n1) memcpy(buf + 24 + klen, v1, n1);
+    if (tag) {
+        uint64_t cid = rp_client_id(), seq = atomic_fetch_add(&g_tagseq, 1) + 1;
+        memcpy(buf + 24 + klen, &cid, 8);
+        memcpy(buf + 24 + klen + 8, &seq, 8);
+    }
+    if (n1) memcpy(buf + 24 + klen + tag, v1, n1);
     roce_seg_t rs[4];
     for (int i = 0; i < nsegs; i++) {
         rs[i] = (roce_seg_t){ segs[i].data, segs[i].len, segs[i].mem ? segs[i].mem : rp_bulk_mem(segs[i].data, segs[i].len) };
@@ -262,9 +320,16 @@ int rp_rpc_v(rp_peer_t *p, uint8_t op, const char *key, const void *v1, size_t n
     }
     atomic_fetch_add(&p->rpcs, 1);
     int rc = -EIO;
+    double deadline = 0;
+    int tries = 0;
+again:;
+    unsigned g = atomic_load(&p->gen);
+    rc = -EIO;
     for (int attempt = 0; attempt < 1 + RP_POOL_IDLE_MAX; attempt++) {
         roce_conn_t *c = peer_checkout(p);
-        if (!c) c = roce_client_connect_shared(p->addr, rp_timeout_ms < 10000 ? rp_timeout_ms : 10000, rp_frame_bytes);
+        /* a pair: a dead server is found out in a second, not ten */
+        if (!c) c = roce_client_connect_shared(p->addr, p->naddr == 2 ? rp_pair_connect_ms : rp_timeout_ms < 10000 ? rp_timeout_ms : 10000,
+                                               rp_frame_bytes);
         if (!c) {
             fprintf(stderr, "rocepool: connect %s: %s\n", p->addr, roce_last_error());
             break;
@@ -286,7 +351,7 @@ int rp_rpc_v(rp_peer_t *p, uint8_t op, const char *key, const void *v1, size_t n
         memcpy(&rkl, r + 16, 4);
         memcpy(&rvl, r + 20, 4);
         if (rid != id || 24 + (size_t)rkl + rvl != rl) { roce_reply_release(&reply); roce_client_close(c); break; }
-        peer_checkin(p, c);
+        peer_checkin(p, c, g);
         out->reply = reply;
         out->raw = r;
         out->op = r[4];
@@ -306,6 +371,25 @@ int rp_rpc_v(rp_peer_t *p, uint8_t op, const char *key, const void *v1, size_t n
         }
         rc = 0;
         break;
+    }
+    if (p->naddr == 2) {
+        /* a server pair: unreachable, or a standby -> the other one, until
+         * one answers or ROCEPOOL_FAILOVER_S is over */
+        int standby = rc == 0 && out->op == RP_ERROR && !strcmp(out->code, "STANDBY");
+        if (rc || standby) {
+            double now = rp_mono_s();
+            if (!deadline) deadline = now + rp_failover_ms / 1000.0;
+            if (now < deadline) {
+                if (standby) rp_resp_free(out);
+                peer_switch(p, g, standby ? "is a standby" : "unreachable");
+                if (++tries % 2 == 0) {  /* both tried: give the standby time to take over */
+                    struct timespec ts = {0, 100 * 1000000L};
+                    nanosleep(&ts, NULL);
+                }
+                goto again;
+            }
+            if (standby) { rp_resp_free(out); rc = -EIO; }
+        }
     }
     if (buf != stack) free(buf);
     return rc;
@@ -482,7 +566,9 @@ void rp_direct_stats(uint64_t *reads, uint64_t *bytes, uint64_t *leases, uint64_
 
 int rp_ost_lease(rp_peer_t *p, const char *key, rp_lease_t *out) {
     rp_resp_t r;
+    unsigned g = atomic_load(&p->gen);
     int rc = rp_rpc(p, RP_LEASE, key, NULL, 0, NULL, 0, &r);
+    out->gen = g == atomic_load(&p->gen) ? g : g - 1;  /* switched during the call: never used */
     if (rc) return rc;
     if (r.op == RP_LEASE_OK && r.vlen >= 44) {
         out->version = be64(r.val);
@@ -501,6 +587,7 @@ int rp_ost_lease(rp_peer_t *p, const char *key, rp_lease_t *out) {
 }
 
 int rp_rdma_read(rp_peer_t *p, const rp_read_t *reads, int n) {
+    unsigned g = atomic_load(&p->gen);
     for (int attempt = 0; attempt < 1 + RP_POOL_IDLE_MAX; attempt++) {
         roce_conn_t *c = peer_checkout(p);
         if (!c) c = roce_client_connect_shared(p->addr, rp_timeout_ms < 10000 ? rp_timeout_ms : 10000, rp_frame_bytes);
@@ -511,7 +598,7 @@ int rp_rdma_read(rp_peer_t *p, const rp_read_t *reads, int n) {
             if (s == ROCE_ERR_NOT_DELIVERED) continue;
             return -EIO;
         }
-        peer_checkin(p, c);
+        peer_checkin(p, c, g);
         return 0;
     }
     return -EIO;
@@ -550,6 +637,8 @@ int rp_ost_read_direct_mem(rp_peer_t *p, const rp_lease_t *l, uint64_t off, size
        reused, so an unchanged header afterwards means no writer touched
        the object in between. */
     int ordered = roce_transport_reads_ordered();
+    unsigned g = atomic_load(&p->gen);
+    if (l->gen != g) return -EAGAIN;  /* a lease of the pair's other server */
     for (int attempt = 0; attempt < 1 + RP_POOL_IDLE_MAX; attempt++) {
         roce_conn_t *c = peer_checkout(p);
         if (!c) c = roce_client_connect_shared(p->addr, rp_timeout_ms < 10000 ? rp_timeout_ms : 10000, rp_frame_bytes);
@@ -566,7 +655,7 @@ int rp_ost_read_direct_mem(rp_peer_t *p, const rp_lease_t *l, uint64_t off, size
             if (s == ROCE_ERR_NOT_DELIVERED) continue;
             break;
         }
-        peer_checkin(p, c);
+        peer_checkin(p, c, g);
         rc = 0;
         break;
     }
