@@ -1310,7 +1310,10 @@ def main() -> int:
     budget = args.mem_budget_gib or (0.4 if facts else 0.2) * (sum(f["mem_gib"] for f in facts) if facts
                                                                 else _mem_limit_gib())
     easy_block = max(16, int(budget * 0.75 * 1024 / ranks) // 2 * 2)  # MiB per rank, a multiple of the 2m transfer
-    hard_segs = max(100, int(budget * 0.2 * 2**30 / (ranks * 47008)))
+    only = [p.strip() for p in args.phases.split(",")] if args.phases else []
+    # a run of ior-hard alone (--phases): ior-easy's share of the data is its own, so the phase lasts
+    hard_share = 0.9 if only and not any(p.startswith("ior-easy") or p.startswith("ior-rnd") for p in only) else 0.2
+    hard_segs = max(100, int(budget * hard_share * 2**30 / (ranks * 47008)))
     # simulated: every rank's files live in this one host's RAM too (mdtest-hard
     # keeps 3901 bytes per file inline on the MDTs)
     md_easy_n = args.md_easy_n or (1000000 if cluster.real else 8000)
@@ -1724,7 +1727,7 @@ def main() -> int:
                    **({"ROCE_OFI_CLIENT_EPS": str(args.client_eps)} if args.client_eps > 0 else {}),
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",
                                            "ROCE_BUFPOOL_MAX", "ROCE_TRANSPORT_LIB", "ROCEPOOL_MDT_ASYNC",
-                                           "ROCEPOOL_OST_ASYNC") if k in env}}
+                                           "ROCEPOOL_OST_ASYNC", "ROCEPOOL_WRITE_BATCH_KIB") if k in env}}
         icp_genv = [a for k, v in icp_env.items() for a in ("-genv", k, v)]
 
         bind_args = []

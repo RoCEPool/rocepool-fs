@@ -1567,13 +1567,14 @@ typedef struct {
     int ost;
     rp_batch_t *b;
     int ok_missing;
+    size_t limit;  /* bytes per frame; 0: half a frame */
 } batch_task_t;
 
 static void batch_task(void *arg) {
     batch_task_t *t = arg;
     /* A huge file's truncate/unlink can list more stripes than fit in one
      * frame: send the items in chunks of at most half a frame each. */
-    size_t limit = rp_frame_bytes / 2, off = 4;
+    size_t limit = t->limit && t->limit < rp_frame_bytes / 2 ? t->limit : rp_frame_bytes / 2, off = 4;
     int rc = 0;
     while (off < t->b->len && !rc) {
         rp_batch_t c;
@@ -1612,13 +1613,16 @@ static void batch_task(void *arg) {
     group_done(t->g, rc);
 }
 
-static int run_batches(rp_batch_t *per_ost, int ok_missing) {
+static int run_batches_lim(rp_batch_t *per_ost, int ok_missing, size_t limit);
+static int run_batches(rp_batch_t *per_ost, int ok_missing) { return run_batches_lim(per_ost, ok_missing, 0); }
+
+static int run_batches_lim(rp_batch_t *per_ost, int ok_missing, size_t limit) {
     batch_task_t *tasks = calloc((size_t)cfg.nost, sizeof(*tasks));
     void **args = xmalloc((size_t)cfg.nost * sizeof(void *));
     int n = 0;
     group_t g;
     for (int i = 0; i < cfg.nost; i++)
-        if (per_ost[i].n) { tasks[n] = (batch_task_t){&g, i, &per_ost[i], ok_missing}; args[n] = &tasks[n]; n++; }
+        if (per_ost[i].n) { tasks[n] = (batch_task_t){&g, i, &per_ost[i], ok_missing, limit}; args[n] = &tasks[n]; n++; }
     int rc = 0;
     if (n) {
         group_init(&g, n);
@@ -1837,6 +1841,11 @@ static int fs_write_segs(const char *path, uint64_t off, const wseg_t *segs, int
  * (or one that turns out inline / mid-spill) goes run by run as before. */
 typedef struct { uint64_t off; const wseg_t *segs; int nsegs; } wrun_t;
 #define WRUNS_INFLIGHT 256  /* stripe writes per wave */
+#define WRITE_BATCH_PIECE_MAX (256u << 10)  /* a piece above this is a request of its own */
+/* env ROCEPOOL_WRITE_BATCH_KIB: bytes of small pieces per BATCH frame to an
+ * OST (0: off, every piece its own request) */
+int g_write_batch_kib = 1024;
+static atomic_ullong g_write_batched;
 
 static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
     if (nruns <= 0) return 0;
@@ -1884,6 +1893,47 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
             tasks[k] = (stripe_io_t){.path = path, .a = &a, .idx = idx, .lo = lo - s0, .hi = hi - s0};
             stripe_segments(&tasks[k], lo, hi, runs[r].segs, runs[r].nsegs, off);
             k++;
+        }
+    }
+    /* Small pieces (IOR hard: every 47008-byte piece its own stripe write)
+     * go as one BATCH frame per OST instead of one request each: on 3 x
+     * i3en.12xlarge a piece cost 519 us of rank CPU and ~250 us of server
+     * CPU, nearly all of it per request, not per byte (gh-47729897524).
+     * Whole stripes and large pieces stay requests of their own (read in
+     * place by the OST, no copy into a frame). */
+    if (g_write_batch_kib && !g_ost_async && ntask > 1) {
+        rp_batch_t *per = calloc((size_t)cfg.nost, sizeof(*per));
+        size_t w = 0, nb = 0;
+        for (size_t i = 0; per && i < ntask; i++) {
+            stripe_io_t *t = &tasks[i];
+            size_t len = (size_t)(t->hi - t->lo);
+            if ((t->lo == 0 && t->hi == a.ss) || len > WRITE_BATCH_PIECE_MAX) { tasks[w++] = *t; continue; }
+            int oi = ost_for_stripe(&a, t->idx);
+            char key[4200];
+            stripe_key(key, sizeof(key), path, t->idx);
+            if (!per[oi].buf) rp_batch_init(&per[oi]);
+            uint64_t lo = t->lo;
+            if (t->nseg == 1) {
+                rp_batch_add(&per[oi], RP_WRITE_AT, key, &lo, 8, t->seg[0].data, t->seg[0].len);
+            } else {
+                uint8_t *tmp = xmalloc(8 + len);
+                size_t o = 8;
+                memcpy(tmp, &lo, 8);
+                for (int k2 = 0; k2 < t->nseg; k2++) { memcpy(tmp + o, t->seg[k2].data, t->seg[k2].len); o += t->seg[k2].len; }
+                rp_batch_add(&per[oi], RP_WRITE_AT, key, tmp, o, NULL, 0);
+                free(tmp);
+            }
+            rp_bulk_free(t->gathered);
+            nb++;
+        }
+        if (per) {
+            if (nb) {
+                rc = run_batches_lim(per, 0, (size_t)g_write_batch_kib << 10);
+                atomic_fetch_add(&g_write_batched, nb);
+            }
+            for (int i = 0; i < cfg.nost; i++) if (per[i].buf) rp_batch_free(&per[i]);
+            free(per);
+            ntask = w;  /* what is left: whole stripes and large pieces */
         }
     }
     void **args = xmalloc((ntask ? ntask : 1) * sizeof(void *));
@@ -3083,6 +3133,8 @@ int rpfs_init(void) {
     if (dc && atol(dc) > 0) g_dirty_cap = (size_t)atol(dc) << 20;
     const char *sra = getenv("ROCEPOOL_STRIDE_RA");
     if (sra && *sra) g_stride_ra = atoi(sra);
+    const char *wbk = getenv("ROCEPOOL_WRITE_BATCH_KIB");
+    if (wbk && *wbk) g_write_batch_kib = atoi(wbk) > 0 ? atoi(wbk) : 0;
     const char *wbe = getenv("ROCEPOOL_WRITE_BEHIND");
     if (wbe && *wbe) g_write_behind = atoi(wbe) != 0;
     const char *ds = getenv("ROCEPOOL_DIR_STRIPE");
