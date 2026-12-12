@@ -1,0 +1,118 @@
+[aws 12:54:37] account 243478201880 as arn:aws:iam::243478201880:user/rocepool-ci, region us-east-2
+[aws 12:54:38] 3 x i3en.12xlarge: 48 vCPU, 384 GiB, 50 Gigabit, NVMe 30000 GB, EFA yes
+[aws 12:54:38] vCPU quota 500 >= 144 needed (instances already running count against it too)
+[aws 12:54:48] launched i-0c883e34f97a1733f, i-01ec0e44343731c31, i-0e7f909d858e0e7bd
+[aws 12:56:36] running: 18.223.195.20 (172.31.10.100), 18.117.170.212 (172.31.1.194), 3.147.82.211 (172.31.10.212)
+[aws 12:59:49] 18.223.195.20: ready (efa)
+[aws 13:00:15] 18.117.170.212: ready (efa)
+[aws 13:00:15] 3.147.82.211: ready (efa)
+[aws 13:00:21] run.sh started on 18.223.195.20 (3 hosts); following its progress
+  | == rocepool 20261017a run Sat Dec 12 13:00:21 UTC 2026 ==
+  | == 1/4 依赖
+  | == 2/4 编译 + 自检
+  |    模拟器版库、FUSE 客户端、拦截库、KV 库：已编译
+  | == 集群节点：root 免密登录、主机名
+  |    本机：<this host>；其余 2 台
+  |    节点就绪：root@172.31.1.194=172.31.1.194,root@172.31.10.212=172.31.10.212
+  | == 3/4 运行
+  |    节点：本机 + root@172.31.1.194=172.31.1.194,root@172.31.10.212=172.31.10.212
+  |    网卡：RoCE -> verbs 传输后端
+  | [PASS]   kernel   7.0.0-1021-aws: fork() is safe with registered memory
+  | [PASS]   memlock  locked-memory limit 47834 MiB >= 2560 MiB needed
+  | [PASS]   power    governor n/a, no deep idle states enabled
+  | [PASS]   device   1 AWS EFA device(s): rdmap0s27 -- the ofi (libfabric) transport backend
+  | [PASS]   ip       172.31.10.100: the bootstrap/control address (data goes over rdmap0s27)
+  | [PASS]   libfabric libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)
+  | [WARN]   rdma_read i3en.12xlarge: not known to do EFA RDMA read in hardware (Nitro v4+ does); libfabric emulates reads with the target's CPU -- correct, slower one-sided reads; the client probe in tools/io500_run.py decides between one-sided and RPC reads
+  | [PASS]   lossless EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure
+  | [PASS]   tuning   48 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)
+  | [WARN] preflight  rdmap0s27 port None (None) ip 172.31.10.100; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 48 deep idle states (exit latency > 20 us) (until reboot)']
+  | [ ... ] peers      checking root@172.31.1.194, root@172.31.10.212 (SSH, root, RoCE IP, hostname)
+  | [PASS] peers      local: ip-172-31-10-100 172.31.10.100; root@172.31.1.194: ip-172-31-1-194 172.31.1.194; root@172.31.10.212: ip-172-31-10-212 172.31.10.212
+  | [PASS] build      [build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+[aws 13:03:00] progress written back: aws_run.out
+  | [PASS] transport  pooling, stale-connection recovery, drain, SRQ back-pressure, bounded registration, native OST/MDT parity + CAS atomicity over 172.31.10.100 (93.6s)
+  | [ ... ] spin       measuring the completion busy-poll on this NIC (about 30 s)
+  | [PASS] spin       ROCE_POLL_SPIN_US=50 (measured: 0 us: 1 thr 16106/s p50 62 us, 8 thr 29094/s; 20 us: 1 thr 12274/s p50 82 us, 8 thr 24958/s; 50 us: 1 thr 27393/s p50 36 us, 8 thr 38644/s; 100 us: 1 thr 27326/s p50 36 us, 8 thr 39627/s; 200 us: 1 thr 27317/s p50 36 us, 8 thr 39834/s; 400 us: 1 thr 27222/s p50 36 us, 8 thr 39236/s)
+  | [ ... ] peer       copying this tree to root@172.31.1.194:/tmp/rocepool_onsite, then its preflight and build
+  | [WARN] peer       root@172.31.1.194: rdmap0s27 172.31.1.194; env {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; failing: none
+  | [PASS] peer-build e> for the SPDK backend)
+  | [build] built /tmp/rocepool_onsite/roce/native/libroce_transport.so
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-fuse (native FUSE client)
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-agent (per-node MDT agent)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_intercept.so (LD_PRELOAD interception client)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [ ... ] functional smoke / pool / mpi / hpc / stream phases over RoCE (a few minutes)
+  | [PASS] functional [PASS] smoke [PASS] pool [PASS] mpi [PASS] hpc [PASS] stream
+  | [ ... ] bench      concurrency ladder 1,10,50,100,200,500 clients (md, md_shared, data)
+[aws 13:05:40] progress written back: aws_run.out
+[aws 13:08:18] progress written back: aws_run.out
+[aws 13:10:56] progress written back: aws_run.out
+[aws 13:13:34] progress written back: aws_run.out
+  | [PASS] bench      N=   1 md        ok/s=  8065.8 err=  0.0% p99max=     0.3ms srv_threads=  14 srv_fds=    8 TIME_WAIT=     0 listen_ovf=    0 hung=0 dead=[]
+  | [ ... ] ior        IOR + mdtest through the native FUSE client (builds MPI/IOR from deps/ the first time)
+[aws 13:16:12] progress written back: aws_run.out
+  | [PASS] ior        [deps] mpich: unpacked the bundled mpich-4.2.3-ch3.tar.xz
+  | [deps] ior: unpacked the bundled ior-49b11cc.tar.xz
+  | [PASS] shared_1m        write    47.72 MiB/s (  986.31 IOPS)   read   985.82 MiB/s ( 1100.58 IOPS)
+  | [PASS] shared_64k       write   345.12 MiB/s (  7680.0 IOPS)   read  1004.26 MiB/s ( 18449.0 IOPS)
+  | [PASS] fpp_1m           write  1185.88 MiB/s (  4158.0 IOPS)   read  1758.62 MiB/s ( 1889.43 IOPS)
+  | [PASS] shared_4m_large  write   813.59 MiB/s (  203.85 IOPS)   read  1599.93 MiB/s (   460.5 IOPS)
+  | [PASS] fpp_256k         write    455.2 MiB/s (  9357.0 IOPS)   read  1813.46 MiB/s (  7646.0 IOPS)
+  | [PASS] mdtest           File creation=6,404/s  File stat=1,002,822/s  File read=82,545/s  File removal=15,194/s  Tree creation=2,457/s  Tree removal=3,324/s
+  | [ ... ] ior_hard   IO500's hard pair: ior-hard + mdtest-hard
+  | [PASS] ior_hard   [PASS] ior_hard         write   146.42 MiB/s (  7966.0 IOPS)   read   336.78 MiB/s (  8073.0 IOPS)
+  | [PASS] mdtest           File creation=5,305/s  File stat=288,914/s  File read=22,709/s  File removal=15,031/s  Tree creation=3,728/s  Tree removal=2,787/s
+  | [ ... ] kv         native KV API vs the Python client
+[aws 13:18:50] progress written back: aws_run.out
+  | [PASS] kv         {"client": "native", "mode": "get", "threads": 1, "value_bytes": 64, "ops_per_s": 19166.3, "p50_us": 42.1, "p99_us": 135.3, "rpcs": 192663}
+  | [ ... ] gds        GPUs and GPUDirect Storage streaming into GPU memory
+  | [PASS] gds        no NVIDIA GPU on this host: nothing to stream into (GPUDirect path covered by tests/test_gds.py)
+  | [ ... ] kvcache    KV-cache reuse: prefix lookup + load into GPU memory, TTFT
+[aws 13:21:28] progress written back: aws_run.out
+[aws 13:24:06] progress written back: aws_run.out
+[aws 13:26:44] progress written back: aws_run.out
+[aws 13:29:22] progress written back: aws_run.out
+  | [PASS] kvcache    llama3-70b, 6144 of 8192 tokens cached (1920 MiB KV): host load p50 3505.9 ms (2.2 GB/s, block keys) -> TTFT 5359.6 ms vs 7414.8 ms recomputed (x1.38, prefill estimated)
+  | [ ... ] cluster-prep MPI + IO500 (built from deps/ the first time: ~10 min), then this tree and those builds to every peer, their preflight and build
+  | [deps] io500: unpacked the bundled io500-sc26.tar.xz
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |                                     ^
+  |                  from ior.c:15:
+  |     inlined from ‘GetPlatformName’ at ior.c:591:9:
+  |    30 |   return __builtin___sprintf_chk (__s, __USE_FORTIFY_LEVEL - 1,
+  |       |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    31 |                                   __glibc_objsize (__s), __fmt,
+  |       |                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    32 |                                   __va_arg_pack ());
+  |       |                                   ~~~~~~~~~~~~~~~~~
+  | [io500] built io500-sc26_v4 (IOR e4e457852b2f, pfind 27427343bb66)
+  | [WARN] cluster-prep root@172.31.1.194: copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight WARN (rdmap0s27 172.31.1.194)
+  | [PASS] nvme-preflight local: tier file:/nvmedata/rocepool_ost_{n}.tier:21921 (O_DIRECT write 2180 MiB/s); P2P memory none
+  | [ ... ] config-1-base IO500 configuration base (1/4): the SC26 configuration: create then write, OST commits one by one; 60 s per write phase; only ior-hard-write, ior-hard-read
+[aws 13:32:01] progress written back: aws_run.out
+[aws 13:34:39] progress written back: aws_run.out
+[aws 13:37:17] progress written back: aws_run.out
+  | [PASS] config-1-base ior-easy-write 0.0, mdtest-easy-write 0.0, ior-hard-write 2.844, mdtest-hard-write 0.0, find 0.0, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 7.899, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0
+  | [ ... ] config-2-batch IO500 configuration batch (2/4): a flush's small strided pieces as one BATCH frame per OST (#133; ior-hard-write); 60 s per write phase; only ior-hard-write, ior-hard-read
+[aws 13:39:57] progress written back: aws_run.out, onsite_configs_progress.json
+  | [PASS] config-2-batch ior-easy-write 0.0, mdtest-easy-write 0.0, ior-hard-write 4.006, mdtest-hard-write 0.0, find 0.0, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 7.738, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0
+  | [ ... ] config-3-base IO500 configuration base (3/4): the SC26 configuration: create then write, OST commits one by one; 60 s per write phase; only ior-hard-write, ior-hard-read
+[aws 13:42:36] progress written back: aws_run.out, onsite_configs_progress.json
+  | [PASS] config-3-base ior-easy-write 0.0, mdtest-easy-write 0.0, ior-hard-write 3.282, mdtest-hard-write 0.0, find 0.0, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 7.953, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0
+  | [ ... ] config-4-batch IO500 configuration batch (4/4): a flush's small strided pieces as one BATCH frame per OST (#133; ior-hard-write); 60 s per write phase; only ior-hard-write, ior-hard-read
+[aws 13:45:16] progress written back: aws_run.out, onsite_configs_progress.json
+  | [PASS] config-4-batch ior-easy-write 0.0, mdtest-easy-write 0.0, ior-hard-write 3.986, mdtest-hard-write 0.0, find 0.0, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 7.726, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0
+  | [PASS] configs        base (2 run(s)): ior-hard-write 3.063, ior-hard-read 7.926
+  |    batch (2 run(s)): ior-hard-write 3.996, ior-hard-read 7.732 | vs base: ior-hard-write x1.305 (higher), ior-hard-read x0.976 (lower)
+  | verdict: WARN   report: onsite_report.json
+  | == 4/4 完成（rc=0）：onsite_report.json 
+  |    base     runs 2  score 0.0
+  |    batch    runs 2  score 0.0
+  | == 结果包：/root/rocepool/rocepool-results-ip-172-31-10-100-20261212-134520.tar.gz（把这个文件发回来即可）
+[aws 13:45:53] reports in aws_runs/gh-48976627858/: onsite_report.json, run.log, aws_run.out, onsite_crossover.json, onsite_stress.json, onsite_ior.json, onsite_ior_hard.json, onsite_kv.json, onsite_gds.json, onsite_kvcache.json, onsite_config_1_base.json, onsite_config_2_batch.json, onsite_config_3_base.json, onsite_config_4_batch.json, onsite_configs.json, onsite_configs_progress.json, host0_kernel.txt, host1_kernel.txt, host2_kernel.txt, io500_logs.tar.gz, io500_submission.tgz, io500_submission_quick.tgz
+[aws 13:45:53] run.sh exit code 0
+[aws 13:45:54] terminating i-0c883e34f97a1733f, i-01ec0e44343731c31, i-0e7f909d858e0e7bd
+[aws 13:46:43] all resources released

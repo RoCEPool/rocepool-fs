@@ -1,0 +1,107 @@
+{
+  "benchmark": "IOR/mdtest (real upstream github.com/hpc/ior, unmodified)",
+  "scale": 1,
+  "backend": "dist",
+  "mountpoint": "/mnt/rocepool_iorbench",
+  "cases": [
+    {
+      "name": "shared_1m",
+      "tasks": 2,
+      "block": "4m",
+      "xfer": "1m",
+      "segments": 1,
+      "file_per_process": false,
+      "elapsed_s": 0.37,
+      "returncode": 0,
+      "ok": true,
+      "write_bw_mib_s": 47.72,
+      "write_iops": 986.31,
+      "read_bw_mib_s": 985.82,
+      "read_iops": 1100.58
+    },
+    {
+      "name": "shared_64k",
+      "tasks": 2,
+      "block": "2m",
+      "xfer": "64k",
+      "segments": 1,
+      "file_per_process": false,
+      "elapsed_s": 0.06,
+      "returncode": 0,
+      "ok": true,
+      "write_bw_mib_s": 345.12,
+      "write_iops": 7680.0,
+      "read_bw_mib_s": 1004.26,
+      "read_iops": 18449.0
+    },
+    {
+      "name": "fpp_1m",
+      "tasks": 4,
+      "block": "2m",
+      "xfer": "1m",
+      "segments": 1,
+      "file_per_process": true,
+      "elapsed_s": 0.06,
+      "returncode": 0,
+      "ok": true,
+      "write_bw_mib_s": 1185.88,
+      "write_iops": 4158.0,
+      "read_bw_mib_s": 1758.62,
+      "read_iops": 1889.43
+    },
+    {
+      "name": "shared_4m_large",
+      "tasks": 2,
+      "block": "32m",
+      "xfer": "4m",
+      "segments": 1,
+      "file_per_process": false,
+      "elapsed_s": 0.24,
+      "returncode": 0,
+      "ok": true,
+      "write_bw_mib_s": 813.59,
+      "write_iops": 203.85,
+      "read_bw_mib_s": 1599.93,
+      "read_iops": 460.5
+    },
+    {
+      "name": "fpp_256k",
+      "tasks": 4,
+      "block": "4m",
+      "xfer": "256k",
+      "segments": 1,
+      "file_per_process": true,
+      "elapsed_s": 0.1,
+      "returncode": 0,
+      "ok": true,
+      "write_bw_mib_s": 455.2,
+      "write_iops": 9357.0,
+      "read_bw_mib_s": 1813.46,
+      "read_iops": 7646.0
+    }
+  ],
+  "dist_config": {
+    "fuse_threads": 4,
+    "attr_ttl_s": 3.0,
+    "osts": 4,
+    "mdts": 2,
+    "servers": "native",
+    "client": "native"
+  },
+  "mdtest": {
+    "tasks": 2,
+    "n": 200,
+    "elapsed_s": 1.13,
+    "hard": false,
+    "returncode": 0,
+    "ops_per_sec": {
+      "File creation": 6404.398,
+      "File stat": 1002822.236,
+      "File read": 82544.728,
+      "File removal": 15194.139,
+      "Tree creation": 2457.12,
+      "Tree removal": 3323.537
+    }
+  },
+  "ok": true
+}

@@ -1,0 +1,47 @@
+{
+  "benchmark": "IOR/mdtest (real upstream github.com/hpc/ior, unmodified)",
+  "scale": 1,
+  "backend": "dist",
+  "mountpoint": "/mnt/rocepool_iorbench",
+  "cases": [
+    {
+      "name": "ior_hard",
+      "tasks": 4,
+      "block": "47008",
+      "xfer": "47008",
+      "segments": 200,
+      "file_per_process": false,
+      "elapsed_s": 0.63,
+      "returncode": 0,
+      "ok": true,
+      "write_bw_mib_s": 146.42,
+      "write_iops": 7966.0,
+      "read_bw_mib_s": 336.78,
+      "read_iops": 8073.0
+    }
+  ],
+  "dist_config": {
+    "fuse_threads": 4,
+    "attr_ttl_s": 3.0,
+    "osts": 4,
+    "mdts": 2,
+    "servers": "native",
+    "client": "native"
+  },
+  "mdtest": {
+    "tasks": 4,
+    "n": 200,
+    "elapsed_s": 1.28,
+    "hard": true,
+    "returncode": 0,
+    "ops_per_sec": {
+      "File creation": 5305.46,
+      "File stat": 288913.656,
+      "File read": 22708.585,
+      "File removal": 15031.058,
+      "Tree creation": 3728.27,
+      "Tree removal": 2786.913
+    }
+  },
+  "ok": true
+}
