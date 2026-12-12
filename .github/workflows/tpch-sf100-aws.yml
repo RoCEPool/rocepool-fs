@@ -1,0 +1,214 @@
+# The workflow that runs the paid TPC-H comparison on AWS (from RapidsSE-RoCE
+# tests/tpch_sf1_correctness/aws/tpch-sf100-aws.yml). It lives here because this repository holds
+# the AWS credentials (secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY of the IAM user rocepool-ci).
+#
+# mode=survey  free and read-only: identity, quota, running instances, instance type, prices, AMI.
+# mode=run     launches `nodes` instances (1 or 2; on-demand, or spot with market=spot) in one placement group, runs
+#              tests/tpch_sf1_correctness/aws/run_scale.sh of RapidsSE-RoCE on the first one (it
+#              drives the second by ssh), writes the status to the branch tpch-sf100-status of
+#              this repository every 150 s, collects the report and terminates the instances.
+# (us-east-2 by default: the account's projects run there.)
+# Cost guards: every instance shuts itself down (and is terminated) after max_hours; the job
+# terminates them in an always() step; the job itself stops after 345 minutes.
+name: tpch-sf100-aws
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: survey (free) or run (paid)
+        default: survey
+      nodes:
+        description: instances, 1 or 2
+        default: '2'
+      instance_type:
+        default: r6a.12xlarge
+      sf:
+        default: '100'
+      ref:
+        description: RapidsSE-RoCE branch or commit to test
+        default: cluster-hardening
+      base_ref:
+        description: also build and time this ref on the same machines ("none" = no comparison; an empty value means the default)
+        default: main
+      max_hours:
+        default: '5'
+      qtimeout:
+        description: seconds a query may take before it is given up
+        default: '900'
+      region:
+        description: "the account's projects may be limited to one region (us-east-2 for RoCEPool's)"
+        default: us-east-2
+      market:
+        description: "spot (cheaper, may be taken back: the status already written stays) or on-demand; spot falls back to on-demand when no spot capacity is offered"
+        default: on-demand
+permissions:
+  contents: write
+concurrency: tpch-sf100-aws
+env:
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: ${{ github.event.inputs.region }}
+  ITYPE: ${{ github.event.inputs.instance_type }}
+  NODES: ${{ github.event.inputs.nodes }}
+jobs:
+  survey:
+    if: github.event.inputs.mode == 'survey'
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set +e
+          echo "== identity"; aws sts get-caller-identity --query Arn --output text
+          echo "== on-demand standard vCPU quota (A,C,D,H,I,M,R,T,Z)"
+          aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query Quota.Value
+          echo "== instances running now (they count against the quota)"
+          aws ec2 describe-instances --filters Name=instance-state-name,Values=pending,running \
+            --query 'Reservations[].Instances[].[InstanceId,InstanceType,LaunchTime]' --output text
+          echo "== $ITYPE x $NODES: vCPU, MiB, GHz, network, EBS MB/s"
+          aws ec2 describe-instance-types --instance-types "$ITYPE" \
+            --query 'InstanceTypes[].[VCpuInfo.DefaultVCpus,MemoryInfo.SizeInMiB,ProcessorInfo.SustainedClockSpeedInGhz,NetworkInfo.NetworkPerformance,EbsInfo.EbsOptimizedInfo.MaximumThroughputInMBps,PlacementGroupInfo.SupportedStrategies]' --output text
+          echo "== availability zones that offer it"
+          aws ec2 describe-instance-type-offerings --location-type availability-zone \
+            --filters Name=instance-type,Values="$ITYPE" --query 'InstanceTypeOfferings[].Location' --output text
+          echo "== on-demand price USD/h per instance ($AWS_DEFAULT_REGION)"
+          case "$AWS_DEFAULT_REGION" in us-east-1) LOC="US East (N. Virginia)";; us-east-2) LOC="US East (Ohio)";;
+            us-west-2) LOC="US West (Oregon)";; *) LOC="$AWS_DEFAULT_REGION";; esac
+          aws pricing get-products --region us-east-1 --service-code AmazonEC2 --filters \
+            Type=TERM_MATCH,Field=instanceType,Value="$ITYPE" "Type=TERM_MATCH,Field=location,Value=$LOC" \
+            Type=TERM_MATCH,Field=operatingSystem,Value=Linux Type=TERM_MATCH,Field=tenancy,Value=Shared \
+            Type=TERM_MATCH,Field=preInstalledSw,Value=NA Type=TERM_MATCH,Field=capacitystatus,Value=Used \
+            --query 'PriceList[0]' --output text > p.json && python3 -c "import json;od=json.load(open('p.json'))['terms']['OnDemand'];print(list(list(od.values())[0]['priceDimensions'].values())[0]['pricePerUnit']['USD'])"
+          echo "== spot price USD/h per instance, last hour, by zone"
+          aws ec2 describe-spot-price-history --instance-types "$ITYPE" --product-descriptions Linux/UNIX \
+            --start-time "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%S)" --query 'SpotPriceHistory[].[AvailabilityZone,SpotPrice]' --output text | sort -u
+          echo "== Ubuntu 24.04 AMI"
+          aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text
+          echo "== default VPC and its subnets"
+          aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[].VpcId' --output text
+          aws ec2 describe-subnets --filters Name=default-for-az,Values=true --query 'Subnets[].[AvailabilityZone,SubnetId]' --output text
+
+  run:
+    if: github.event.inputs.mode == 'run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      SF: ${{ github.event.inputs.sf }}
+      REF: ${{ github.event.inputs.ref }}
+      BASE_REF: ${{ github.event.inputs.base_ref != 'none' && github.event.inputs.base_ref || '' }}
+      MAX_HOURS: ${{ github.event.inputs.max_hours }}
+      QTIMEOUT: ${{ github.event.inputs.qtimeout }}
+      TAG: tpch-sf100-${{ github.run_id }}
+    steps:
+      - name: Key pair, security group (SSH from this runner, everything between the nodes), placement group
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -f key
+          aws ec2 import-key-pair --key-name "$TAG" --public-key-material fileb://key.pub >/dev/null
+          IP=$(curl -fsS https://checkip.amazonaws.com)
+          SG=$(aws ec2 create-security-group --group-name "$TAG" --description "$TAG" --query GroupId --output text)
+          aws ec2 authorize-security-group-ingress --group-id "$SG" --protocol tcp --port 22 --cidr "$IP/32" >/dev/null
+          aws ec2 authorize-security-group-ingress --group-id "$SG" --protocol -1 --source-group "$SG" >/dev/null
+          aws ec2 create-placement-group --group-name "$TAG" --strategy cluster >/dev/null
+          echo "SG=$SG" >> "$GITHUB_ENV"
+      - name: Launch
+        run: |
+          AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text)
+          printf '#!/bin/bash\nshutdown -h +%d\n' $(( MAX_HOURS * 60 )) > ud.sh
+          launch() {
+            aws ec2 run-instances --count "$NODES" --image-id "$AMI" --instance-type "$ITYPE" --key-name "$TAG" \
+                 --security-group-ids "$SG" --placement "GroupName=$TAG" --instance-initiated-shutdown-behavior terminate \
+                 --block-device-mappings 'DeviceName=/dev/sda1,Ebs={VolumeSize=400,VolumeType=gp3,Iops=16000,Throughput=1000,DeleteOnTermination=true}' \
+                 --user-data file://ud.sh \
+                 --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=$TAG}]" \
+                 "$@" --query 'Instances[].InstanceId' --output text
+          }
+          IDS=
+          if [ "${{ github.event.inputs.market }}" = spot ]; then
+            IDS=$(launch --instance-market-options 'MarketType=spot,SpotOptions={SpotInstanceType=one-time,InstanceInterruptionBehavior=terminate}') \
+              && echo "market: spot" || { IDS=; echo "no spot capacity: on-demand"; }
+          fi
+          [ -n "$IDS" ] || IDS=$(launch)
+          [ -n "$IDS" ] || { echo "launch failed"; exit 1; }
+          echo "IDS=$IDS" >> "$GITHUB_ENV"
+          echo "launched $IDS ($NODES x $ITYPE) at $(date -u +%H:%M:%S) UTC"
+          aws ec2 wait instance-running --instance-ids $IDS
+          aws ec2 describe-instances --instance-ids $IDS --query 'Reservations[].Instances[].[PublicIpAddress,PrivateIpAddress]' --output text | sort > ips.txt
+          cat ips.txt
+          echo "HOST=$(sed -n 1p ips.txt | cut -f1)" >> "$GITHUB_ENV"
+          echo "PRIV1=$(sed -n 1p ips.txt | cut -f2)" >> "$GITHUB_ENV"
+          echo "PRIV2=$(sed -n 2p ips.txt | cut -f2)" >> "$GITHUB_ENV"
+      - name: Start the run on node 1
+        run: |
+          S="ssh -i $PWD/key -o StrictHostKeyChecking=no -o ConnectTimeout=15 -o BatchMode=yes ubuntu@$HOST"
+          for i in $(seq 1 60); do $S true 2>/dev/null && break; echo "waiting for ssh ($i)"; sleep 10; done
+          $S true || { echo "node 1 does not answer ssh"; exit 1; }
+          # node 1 reaches node 2 with the key of this run (tar over ssh: no scp/SFTP needed)
+          $S 'umask 077; cat > ~/.ssh/id_ed25519' < key
+          $S 'chmod 600 ~/.ssh/id_ed25519; sudo mkdir -p /data/tpch; sudo chown ubuntu /data /data/tpch' || exit 1
+          CL=
+          if [ "$NODES" = 2 ]; then
+            for i in $(seq 1 60); do $S "ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10 ubuntu@$PRIV2 true" 2>/dev/null && break; echo "waiting for node 2 ($i)"; sleep 10; done
+            $S "ssh -o StrictHostKeyChecking=no -o BatchMode=yes -o ConnectTimeout=10 ubuntu@$PRIV2 true" || { echo "node 1 does not reach node 2 by ssh"; exit 1; }
+            CL="NODE2_HOST=ubuntu@$PRIV2 NODE_ADDRS=$PRIV1,$PRIV2 NODE2_DIR=/data/node2"
+          fi
+          $S "curl -fsSL https://raw.githubusercontent.com/RoCEPool/RapidsSE-RoCE/$REF/tests/tpch_sf1_correctness/aws/run_scale.sh -o /data/run_scale.sh" || { echo "run_scale.sh of $REF not fetched"; exit 1; }
+          $S "SF=$SF REPO_REF=$REF ${BASE_REF:+BASE_REF=$BASE_REF} QTIMEOUT=${QTIMEOUT:-900} WORK=/data/tpch $CL nohup bash /data/run_scale.sh > /data/tpch/console.log 2>&1 < /dev/null &"
+          echo "started at $(date -u +%H:%M:%S) UTC"
+      - uses: actions/checkout@v4
+        with:
+          path: status
+      - name: Follow the run (status to branch tpch-sf100-status every 150 s)
+        run: |
+          # no -e: an ssh that fails (a dropped connection) must not end the follow loop
+          set +e
+          S="ssh -i $PWD/key -o StrictHostKeyChecking=no -o ConnectTimeout=15 -o BatchMode=yes ubuntu@$HOST"   # absolute: the loop runs in status/
+          cd status
+          git config user.name "tpch-sf100-aws"; git config user.email "actions@users.noreply.github.com"
+          git checkout -q --orphan tpch-sf100-status; git rm -rq . 2>/dev/null || true
+          T0=$(date +%s)
+          while true; do
+            { echo "# TPC-H SF$SF on $NODES x $ITYPE, run ${{ github.run_id }} ($REF${BASE_REF:+ against $BASE_REF})"; echo
+              echo "Elapsed $(( ($(date +%s) - T0) / 60 )) min, updated $(date -u '+%Y-%m-%d %H:%M:%S') UTC"; echo; echo '```'
+              $S 'cat /data/tpch/status.txt; echo; tail -3 /data/tpch/res.log' 2>&1 | tail -120
+              echo '```'; } > status.md
+            $S 'cat /data/tpch/matrix.md 2>/dev/null' > matrix.md 2>/dev/null; [ -s matrix.md ] || rm -f matrix.md
+            $S 'cat /data/tpch/ab/ab_scale_base.partial.json 2>/dev/null' > ab_base.partial.json 2>/dev/null; [ -s ab_base.partial.json ] || rm -f ab_base.partial.json
+            $S 'cat /data/tpch/ab/ab_scale_head.partial.json 2>/dev/null' > ab_head.partial.json 2>/dev/null; [ -s ab_head.partial.json ] || rm -f ab_head.partial.json
+            git add -A; git commit -qm "status $(date -u +%H:%M:%S)" && git push -qf origin tpch-sf100-status
+            tail -4 status.md
+            R=$($S 'cat /data/tpch/result 2>/dev/null' 2>/dev/null)
+            [ -n "$R" ] && { echo "result: $R"; break; }
+            STATE=$(aws ec2 describe-instances --instance-ids $IDS --query 'Reservations[].Instances[].State.Name' --output text)
+            case "$STATE" in *terminated*|*shutting*|*stopped*) echo "instances: $STATE"; break;; esac
+            sleep 150
+          done
+      - name: Collect
+        if: always()
+        run: |
+          mkdir -p out
+          # one tar over ssh: scp (SFTP) does not expand {a,b} on the remote side
+          ssh -i key -o StrictHostKeyChecking=no -o BatchMode=yes "ubuntu@$HOST" \
+            'cd /data/tpch && tar czf - --ignore-failed-read status.txt res.log run.log ab.log matrix.md report ab build.log base_build.log deps.log console.log 2>/dev/null' \
+            | tar xzf - -C out || true
+          ls -la out
+          cat out/matrix.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          # the text of the run also goes to the status branch (final/): the artifact is not
+          # reachable from everywhere, the branch is. The last 2 MB of each file.
+          if [ -d status/.git ]; then
+            (cd out && find . -type f \( -name '*.md' -o -name '*.txt' -o -name '*.log' -o -name '*.json' -o -name '*.csv' \)) | while read -r f; do
+              mkdir -p "status/final/$(dirname "$f")"; tail -c 2000000 "out/$f" > "status/final/$f"
+            done
+            (cd status && git add -A && git commit -qm "final files" && git push -qf origin tpch-sf100-status) || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tpch-sf100-aws
+          path: out
+      - name: Terminate and clean up
+        if: always()
+        run: |
+          [ -n "${IDS:-}" ] && aws ec2 terminate-instances --instance-ids $IDS >/dev/null && aws ec2 wait instance-terminated --instance-ids $IDS
+          [ -n "${SG:-}" ] && aws ec2 delete-security-group --group-id "$SG" || true
+          aws ec2 delete-key-pair --key-name "$TAG" || true
+          aws ec2 delete-placement-group --group-name "$TAG" || true
+          echo "terminated ${IDS:-none} at $(date -u +%H:%M:%S) UTC"
+          aws ec2 describe-instances --filters "Name=tag:Name,Values=$TAG" Name=instance-state-name,Values=pending,running --query 'Reservations[].Instances[].InstanceId' --output text

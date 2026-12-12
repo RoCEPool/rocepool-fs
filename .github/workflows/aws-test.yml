@@ -1,0 +1,455 @@
+name: aws-test
+# rocepool on rented AWS machines (tools/aws_cluster.py): create, run.sh on all
+# of them, bring the reports back as this run's artifact, delete everything.
+# Manual only (Actions > aws-test > Run workflow). Credentials: repository
+# secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (an IAM user with EC2
+# access, read access to SSM parameters and service quotas).
+# private_run: instead of run.sh, a private bundle (tools/aws_private_bundle.py)
+# runs as private/entry.sh. No key is stored: the run makes a key pair and
+# publishes the public half (branch aws-private-key/<run id>); the owner
+# pushes the bundle sealed for it (branch aws-private/<run id>); its output is
+# kept off this log and its reports leave sealed for the owner's key. Both
+# branches are deleted at the end.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "efa = AWS's RDMA NIC (libfabric backend); rxe = Soft-RoCE (software RDMA, any type); gpu = GPU hosts on the Deep Learning Base AMI, no RDMA set up; vivado = one host on the FPGA Developer AMI timing exiom-native-fiber's wide RoCE target (tools/aws_vivado.py); u55c = exiom-native-fiber's smallest U55C cluster, emulated cards and rxe GPU servers (tools/aws_u55c.py: 2 x i4i.large, 2 x c7i.large; type and nodes are not used)"
+        default: efa
+        type: choice
+        options: [efa, rxe, gpu, vivado, u55c]
+      type:
+        description: instance type
+        default: c5n.9xlarge
+      nodes:
+        description: number of instances
+        default: "2"
+      region:
+        description: "the account's projects may be limited to one region (us-east-2 for RoCEPool's)"
+        default: us-east-2
+      quick:
+        description: 30 s IO500 only (skip the 300 s official run)
+        default: false
+        type: boolean
+      layouts:
+        description: "instead of the normal IO500 runs, one per layout of the same hosts, e.g. 6c,4c,4+2,2+2 (Nc: N nodes each client and storage; C+S: C client-only + S storage-only nodes); empty = normal run"
+        default: ""
+      layout_stonewall:
+        description: "with layouts: seconds per write phase, or valid (official 300 s procedure)"
+        default: "60"
+      max_hours:
+        description: the instances delete themselves after this, whatever happens
+        default: "5"
+      probe_only:
+        description: only find out what this account may do (no cost; nothing is created)
+        default: false
+        type: boolean
+      budget_usd:
+        description: refuse to start if nodes x price x max_hours exceeds this
+        default: "30"
+      disk_gib:
+        description: "system disk per instance (GiB): the OSTs' capacity tier lives on it"
+        default: "400"
+      disk_mbps:
+        description: "gp3 throughput of that disk, MB/s (125..1000): bounds the tier's bandwidth"
+        default: "1000"
+      disk_iops:
+        description: "gp3 IOPS of that disk (3000..16000)"
+        default: "16000"
+      terminate_ids:
+        description: "instances to terminate in the region, e.g. ones started by hand: IDs or name:<Name tag>, space separated; empty = none"
+        default: ""
+      command:
+        description: "diagnosis: a shell command run on the head (in the tree; HEAD_IP, PEER_IPS set) instead of run.sh"
+        default: ""
+      request_vcpus:
+        description: "ask AWS to raise the on-demand standard vCPU quota (L-1216C47A) in the region to this; empty = don't"
+        default: ""
+      request_eips:
+        description: "ask AWS to raise the Elastic IP quota (L-0263D0A3; types with several network cards need one per instance) to this; empty = don't"
+        default: ""
+      request_hpc_vcpus:
+        description: "ask AWS to raise the on-demand HPC vCPU quota (L-F7808C92: hpc6id, hpc7a, ...) in the region to this; empty = don't"
+        default: ""
+      request_g_vcpus:
+        description: "ask AWS to raise the on-demand G and VT vCPU quota (L-DB2E81BA: g5, g6, g6e, g7e, ...) in the region to this; empty = don't"
+        default: ""
+      exiom_ref:
+        description: "vivado and u55c modes: branch or commit of RoCEPool/exiom-native-fiber"
+        default: main
+      vivado_configs:
+        description: "vivado mode: configurations of bench/fabric/vivado.py, comma separated (roce128_195, roce64_390: the target alone; eth128_195: the whole chip with two 100G MACs)"
+        default: "eth128_195"
+      vivado_check:
+        description: "vivado mode: fail the run unless every configuration is routed with WNS >= 0"
+        default: false
+        type: boolean
+      private_run:
+        description: "run a private bundle (tools/aws_private_bundle.py) instead of run.sh: it arrives encrypted for this run's key, its output stays off the log, its reports leave encrypted"
+        default: false
+        type: boolean
+permissions:
+  contents: write   # the reports go to a branch aws-results/<run id> (artifacts are not readable through every client)
+concurrency: aws-test
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ inputs.region }}
+      RUN_ID: gh-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: credentials and the cost ceiling
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error title=no AWS credentials::add repository secrets AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY"; exit 1
+          fi
+          aws sts get-caller-identity --query Arn --output text
+          # on-demand USD/hour in us-east-1 (approximate); unknown types: ask AWS's price list
+          if [ "${{ inputs.mode }}" = "u55c" ]; then   # four hosts of two types: tools/aws_u55c.py checks the ceiling
+            python3 tools/aws_u55c.py probe --help > /dev/null; exit 0
+          fi
+          python3 - "${{ inputs.type }}" "${{ inputs.nodes }}" "${{ inputs.max_hours }}" "${{ inputs.budget_usd }}" <<'PY'
+          import json, subprocess, sys
+          t, n, h, budget = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])
+          table = {"c5n.9xlarge": 1.944, "c5n.18xlarge": 3.888, "c6in.16xlarge": 3.629, "c6in.32xlarge": 7.258,
+                   "c6in.4xlarge": 0.907, "c6in.8xlarge": 1.814, "c7gn.16xlarge": 3.994, "c6gn.16xlarge": 2.765,
+                   "m5dn.24xlarge": 6.528, "c5n.4xlarge": 0.864, "c5.4xlarge": 0.68, "m5.4xlarge": 0.768,
+                   "m6i.4xlarge": 0.768, "c6i.4xlarge": 0.68, "r5.4xlarge": 1.008,
+                   "r6i.2xlarge": 0.504, "r6i.4xlarge": 1.008, "m6i.2xlarge": 0.384, "c6i.8xlarge": 1.36,
+                   "i3en.12xlarge": 5.424, "i3en.24xlarge": 10.848, "i4i.32xlarge": 10.982,
+                   # 10-node converged candidates (on-demand Linux, us-east-1 list prices, 2026-11)
+                   "m6idn.32xlarge": 10.184, "m8idn.48xlarge": 18.3302, "i7ie.48xlarge": 24.95,
+                   "hpc6id.32xlarge": 5.70,  # hpc6id: us-east-2 (not offered in us-east-1)
+                   "g6e.2xlarge": 2.242, "g6e.8xlarge": 4.529, "g6e.12xlarge": 10.493, "g6.8xlarge": 2.014, "g5.8xlarge": 2.448,
+                   "g7.8xlarge": 4.0862}  # g7: us-east-1/2, us-west-2 (GPUDirect RDMA over EFA)
+          price = table.get(t)
+          if price is None:
+              try:
+                  out = subprocess.run(["aws", "pricing", "get-products", "--region", "us-east-1", "--service-code", "AmazonEC2",
+                                        "--filters", f"Type=TERM_MATCH,Field=instanceType,Value={t}",
+                                        "Type=TERM_MATCH,Field=location,Value=US East (N. Virginia)",
+                                        "Type=TERM_MATCH,Field=operatingSystem,Value=Linux",
+                                        "Type=TERM_MATCH,Field=tenancy,Value=Shared",
+                                        "Type=TERM_MATCH,Field=preInstalledSw,Value=NA",
+                                        "Type=TERM_MATCH,Field=capacitystatus,Value=Used"],
+                                       capture_output=True, text=True, timeout=60).stdout
+                  p = json.loads(json.loads(out)["PriceList"][0])
+                  price = float(next(iter(next(iter(p["terms"]["OnDemand"].values()))["priceDimensions"].values()))["pricePerUnit"]["USD"])
+              except Exception:
+                  print(f"::error title=unknown price::no price for {t}: add it to the table in aws-test.yml"); sys.exit(1)
+          # gp3: $0.08/GiB-month, $0.04 per MB/s above 125, $0.005 per IOPS above 3000
+          disk = float("${{ inputs.disk_gib }}") * 0.08 + max(0, float("${{ inputs.disk_mbps }}") - 125) * 0.04 \
+              + max(0, float("${{ inputs.disk_iops }}") - 3000) * 0.005
+          worst = n * price * h + n * disk / 730 * h
+          print(f"{n} x {t} at ${price}/h: ceiling ${worst:.2f} for {h} h (budget ${budget})")
+          if worst > budget:
+              print(f"::error title=over budget::{n} x {t} for {h} h may cost ${worst:.2f} > ${budget}"); sys.exit(1)
+          print(f"::notice title=cost ceiling::{n} x {t}, at most ${worst:.2f} ({h} h self-delete)")
+          PY
+      - name: what this account may do (dry runs, nothing is created)
+        if: ${{ inputs.mode != 'vivado' && inputs.mode != 'u55c' }}
+        run: |
+          set +e +o pipefail   # every check runs and reports, denied or not
+          t="${{ inputs.type }}"
+          sg=$(aws ec2 describe-security-groups --filters Name=group-name,Values=default --query 'SecurityGroups[0].GroupId' --output text 2>/dev/null || echo none)
+          ami=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text 2>&1 | tail -1)
+          allowed=""; denied=""
+          check() {  # name, command...: allowed / denied (why) -- a DryRun success is "Request would have succeeded"
+            local name="$1"; shift
+            out=$("$@" 2>&1); rc=$?
+            if [ $rc -eq 0 ] || echo "$out" | grep -q "DryRunOperation"; then allowed="$allowed%0A$name"
+            else denied="$denied%0A$name -- $(echo "$out" | tr '\n' ' ' | sed 's/.*error occurred//' | cut -c1-260)"; fi
+          }
+          check "ssm get-parameter (Ubuntu AMI)" aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+          check "ec2 describe-regions" aws ec2 describe-regions
+          check "ec2 describe-instances" aws ec2 describe-instances
+          check "ec2 describe-instance-types" aws ec2 describe-instance-types --instance-types "$t"
+          check "ec2 describe-instance-type-offerings" aws ec2 describe-instance-type-offerings --filters Name=instance-type,Values="$t"
+          check "ec2 describe-vpcs" aws ec2 describe-vpcs
+          check "ec2 create-key-pair (dry run)" aws ec2 create-key-pair --key-name rp-probe --dry-run
+          check "ec2 create-security-group (dry run)" aws ec2 create-security-group --group-name rp-probe --description probe --dry-run
+          check "ec2 create-placement-group (dry run)" aws ec2 create-placement-group --group-name rp-probe --strategy cluster --dry-run
+          check "service-quotas (vCPU quota)" aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A
+          check "ec2 allocate-address (dry run)" aws ec2 allocate-address --domain vpc --dry-run
+          check "ec2 describe-addresses" aws ec2 describe-addresses
+          for it in "$t" c5n.18xlarge c6in.32xlarge c6in.4xlarge c5.4xlarge m5.large t3.micro; do
+            check "ec2 run-instances $it (dry run)" aws ec2 run-instances --dry-run --image-id "$ami" --instance-type "$it" --count 1
+          done
+          # the exact interfaces a run of this type would get (aws_cluster.network_interfaces:
+          # an EFA-only interface on every further network card), checked by a dry run
+          nics=$(python3 - "$t" "$sg" <<'PY'
+          import json, subprocess, sys
+          sys.path.insert(0, "tools")
+          from aws_cluster import network_interfaces
+          t = json.loads(subprocess.run(["aws", "ec2", "describe-instance-types", "--instance-types", sys.argv[1]],
+                                        capture_output=True, text=True).stdout or "{}").get("InstanceTypes", [{}])[0]
+          ni = t.get("NetworkInfo", {})
+          facts = {"network_cards": ni.get("MaximumNetworkCards", 1), "efa_max": (ni.get("EfaInfo") or {}).get("MaximumEfaInterfaces", 1)}
+          subnet = subprocess.run(["aws", "ec2", "describe-subnets", "--filters", "Name=default-for-az,Values=true",
+                                   "--query", "Subnets[0].SubnetId", "--output", "text"], capture_output=True, text=True).stdout.strip()
+          sg = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] not in ("", "none") else ""
+          nics = network_interfaces("efa", facts, subnet, sg)
+          for n in nics:
+              if not sg: n.pop("Groups")
+          print(json.dumps(nics))
+          PY
+          )
+          if [ "$(echo "$nics" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' 2>/dev/null)" -gt 1 ] 2>/dev/null; then
+            check "ec2 run-instances $t with $(echo "$nics" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))') EFA interfaces (dry run)" \
+              aws ec2 run-instances --dry-run --image-id "$ami" --instance-type "$t" --count 1 --network-interfaces "$nics"
+          fi
+          q=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-1216C47A --query Quota.Value --output text 2>/dev/null || echo "?")
+          pending=$(aws service-quotas list-requested-service-quota-change-history-by-quota --service-code ec2 --quota-code L-1216C47A \
+                    --query 'RequestedQuotas[].[DesiredValue,Status,Created]' --output text 2>/dev/null | tr '\t\n' ' ;' | cut -c1-300)
+          hq=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-F7808C92 --query Quota.Value --output text 2>/dev/null \
+               || aws service-quotas get-aws-default-service-quota --service-code ec2 --quota-code L-F7808C92 --query Quota.Value --output text 2>/dev/null || echo "?")
+          hpending=$(aws service-quotas list-requested-service-quota-change-history-by-quota --service-code ec2 --quota-code L-F7808C92 \
+                    --query 'RequestedQuotas[].[DesiredValue,Status,Created]' --output text 2>/dev/null | tr '\t\n' ' ;' | cut -c1-300)
+          gq=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text 2>/dev/null \
+               || aws service-quotas get-aws-default-service-quota --service-code ec2 --quota-code L-DB2E81BA --query Quota.Value --output text 2>/dev/null || echo "?")
+          gpending=$(aws service-quotas list-requested-service-quota-change-history-by-quota --service-code ec2 --quota-code L-DB2E81BA \
+                    --query 'RequestedQuotas[].[DesiredValue,Status,Created]' --output text 2>/dev/null | tr '\t\n' ' ;' | cut -c1-300)
+          inst=$(aws ec2 describe-instances --query 'Reservations[].Instances[].[InstanceId,InstanceType,State.Name,Tags[?Key==`Name`]|[0].Value]' \
+                 --output text 2>/dev/null | tr '\t\n' ' ;' | cut -c1-600)
+          echo "::notice title=instances in $AWS_DEFAULT_REGION::${inst:-none}"
+          echo "::notice title=allowed::${allowed#%0A}"
+          [ -n "$denied" ] && echo "::warning title=denied::${denied#%0A}"
+          echo "::notice title=vCPU quota (on-demand standard)::$q in $AWS_DEFAULT_REGION; requests: ${pending:-none}"
+          echo "::notice title=vCPU quota (on-demand HPC)::$hq in $AWS_DEFAULT_REGION; requests: ${hpending:-none}"
+          echo "::notice title=vCPU quota (on-demand G and VT)::$gq in $AWS_DEFAULT_REGION; requests: ${gpending:-none}"
+          eq=$(aws service-quotas get-service-quota --service-code ec2 --quota-code L-0263D0A3 --query Quota.Value --output text 2>/dev/null || echo "?")
+          eused=$(aws ec2 describe-addresses --query 'length(Addresses)' --output text 2>/dev/null || echo "?")
+          epending=$(aws service-quotas list-requested-service-quota-change-history-by-quota --service-code ec2 --quota-code L-0263D0A3 \
+                    --query 'RequestedQuotas[].[DesiredValue,Status,Created]' --output text 2>/dev/null | tr '\t\n' ' ;' | cut -c1-300)
+          echo "::notice title=Elastic IPs::quota $eq, $eused allocated in $AWS_DEFAULT_REGION; requests: ${epending:-none}"
+      - name: terminate the given instances
+        if: ${{ inputs.terminate_ids != '' }}
+        run: |
+          ids=""
+          for x in ${{ inputs.terminate_ids }}; do
+            case "$x" in   # name:<Name tag> = the running/stopped instances with that name
+              name:*) ids="$ids $(aws ec2 describe-instances --filters "Name=tag:Name,Values=${x#name:}" \
+                         "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+                         --query 'Reservations[].Instances[].InstanceId' --output text)";;
+              *) ids="$ids $x";;
+            esac
+          done
+          if [ -z "${ids// /}" ]; then echo "::notice title=terminated::nothing matched ${{ inputs.terminate_ids }}"; exit 0; fi
+          rc=0
+          out=$(aws ec2 terminate-instances --instance-ids $ids \
+                --query 'TerminatingInstances[].[InstanceId,PreviousState.Name,CurrentState.Name]' --output text 2>&1) || rc=$?
+          if [ $rc -eq 0 ]; then echo "::notice title=terminated::$(echo "$out" | tr '\n' ';')"
+          else echo "::error title=terminate failed::$(echo "$out" | tr '\n' ' ' | cut -c1-500)"; exit 1; fi
+      - name: request a vCPU quota increase
+        if: ${{ inputs.request_vcpus != '' }}
+        run: |
+          rc=0
+          out=$(aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-1216C47A \
+                --desired-value "${{ inputs.request_vcpus }}" --query 'RequestedQuota.[Id,Status,DesiredValue]' --output text 2>&1) || rc=$?
+          if [ $rc -eq 0 ]; then echo "::notice title=quota request::$out"
+          else echo "::error title=quota request failed::$(echo "$out" | tr '\n' ' ' | cut -c1-500)"; exit 1; fi
+      - name: request an Elastic IP quota increase
+        if: ${{ inputs.request_eips != '' }}
+        run: |
+          rc=0
+          out=$(aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-0263D0A3 \
+                --desired-value "${{ inputs.request_eips }}" --query 'RequestedQuota.[Id,Status,DesiredValue]' --output text 2>&1) || rc=$?
+          if [ $rc -eq 0 ]; then echo "::notice title=Elastic IP quota request::$out"
+          else echo "::error title=Elastic IP quota request failed::$(echo "$out" | tr '\n' ' ' | cut -c1-500)"; exit 1; fi
+      - name: request an HPC vCPU quota increase
+        if: ${{ inputs.request_hpc_vcpus != '' }}
+        run: |
+          rc=0
+          out=$(aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-F7808C92 \
+                --desired-value "${{ inputs.request_hpc_vcpus }}" --query 'RequestedQuota.[Id,Status,DesiredValue]' --output text 2>&1) || rc=$?
+          if [ $rc -eq 0 ]; then echo "::notice title=HPC quota request::$out"
+          else echo "::error title=HPC quota request failed::$(echo "$out" | tr '\n' ' ' | cut -c1-500)"; exit 1; fi
+      - name: request a G and VT vCPU quota increase
+        if: ${{ inputs.request_g_vcpus != '' }}
+        run: |
+          rc=0
+          out=$(aws service-quotas request-service-quota-increase --service-code ec2 --quota-code L-DB2E81BA \
+                --desired-value "${{ inputs.request_g_vcpus }}" --query 'RequestedQuota.[Id,Status,DesiredValue]' --output text 2>&1) || rc=$?
+          if [ $rc -eq 0 ]; then echo "::notice title=G quota request::$out"
+          else echo "::error title=G quota request failed::$(echo "$out" | tr '\n' ' ' | cut -c1-500)"; exit 1; fi
+      - name: private bundle (this run's key out, the sealed bundle in)
+        if: ${{ inputs.private_run && !inputs.probe_only }}
+        run: |
+          set -euo pipefail
+          kd="$RUNNER_TEMP/private-key"
+          python3 tools/aws_private_bundle.py keygen --dir "$kd" >/dev/null
+          repo="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          hs=$(mktemp -d); cp "$kd/public.pem" "$hs/runner.pub.pem"
+          (cd "$hs" && git init -q && git checkout -q -b "aws-private-key/$RUN_ID" && git add -A \
+            && git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+                   commit -qm "aws-test: public key of run $RUN_ID" \
+            && git push -q "$repo" "aws-private-key/$RUN_ID")
+          echo "::notice title=private bundle::seal it for branch aws-private-key/$RUN_ID and push it as aws-private/$RUN_ID (45 min)"
+          deadline=$((SECONDS + 2700))
+          until git ls-remote --exit-code "$repo" "refs/heads/aws-private/$RUN_ID" >/dev/null 2>&1; do
+            if [ $SECONDS -ge $deadline ]; then echo "::error title=private bundle::none arrived in 45 min"; exit 1; fi
+            sleep 15
+          done
+          bd=$(mktemp -d); git clone -q --depth 1 --branch "aws-private/$RUN_ID" "$repo" "$bd"
+          python3 tools/aws_private_bundle.py open --dir "$kd" --bundle "$bd" --into . >/dev/null
+          cp "$bd/reply.pub.pem" "$kd/reply.pub.pem"
+          rm -rf "$bd" "$hs"
+          echo "PRIVATE_KEY_DIR=$kd" >> "$GITHUB_ENV"
+          echo "::notice title=private bundle::opened ($(du -sh private | cut -f1))"
+      - name: pinned packages are on PyPI, vLLM takes our flags (before any host is created)
+        if: ${{ !inputs.probe_only && !inputs.private_run && contains(inputs.command, 'kvcache_e2e.py') }}
+        env:
+          CMD: ${{ inputs.command }}
+        run: |
+          # the KV-cache run installs exact versions on the hosts; one PyPI
+          # does not have fails there, after the hosts are paid for
+          rest=${CMD#*kvcache_e2e.py}
+          python3 tools/kvcache_e2e.py --check-pins $rest
+          # the flags given to `vllm serve` exist in the pinned vLLM (its source;
+          # vLLM itself needs the GPU stack to install)
+          v=$(python3 -c 'import importlib.util as u; s=u.spec_from_file_location("k", "tools/kvcache_e2e.py"); m=u.module_from_spec(s); s.loader.exec_module(m); print(m.VLLM_SPEC.split("==")[1])')
+          git -c advice.detachedHead=false clone -q --depth 1 --branch "v$v" https://github.com/vllm-project/vllm.git /tmp/vllm-src
+          VLLM_SRC=/tmp/vllm-src python3 tests/test_kvcache_e2e.py -v VllmCommandLine VllmEnvironment VllmFlags RootCause
+      - name: vivado -- the FPGA Developer AMI here, a dry run (nothing is created)
+        if: ${{ inputs.mode == 'vivado' }}
+        run: python3 -u tools/aws_vivado.py probe --region "${{ inputs.region }}" --type "${{ inputs.type }}"
+      - name: vivado -- the Verilog and scripts of exiom-native-fiber's wide RoCE target
+        if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
+        run: |
+          set -e
+          git clone -q https://github.com/RoCEPool/exiom-native-fiber.git "$RUNNER_TEMP/exiom"
+          git -C "$RUNNER_TEMP/exiom" checkout -q "${{ inputs.exiom_ref }}"
+          echo "::notice title=exiom-native-fiber::$(git -C "$RUNNER_TEMP/exiom" log --oneline -1)"
+          python3 -m venv "$RUNNER_TEMP/venv"   # the system Python takes no pip installs (PEP 668)
+          "$RUNNER_TEMP/venv/bin/pip" install -q setuptools
+          (cd "$RUNNER_TEMP" && wget -q https://raw.githubusercontent.com/enjoy-digital/litex/master/litex_setup.py \
+            && "$RUNNER_TEMP/venv/bin/python" litex_setup.py --clone-depth=1 init install > litex_setup.log 2>&1 \
+            || { tail -30 litex_setup.log; exit 1; })
+          (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --out "$RUNNER_TEMP/vivado_job" \
+            --configs "${{ inputs.vivado_configs }}")
+          du -sh "$RUNNER_TEMP/vivado_job"
+      - name: vivado -- run on AWS
+        if: ${{ inputs.mode == 'vivado' && !inputs.probe_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          rc=0
+          python3 -u tools/aws_vivado.py run --run-id "$RUN_ID" --region "${{ inputs.region }}" --type "${{ inputs.type }}" \
+            --bundle "$RUNNER_TEMP/vivado_job" --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" \
+            --progress-every 150 --progress-hook "bash tools/aws_push_reports.sh $RUN_ID" 2>&1 | tee aws_run.log || rc=$?
+          if [ -d "aws_runs/$RUN_ID/job" ]; then
+            (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" bench/fabric/vivado.py --parse --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job") \
+              | tee "aws_runs/$RUN_ID/summary.txt" || true
+            echo "::notice title=vivado::$(sed 's/%/%25/g' "aws_runs/$RUN_ID/summary.txt" | awk '{printf "%s%%0A", $0}')"
+            if [ "${{ inputs.vivado_check }}" = "true" ] && ! (cd "$RUNNER_TEMP/exiom" && PYTHONPATH=. "$RUNNER_TEMP/venv/bin/python" \
+                 bench/fabric/vivado.py --parse --check --out "$GITHUB_WORKSPACE/aws_runs/$RUN_ID/job" > /dev/null); then
+              echo "::error title=timing not met::$(tail -1 "aws_runs/$RUN_ID/summary.txt")"; rc=1
+            fi
+          elif [ "${{ inputs.vivado_check }}" = "true" ]; then
+            echo "::error title=timing not met::no reports came back"; rc=1
+          fi
+          echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit $rc
+      - name: u55c -- what the cluster needs, here (no cost; nothing is created)
+        if: ${{ inputs.mode == 'u55c' }}
+        run: python3 -u tools/aws_u55c.py probe --region "${{ inputs.region }}" --max-hours "${{ inputs.max_hours }}" --budget-usd "${{ inputs.budget_usd }}"
+      - name: u55c -- the cluster on AWS
+        if: ${{ inputs.mode == 'u55c' && !inputs.probe_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          git clone -q https://github.com/RoCEPool/exiom-native-fiber.git "$RUNNER_TEMP/exiom"
+          git -C "$RUNNER_TEMP/exiom" checkout -q "${{ inputs.exiom_ref }}"
+          echo "::notice title=exiom-native-fiber::$(git -C "$RUNNER_TEMP/exiom" log --oneline -1)"
+          rc=0
+          python3 -u tools/aws_u55c.py run --run-id "$RUN_ID" --region "${{ inputs.region }}" --exiom "$RUNNER_TEMP/exiom" \
+            --max-hours "${{ inputs.max_hours }}" --budget-usd "${{ inputs.budget_usd }}" \
+            --progress-every 150 --progress-hook "bash tools/aws_push_reports.sh $RUN_ID" 2>&1 | tee aws_run.log || rc=$?
+          if [ -f "aws_runs/$RUN_ID/summary.json" ]; then
+            echo "::notice title=u55c scenario::$(grep -E '^(PASS|FAIL) ' aws_run.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          fi
+          echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          exit $rc
+      - name: run on AWS
+        if: ${{ !inputs.probe_only && inputs.mode != 'vivado' && inputs.mode != 'u55c' }}
+        env:
+          CMD: ${{ inputs.command }}
+          LAYOUTS: ${{ inputs.layouts }}
+          LAYOUT_SW: ${{ inputs.layout_stonewall }}
+          PRIVATE: ${{ inputs.private_run && '1' || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          rc=0
+          # every 150 s the head's output and progress files come back and go to
+          # branch aws-results/<run id>: a run cut short keeps its partial evidence
+          extra=(--progress-every 150 --progress-hook "bash tools/aws_push_reports.sh $RUN_ID")
+          if [ -n "$PRIVATE" ]; then   # the bundle's entry point; its output and files come back sealed
+            CMD="bash private/entry.sh"; extra=(--quiet-command --fetch private_out.tgz --progress-every 0)
+          fi
+          python3 -u tools/aws_cluster.py run --run-id "$RUN_ID" --region "${{ inputs.region }}" \
+            --mode "${{ inputs.mode }}" --type "${{ inputs.type }}" --nodes "${{ inputs.nodes }}" \
+            --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" --disk-mbps "${{ inputs.disk_mbps }}" --disk-iops "${{ inputs.disk_iops }}" ${{ inputs.quick && '--quick' || '' }} \
+            ${CMD:+--command "$CMD"} ${LAYOUTS:+--layouts "$LAYOUTS" --layout-stonewall "$LAYOUT_SW"} "${extra[@]}" 2>&1 | tee aws_run.log || rc=$?
+          # the progress lines and the outcome, as annotations (readable without the raw log)
+          echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          if [ $rc -ne 0 ]; then
+            echo "::error title=aws_cluster failed::$(grep -vE '^\s*$' aws_run.log | tail -6 | tr '\n' ' ' | cut -c1-1500)"
+          fi
+          exit $rc
+      - name: delete everything this run created
+        if: always()
+        run: |
+          if [ -f "aws_runs/$RUN_ID/state.json" ]; then python3 tools/aws_cluster.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
+          # u55c: by its tags when its state file is gone (a cancelled job)
+          if [ "${{ inputs.mode }}" = "u55c" ] && [ "${{ inputs.probe_only }}" != "true" ]; then python3 tools/aws_u55c.py down --run-id "$RUN_ID" --region "${{ inputs.region }}"; fi
+      - name: private bundle -- seal the reports for its owner (nothing in plain text leaves)
+        if: ${{ always() && inputs.private_run && !inputs.probe_only }}
+        run: |
+          d="aws_runs/$RUN_ID"
+          rm -rf private
+          [ -d "$d" ] || exit 0
+          # not reports: the shipped tree (it holds the bundle) and the run's SSH key; the
+          # sealed file must also stay under the results branch's 20 MB per file
+          rm -f "$d/rocepool.tar.gz" "$d/ssh_key"
+          stem="$(mktemp -d)/reports"
+          if [ -f "${PRIVATE_KEY_DIR:-/nonexistent}/reply.pub.pem" ] \
+             && python3 tools/aws_private_bundle.py seal --src "$d" --to "$PRIVATE_KEY_DIR/reply.pub.pem" --out "$stem"; then
+            rm -rf "$d"; mkdir -p "$d"; mv "$stem.tar.enc" "$stem.key.enc" "$d/"
+            echo "::notice title=private bundle::reports sealed ($(du -sh "$d" | cut -f1))"
+          else
+            rm -rf "$d"; echo "::warning title=private bundle::reports could not be sealed: deleted, not published"
+          fi
+      - name: private bundle -- remove the hand-over branches
+        if: ${{ always() && inputs.private_run && !inputs.probe_only }}
+        run: |
+          repo="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          for b in "aws-private/$RUN_ID" "aws-private-key/$RUN_ID"; do
+            git ls-remote --exit-code "$repo" "refs/heads/$b" >/dev/null 2>&1 && git push -q "$repo" --delete "$b" || true
+          done
+      - name: "reports to branch aws-results/<run id> (no SSH key, no file over 20 MB)"
+        if: ${{ always() && !inputs.probe_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -d "aws_runs/$RUN_ID" ] || exit 0
+          bash tools/aws_push_reports.sh "$RUN_ID" "aws_runs/$RUN_ID" aws_run.log
+          echo "::notice title=reports::branch aws-results/$RUN_ID"
+      - name: "reports (without the run SSH key: artifacts of a public repository are readable)"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocepool-aws-${{ github.run_id }}
+          path: |
+            aws_runs/${{ env.RUN_ID }}/
+            !aws_runs/${{ env.RUN_ID }}/ssh_key
+            !aws_runs/${{ env.RUN_ID }}/**/*.pem
+            !aws_runs/${{ env.RUN_ID }}/**/id_*
+            !aws_runs/${{ env.RUN_ID }}/rocepool.tar.gz
+          if-no-files-found: warn
