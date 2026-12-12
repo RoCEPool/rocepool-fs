@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 48980516049 (sf100-check against main)
 
-Elapsed 5 min, updated 2026-12-12 13:41:21 UTC
+Elapsed 7 min, updated 2026-12-12 13:43:57 UTC
 
 ```
 13:36:08 [survey] begin machine survey
@@ -22,8 +22,13 @@ Elapsed 5 min, updated 2026-12-12 13:41:21 UTC
 13:38:29 [node2] begin node 2: packages and its own copy of the node files
 13:39:02 [node2] done in 33 s same binary on both nodes
 13:39:02 [dbgen] begin SF100 in 48 chunks
+13:42:01 [dbgen] done in 179 s 107G, lineitem 600037902 rows
+13:42:01 [run] begin DuckDB reference (this machine), then RapidsSE on 2 node(s), 22 queries
+13:42:37 [run]    DuckDB load: 36.3 s {"region": 0.006, "nation": 0.003, "supplier": 0.32, "customer": 1.341, "part": 1.937, "partsupp": 3.32, "orders": 5.057, "lineitem": 24.348}
+13:43:47 [run]    DuckDB 2.0.1
+13:43:47 [run] 3. RapidsSE, round 1 of 1
 
-13:40:13 mem_used_gb=8 shm_used=0 load=28.41 disk_used=120G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.20
-13:40:43 mem_used_gb=5 shm_used=0 load=18.14 disk_used=153G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.12
-13:41:14 mem_used_gb=4 shm_used=0 load=11.91 disk_used=183G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.07
+13:42:46 mem_used_gb=124 shm_used=0 load=26.12 disk_used=111G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.01
+13:43:16 mem_used_gb=121 shm_used=0 load=28.70 disk_used=111G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.01
+13:43:47 mem_used_gb=6 shm_used=0 load=26.15 disk_used=111G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=0.00
 ```
