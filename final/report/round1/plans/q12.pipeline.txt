@@ -1,0 +1,61 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      lineitem
+  //| Inflate   lineitem
+  //| Filter    " type BOOLEAN 'MAIL' 'SHIP' #2 $15 inList $12 $13 < and $11 $12 < and $13 DATE '1994-01-01' >= and $13 DATE '1995-01-01' < and "
+  //| Project   "   type VARCHAR ( 10 ) as C0_L_SHIPMODE $15
+  //              , type INTEGER ( 19 ) as C1_L_ORDERKEY $1 "
+    | dynamic
+    | next      broadcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin orders IxO_ORDERKEY " BOUND $I1 $2 == "
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 10 ) as C0_L_SHIPMODE $1
+  //              aggregates
+  //                type VARCHAR ( 10 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 } ) type INTEGER ( 19 ) $2 '1-URGENT' == $2 '2-HIGH' == or WHEN 1 THEN 0 ELSE ENDIF CASE sum
+  //              , type INTEGER ( 19 ) as C2_COL2 } ) type INTEGER ( 19 ) $2 '1-URGENT' != $2 '2-HIGH' != and WHEN 1 THEN 0 ELSE ENDIF CASE sum "
+      dynamic
+    | next      
+
+  stage S03 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 10 ) $1
+  //              aggregates
+  //                type VARCHAR ( 10 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 ) $2 sum
+  //              , type INTEGER ( 19 ) as C2_COL2 ) $3 sum "
+      dynamic
+    | next      
+
+  stage S04 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 10 ) $1
+  //              aggregates
+  //                type VARCHAR ( 10 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_high_line_count ) $2 sum
+  //              , type INTEGER ( 19 ) as C2_low_line_count ) $3 sum "
+      dynamic
+    | next      
+
+  stage S05 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

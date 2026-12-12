@@ -1,0 +1,26 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ mainSubquery
+  » table alias: __subquery0002
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select sum(l_extendedprice * (1 - l_discount)) as revenue from lineitem, part where ( p_partkey = l_partkey and p_brand = 'Brand#12' and p_container in ('SM CASE', 'SM BOX', 'SM PACK', 'SM PKG') and l_quantity >= 1 and l_quantity <= 1 + 10 and p_size between 1 and 5 and l_shipmode in ('AIR', 'AIR REG') and l_shipinstruct = 'DELIVER IN PERSON' ) or ( p_partkey = l_partkey and p_brand = 'Brand#23' and p_container in ('MED BAG', 'MED BOX', 'MED PKG', 'MED PACK') and l_quantity >= 10 and l_quantity <= 10 + 10 and p_size between 1 and 10 and l_shipmode in ('AIR', 'AIR REG') and l_shipinstruct = 'DELIVER IN PERSON' ) or ( p_partkey = l_partkey and p_brand = 'Brand#34' and p_container in ('LG CASE', 'LG BOX', 'LG PACK', 'LG PKG') and l_quantity >= 20 and l_quantity <= 20 + 10 and p_size between 1 and 15 and l_shipmode in ('AIR', 'AIR REG') and l_shipinstruct = 'DELIVER IN PERSON' )""
+
+-> -> projectOp
+      » column: (Alias = revenue ; Expr = SUM(rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount)) ; Ordinal Expr = SUM($6 * (1.00 - $7)))
+
+-> -> -> filterOp
+         » expr: ((((((((((((((((rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey) AND (rapids.public.part.p_brand = 'Brand#12')) AND (rapids.public.part.p_container IN ('SM CASE', 'SM BOX', 'SM PACK', 'SM PKG'))) AND (rapids.public.lineitem.l_quantity >= 1.00)) AND (rapids.public.lineitem.l_quantity <= (CAST(1 + 10 AS DECIMAL)))) AND (rapids.public.part.p_size BETWEEN 1 AND 5)) AND (rapids.public.lineitem.l_shipmode IN ('AIR', 'AIR REG'))) AND (rapids.public.lineitem.l_shipinstruct = 'DELIVER IN PERSON')) OR ((((((((rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey) AND (rapids.public.part.p_brand = 'Brand#23')) AND (rapids.public.part.p_container IN ('MED BAG', 'MED BOX', 'MED PKG', 'MED PACK'))) AND (rapids.public.lineitem.l_quantity >= 10.00)) AND (rapids.public.lineitem.l_quantity <= (CAST(10 + 10 AS DECIMAL)))) AND (rapids.public.part.p_size BETWEEN 1 AND 10)) AND (rapids.public.lineitem.l_shipmode IN ('AIR', 'AIR REG'))) AND (rapids.public.lineitem.l_shipinstruct = 'DELIVER IN PERSON'))) OR ((((((((rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey) AND (rapids.public.part.p_brand = 'Brand#34')) AND (rapids.public.part.p_container IN ('LG CASE', 'LG BOX', 'LG PACK', 'LG PKG'))) AND (rapids.public.lineitem.l_quantity >= 20.00)) AND (rapids.public.lineitem.l_quantity <= (CAST(20 + 10 AS DECIMAL)))) AND (rapids.public.part.p_size BETWEEN 1 AND 15)) AND (rapids.public.lineitem.l_shipmode IN ('AIR', 'AIR REG'))) AND (rapids.public.lineitem.l_shipinstruct = 'DELIVER IN PERSON'))) AND (rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey)) AND (rapids.public.lineitem.l_shipmode IN ('AIR', 'AIR REG'))) AND (rapids.public.lineitem.l_shipinstruct = 'DELIVER IN PERSON')) AND (rapids.public.part.p_brand IN ('Brand#12', 'Brand#23', 'Brand#34'))) AND (rapids.public.part.p_container IN ('SM CASE', 'SM BOX', 'SM PACK', 'SM PKG', 'MED BAG', 'MED BOX', 'MED PKG', 'MED PACK', 'LG CASE', 'LG BOX', 'LG PACK', 'LG PKG'))) AND (rapids.public.line)
+         » ordinal expr: (((((((((((((((($17 = $2) AND ($20 = 'Brand#12')) AND ($23 IN ('SM CASE', 'SM BOX', 'SM PACK', 'SM PKG'))) AND ($5 >= 1.00)) AND ($5 <= (CAST(1 + 10 AS DECIMAL)))) AND ($22 BETWEEN 1 AND 5)) AND ($15 IN ('AIR', 'AIR REG'))) AND ($14 = 'DELIVER IN PERSON')) OR (((((((($17 = $2) AND ($20 = 'Brand#23')) AND ($23 IN ('MED BAG', 'MED BOX', 'MED PKG', 'MED PACK'))) AND ($5 >= 10.00)) AND ($5 <= (CAST(10 + 10 AS DECIMAL)))) AND ($22 BETWEEN 1 AND 10)) AND ($15 IN ('AIR', 'AIR REG'))) AND ($14 = 'DELIVER IN PERSON'))) OR (((((((($17 = $2) AND ($20 = 'Brand#34')) AND ($23 IN ('LG CASE', 'LG BOX', 'LG PACK', 'LG PKG'))) AND ($5 >= 20.00)) AND ($5 <= (CAST(20 + 10 AS DECIMAL)))) AND ($22 BETWEEN 1 AND 15)) AND ($15 IN ('AIR', 'AIR REG'))) AND ($14 = 'DELIVER IN PERSON'))) AND ($17 = $2)) AND ($15 IN ('AIR', 'AIR REG'))) AND ($14 = 'DELIVER IN PERSON')) AND ($20 IN ('Brand#12', 'Brand#23', 'Brand#34'))) AND ($23 IN ('SM CASE', 'SM BOX', 'SM PACK', 'SM PKG', 'MED BAG', 'MED BOX', 'MED PKG', 'MED PACK', 'LG CASE', 'LG BOX', 'LG PACK', 'LG PKG'))) AND ($14 IN ('DELIVER IN PERSON')))
+
+-> -> -> -> abstractJoinOp
+            » join type: Cross Join
+            » predicate: (true)
+            » ordinal predicate: (true)
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.lineitem)
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.part)"

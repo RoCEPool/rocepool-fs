@@ -1,0 +1,61 @@
+╭─ Summary ──────────╮
+│ Total Time: 0.248s │
+╰────────────────────╯
+╭─ CTE ────────────────────────────────────────────────────────────────────╮
+│ CTE Name: revenue0                                                       │
+│ Table Index: 0                                                           │
+│ Execution Mode: HYBRID_FANOUT                                            │
+│ Fanout Mode: DIRECT                                                      │
+│ Consumers: 1                                                             │
+│ Direct Consumers: 1                                                      │
+│ Buffered Consumers: 0                                                    │
+│ Chunk Storage: NONE                                                      │
+│ Order Mode: UNORDERED                                                    │
+│ Materialized Consumers: 1                                                │
+│ 0 rows                                                            10.0ms │
+╰─────────────────────────────────────┬────────────────────────────────────╯
+                                      ├─────────────────────────────────────────────────────────────╮
+╭─ Hash Group By ─────────────────────┴────────────────────────────────────╮  ╭─ Projection ────────┴────────────────────╮
+│ Groups: #0                                                               │  │ Projections:                             │
+│ Aggregates: sum_no_overflow(#1)                                          │  │ #0, #1, #2,                              │
+│ 1,000,000 rows                                                     4.87s │  │ __internal_decompress_string(#3), #4     │
+╰─────────────────────────────────────┒┎───────────────────────────────────╯  │ 1 row                                0µs │
+╭─ Projection ────────────────────────┚┖───────────────────────────────────╮  ╰─────────────────────┬────────────────────╯
+│ Projections:                                                             │  ╭─ Order By ──────────┴────────────────────╮
+│ l_suppkey, l_extendedprice * (1.00 - l_discount)                         │  │ Order By: s_suppkey ASC                  │
+│ 22,686,501 rows                                                    1.12s │  │ 1 row                                0µs │
+╰─────────────────────────────────────┒┎───────────────────────────────────╯  ╰─────────────────────┬────────────────────╯
+╭─ Table Scan ────────────────────────┚┖───────────────────────────────────╮  ╭─ Projection ────────┴────────────────────╮
+│ Table: memory.main.lineitem                                              │  │ Projections:                             │
+│ Type: Sequential Scan                                                    │  │ #0, #1, #2,                              │
+│ Projections: l_suppkey, l_extendedprice, l_discount                      │  │ __internal_compress_string_uhugeint(#3), │
+│ Filters:                                                                 │  │ #4                                       │
+│ (l_shipdate >= '1996-01-01'::DATE) AND (l_shipdate < '1996-04-01'::DATE) │  │ 1 row                                0µs │
+│ Row Groups Scanned: 4975 / 4975                                          │  ╰─────────────────────┬────────────────────╯
+│ 22,686,501 rows                                                    4.03s │  ╭─ Hash Join ─────────┴────────────────────╮
+╰──────────────────────────────────────────────────────────────────────────╯  │ Join Type: INNER                         │
+                                                                              │ Conditions: s_suppkey = supplier_no      │
+                                                                              │ 1 row                                0µs │
+                                                                              ╰─────────────────────┬────────────────────╯
+                                                                                                    ├───────────────────────────────────────────╮
+                                                                              ╭─ Table Scan ────────┴────────────────────╮  ╭─ Hash Join ───────┴──────────────────╮
+                                                                              │ Table: memory.main.supplier              │  │ Join Type: INNER                     │
+                                                                              │ Type: Sequential Scan                    │  │ Conditions: total_revenue = SUBQUERY │
+                                                                              │ Projections: s_suppkey, s_name,          │  │ 1 row                         10.0ms │
+                                                                              │              s_address, s_phone          │  ╰───────────────────┬──────────────────╯
+                                                                              │ Dynamic Filters: s_suppkey = 8831        │                      ├────────────────────────────────────╮
+                                                                              │ Row Groups Scanned: 1 / 9                │  ╭─ CTE Scan ────────┴──────────────────╮  ╭─ Ungrouped Aggregate ──────╮
+                                                                              │ 1 row                                0µs │  │ CTE Index: 0                         │  │ Aggregates: max(#0)        │
+                                                                              ╰──────────────────────────────────────────╯  │ 1,000,000 rows                10.0ms │  │ 1 row                  0µs │
+                                                                                                                            ╰──────────────────────────────────────╯  ╰──────────────┬─────────────╯
+                                                                                                                                                                      ╭─ Projection ─┴─────────────╮
+                                                                                                                                                                      │ Projections: total_revenue │
+                                                                                                                                                                      │ 1,000,000 rows         0µs │
+                                                                                                                                                                      ╰──────────────┬─────────────╯
+                                                                                                                                                                      ╭─ CTE Scan ───┴─────────────╮
+                                                                                                                                                                      │ CTE Index: 0               │
+                                                                                                                                                                      │ CTE Mode: DIRECT           │
+                                                                                                                                                                      │ Consumer: 1                │
+                                                                                                                                                                      │ 1,000,000 rows         0µs │
+                                                                                                                                                                      ╰────────────────────────────╯
+

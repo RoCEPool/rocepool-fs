@@ -1,0 +1,75 @@
+╭─ Summary ──────────╮
+│ Total Time: 0.279s │
+╰────────────────────╯
+╭─ Order By ────────────────────╮
+│ Order By: s_name ASC          │
+│ 17,971 rows               0µs │
+╰───────────────┬───────────────╯
+╭─ Hash Join ───┴───────────────╮
+│ Join Type: RIGHT_SEMI         │
+│ Conditions: #0 = s_suppkey    │
+│ 17,971 rows            20.0ms │
+╰───────────────┬───────────────╯
+                ├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ CTE ─────────┴───────────────╮                                                                                                        ╭─ Hash Join ───────┴───────────────────╮
+│ CTE Name: __duckdb_delim_35   │                                                                                                        │ Join Type: INNER                      │
+│ Table Index: 35               │                                                                                                        │ Conditions: s_nationkey = n_nationkey │
+│ Execution Mode: HYBRID_FANOUT │                                                                                                        │ 40,207 rows                       0µs │
+│ Fanout Mode: DIRECT           │                                                                                                        ╰───────────────────┬───────────────────╯
+│ Consumers: 1                  │                                                                                                                            ├─────────────────────────────────────╮
+│ Direct Consumers: 1           │                                                                                                        ╭─ Table Scan ──────┴───────────────────╮  ╭─ Table Scan ─┴─────────────╮
+│ Buffered Consumers: 0         │                                                                                                        │ Table: memory.main.supplier           │  │ Table: memory.main.nation  │
+│ Chunk Storage: NONE           │                                                                                                        │ Type: Sequential Scan                 │  │ Type: Sequential Scan      │
+│ Order Mode: UNORDERED         │                                                                                                        │ Projections: s_suppkey, s_nationkey,  │  │ Projections: n_nationkey   │
+│ Materialized Consumers: 1     │                                                                                                        │              s_name, s_address        │  │ Filters: n_name = 'CANADA' │
+│ 0 rows                 90.0ms │                                                                                                        │ Dynamic Filters: s_nationkey = 3      │  │ Row Groups Scanned: 1 / 1  │
+╰───────────────┬───────────────╯                                                                                                        │ Row Groups Scanned: 9 / 9             │  │ 1 row                  0µs │
+                ├─────────────────────────────────────────────────────────────────────────────────────────────╮                          │ 40,207 rows                    10.0ms │  ╰────────────────────────────╯
+╭─ Projection ──┴───────────────╮                                                    ╭─ Projection ───────────┴───────────────────────╮  ╰───────────────────────────────────────╯
+│ Projections: #0, #1, #2       │                                                    │ Projections: #0                                │
+│ 868,888 rows              0µs │                                                    │ 592,007 rows                               0µs │
+╰───────────────┬───────────────╯                                                    ╰────────────────────────┬───────────────────────╯
+╭─ Filter ──────┴───────────────╮                                                    ╭─ Hash Join ────────────┴───────────────────────╮
+│ Expression: SUBQUERY          │                                                    │ Join Type: INNER                               │
+│ 868,888 rows          190.0ms │                                                    │ Conditions:                                    │
+╰───────────────┒┎──────────────╯                                                    │ ps_suppkey IS NOT DISTINCT FROM ps_suppkey,    │
+╭─ Hash Join ───┚┖──────────────╮                                                    │ ps_partkey IS NOT DISTINCT FROM ps_partkey,    │
+│ Join Type: MARK               │                                                    │ CAST(ps_availqty AS DECIMAL(38,3)) > SUBQUERY  │
+│ Conditions: ps_partkey = #0   │                                                    │ 592,007 rows                           140.0ms │
+│ 80,000,000 rows       980.0ms │                                                    ╰────────────────────────┬───────────────────────╯
+╰───────────────┰┰──────────────╯                                                                             ├────────────────────────────────────────────────────────────────╮
+                ┃┠─────────────────────────────────────────╮                         ╭─ CTE Scan ─────────────┴───────────────────────╮  ╭─ Projection ────────────────────────┴────────────────────────────────────╮
+╭─ Table Scan ──┚┖──────────────╮  ╭─ Table Scan ──────────┴──────────────────────╮  │ CTE Index: 35                                  │  │ Projections: 0.5 * sum(l_quantity), ps_suppkey, ps_partkey               │
+│ Table: memory.main.partsupp   │  │ Table: memory.main.part                      │  │ 868,888 rows                               0µs │  │ 593,278 rows                                                      10.0ms │
+│ Type: Sequential Scan         │  │ Type: Sequential Scan                        │  ╰────────────────────────────────────────────────╯  ╰─────────────────────────────────────┬────────────────────────────────────╯
+│ Projections: ps_partkey,      │  │ Projections: p_partkey                       │                                                      ╭─ Hash Group By ─────────────────────┴────────────────────────────────────╮
+│              ps_availqty,     │  │ Filters:                                     │                                                      │ Groups: #0, #1                                                           │
+│              ps_suppkey       │  │ (p_name >= 'forest') AND (p_name < 'foresu') │                                                      │ Aggregates: sum(#2)                                                      │
+│ Row Groups Scanned: 655 / 655 │  │ Row Groups Scanned: 174 / 174                │                                                      │ 593,278 rows                                                     250.0ms │
+│ 80,000,000 rows       120.0ms │  │ 217,222 rows                         470.0ms │                                                      ╰─────────────────────────────────────┬────────────────────────────────────╯
+╰───────────────────────────────╯  ╰──────────────────────────────────────────────╯                                                      ╭─ Projection ────────────────────────┴────────────────────────────────────╮
+                                                                                                                                         │ Projections: ps_suppkey, ps_partkey, l_quantity                          │
+                                                                                                                                         │ 989,835 rows                                                         0µs │
+                                                                                                                                         ╰─────────────────────────────────────┬────────────────────────────────────╯
+                                                                                                                                         ╭─ Hash Join ─────────────────────────┴────────────────────────────────────╮
+                                                                                                                                         │ Join Type: SEMI                                                          │
+                                                                                                                                         │ Conditions: l_partkey = ps_partkey, l_suppkey = ps_suppkey               │
+                                                                                                                                         │ 989,835 rows                                                       4.45s │
+                                                                                                                                         ╰─────────────────────────────────────┰┰───────────────────────────────────╯
+                                                                                                                                                                               ┃┠───────────────────────────────────────────────────╮
+                                                                                                                                         ╭─ Table Scan ────────────────────────┚┖───────────────────────────────────╮  ╭─ Hash Group By ────────╮
+                                                                                                                                         │ Table: memory.main.lineitem                                              │  │ Groups: #0, #1         │
+                                                                                                                                         │ Type: Sequential Scan                                                    │  │ 868,888 rows   130.0ms │
+                                                                                                                                         │ Projections: l_partkey, l_suppkey, l_quantity                            │  ╰────────────┬───────────╯
+                                                                                                                                         │ Filters:                                                                 │  ╭─ Projection ───────────╮
+                                                                                                                                         │ (l_shipdate >= '1994-01-01'::DATE) AND (l_shipdate < '1995-01-01'::DATE) │  │ Projections: #[8.2],   │
+                                                                                                                                         │ Dynamic Filters:                                                         │  │              #[8.0]    │
+                                                                                                                                         │ optional: (l_partkey >= 5) AND optional: (l_partkey <= 19999772),        │  │ 868,888 rows       0µs │
+                                                                                                                                         │ optional: (l_suppkey >= 1) AND optional: (l_suppkey <= 999999)           │  ╰────────────┬───────────╯
+                                                                                                                                         │ Row Groups Scanned: 4975 / 4975                                          │  ╭─ CTE Scan ─┴───────────╮
+                                                                                                                                         │ 91,030,658 rows                                                    3.31s │  │ CTE Index: 35          │
+                                                                                                                                         ╰──────────────────────────────────────────────────────────────────────────╯  │ CTE Mode: DIRECT       │
+                                                                                                                                                                                                                       │ Consumer: 1            │
+                                                                                                                                                                                                                       │ 868,888 rows       0µs │
+                                                                                                                                                                                                                       ╰────────────────────────╯
+

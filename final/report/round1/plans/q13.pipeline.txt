@@ -1,0 +1,55 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      customer
+  //| Inflate   customer // fused project
+  //| Project   " type INTEGER ( 19 ) as C0_C_CUSTKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin orders IxO_CUSTKEY " LEFT_OUTER BOUND $I1 $1 == "
+  //            " type BOOLEAN C9_O_COMMENT '%special%requests%' 7 8 matchMiddle1 not "
+  //| Project   "   type INTEGER ( 19 ) as C0_C_CUSTKEY $1
+  //              , type INTEGER ( 19 ) as C1_O_ORDERKEY $2 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_C_CUSTKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 ) $2 count "
+      dynamic
+    | next      
+
+  stage S03 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $2
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_custdist ) countAll "
+      dynamic
+    | next      
+
+  stage S04 on origin : 
+  //  PdsRow    
+  //| Sort      " type INTEGER ( 19 ) $2 DESC , type INTEGER ( 19 ) $1 DESC "
+      dynamic
+    | next      
+
+  stage S05 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

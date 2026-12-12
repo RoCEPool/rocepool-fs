@@ -1,0 +1,46 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ mainSubquery
+  » table alias: __subquery0002
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select l_shipmode, sum(case when o_orderpriority = '1-URGENT' or o_orderpriority = '2-HIGH' then 1 else 0 end) as high_line_count, sum(case when o_orderpriority <> '1-URGENT' and o_orderpriority <> '2-HIGH' then 1 else 0 end) as low_line_count from orders, lineitem where o_orderkey = l_orderkey and l_shipmode in ('MAIL', 'SHIP') and l_commitdate < l_receiptdate and l_shipdate < l_commitdate and l_receiptdate >= date '1994-01-01' and l_receiptdate < date '1994-01-01' + interval '1' year group by l_shipmode order by l_shipmode""
+
+-> -> orderOp
+      » order expr: ((rapids.public.lineitem.l_shipmode) ASC)
+      » ordinal order expr: (($1) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.lineitem.l_shipmode ; Ordinal Expr = $24)
+         » column: (Alias = high_line_count ; Expr = SUM(CASE WHEN ((rapids.public.orders.o_orderpriority = '1-URGENT') OR (rapids.public.orders.o_orderpriority = '2-HIGH')) THEN 1 ELSE 0 END) ; Ordinal Expr = SUM(CASE WHEN (($6 = '1-URGENT') OR ($6 = '2-HIGH')) THEN 1 ELSE 0 END))
+         » column: (Alias = low_line_count ; Expr = SUM(CASE WHEN ((rapids.public.orders.o_orderpriority != '1-URGENT') AND (rapids.public.orders.o_orderpriority != '2-HIGH')) THEN 1 ELSE 0 END) ; Ordinal Expr = SUM(CASE WHEN (($6 != '1-URGENT') AND ($6 != '2-HIGH')) THEN 1 ELSE 0 END))
+         » group by: (Expr = rapids.public.lineitem.l_shipmode ; Ordinal Expr = $24)
+
+-> -> -> -> filterOp
+            » expr: ((((((rapids.public.orders.o_orderkey = rapids.public.lineitem.l_orderkey) AND (rapids.public.lineitem.l_shipmode IN ('MAIL', 'SHIP'))) AND (rapids.public.lineitem.l_commitdate < rapids.public.lineitem.l_receiptdate)) AND (rapids.public.lineitem.l_shipdate < rapids.public.lineitem.l_commitdate)) AND (rapids.public.lineitem.l_receiptdate >= DATE '1994-01-01')) AND (rapids.public.lineitem.l_receiptdate < (DATE '1994-01-01' + INTERVAL '1' YEAR)))
+            » ordinal expr: (((((($1 = $10) AND ($24 IN ('MAIL', 'SHIP'))) AND ($21 < $22)) AND ($20 < $21)) AND ($22 >= DATE '1994-01-01')) AND ($22 < (DATE '1994-01-01' + INTERVAL '1' YEAR)))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.orders)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.lineitem)"
+--- RUN WITH OPTIMISER TRACE
+"COL0","high_line_count","low_line_count"
+"MAIL",623115,934713
+"SHIP",622979,934534
+--- RUN WITH OPTIMISER TRACE
+"COL0","high_line_count","low_line_count"
+"MAIL",623115,934713
+"SHIP",622979,934534
+--- RUN
+"COL0","high_line_count","low_line_count"
+"MAIL",623115,934713
+"SHIP",622979,934534

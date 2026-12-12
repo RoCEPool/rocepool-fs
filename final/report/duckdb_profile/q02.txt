@@ -1,0 +1,63 @@
+╭─ Summary ──────────╮
+│ Total Time: 0.126s │
+╰────────────────────╯
+╭─ Top N ─────────────────────────────────╮
+│ Top: 100                                │
+│ Order By: s_acctbal DESC, n_name ASC,   │
+│           s_name ASC, p_partkey ASC     │
+│ 100 rows                         10.0ms │
+╰────────────────────┬────────────────────╯
+╭─ Projection ───────┴────────────────────╮
+│ Projections: s_acctbal, s_name, n_name, │
+│              p_partkey, p_mfgr,         │
+│              s_address, s_phone,        │
+│              s_comment                  │
+│ 47,107 rows                         0µs │
+╰────────────────────┬────────────────────╯
+╭─ CTE ──────────────┴────────────────────╮
+│ CTE Name: __duckdb_delim_25             │
+│ Table Index: 25                         │
+│ Execution Mode: HYBRID_FANOUT           │
+│ Fanout Mode: DIRECT                     │
+│ Consumers: 1                            │
+│ Direct Consumers: 1                     │
+│ Buffered Consumers: 0                   │
+│ Chunk Storage: NONE                     │
+│ Order Mode: UNORDERED                   │
+│ Materialized Consumers: 1               │
+│ 0 rows                          110.0ms │
+╰────────────────────┬────────────────────╯
+                     ├────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ Projection ───────┴────────────────────╮                                                                                                                                                                                                                     ╭─ Projection ────────┴─────────────────────╮
+│ Projections: #1, #2, #3, #4, #5, #6,    │                                                                                                                                                                                                                     │ Projections: #2, #3, #4, #5, #6, #7, #8,  │
+│              #7, #0, #8                 │                                                                                                                                                                                                                     │              #9                           │
+│ 63,825 rows                         0µs │                                                                                                                                                                                                                     │ 47,107 rows                           0µs │
+╰────────────────────┬────────────────────╯                                                                                                                                                                                                                     ╰─────────────────────┬─────────────────────╯
+╭─ Hash Join ────────┴────────────────────╮                                                                                                                                                                                                                     ╭─ Hash Join ─────────┴─────────────────────╮
+│ Join Type: INNER                        │                                                                                                                                                                                                                     │ Join Type: INNER                          │
+│ Conditions: ps_suppkey = s_suppkey      │                                                                                                                                                                                                                     │ Conditions:                               │
+│ 63,825 rows                      40.0ms │                                                                                                                                                                                                                     │ p_partkey IS NOT DISTINCT FROM p_partkey, │
+╰────────────────────┬────────────────────╯                                                                                                                                                                                                                     │ SUBQUERY = ps_supplycost                  │
+                     ├─────────────────────────────────────────────────────────────────────────────────────────────────────────────┰┒                                                                                                                           │ 47,107 rows                        50.0ms │
+╭─ Hash Join ────────┴────────────────────╮                                         ╭─ Hash Join ──────────────────────────────────┚┖─────────────────────────────────────────────╮                                                                             ╰─────────────────────┬─────────────────────╯
+│ Join Type: INNER                        │                                         │ Join Type: INNER                                                                            │                                                                                                   ├──────────────────────────────────╮
+│ Conditions: ps_partkey = p_partkey      │                                         │ Conditions: s_nationkey = n_nationkey                                                       │                                                                             ╭─ Hash Group By ─────┴─────────────────────╮  ╭─ CTE Scan ────────╮
+│ 63,825 rows                     230.0ms │                                         │ 200,535 rows                                                                            0µs │                                                                             │ Groups: #0                                │  │ CTE Index: 25     │
+╰────────────────────┬────────────────────╯                                         ╰──────────────────────────────────────────────┰┰─────────────────────────────────────────────╯                                                                             │ Aggregates: min(#1)                       │  │ 63,825 rows   0µs │
+                     ├─────────────────────────────────────────┒                                                                   ┃┠────────────────────────────────────────────────────────────────────╮                                                      │ 47,107 rows                        50.0ms │  ╰───────────────────╯
+╭─ Table Scan ───────┴────────────────────╮  ╭─ Table Scan ────┸─────────────────╮  ╭─ Table Scan ─────────────────────────────────┚┖─────────────────────────────────────────────╮  ╭─ Hash Join ───────┴───────────────────╮                                  ╰─────────────────────┬─────────────────────╯
+│ Table: memory.main.partsupp             │  │ Table: memory.main.part           │  │ Table: memory.main.supplier                                                                 │  │ Join Type: INNER                      │                                  ╭─ Projection ────────┴─────────────────────╮
+│ Type: Sequential Scan                   │  │ Type: Sequential Scan             │  │ Type: Sequential Scan                                                                       │  │ Conditions: n_regionkey = r_regionkey │                                  │ Projections: #0, #7                       │
+│ Projections: ps_partkey, ps_suppkey,    │  │ Projections: p_partkey, p_mfgr    │  │ Projections: s_suppkey, s_nationkey, s_acctbal, s_name, s_address, s_phone, s_comment       │  │ 5 rows                            0µs │                                  │ 63,825 rows                           0µs │
+│              ps_supplycost              │  │ Filters: p_size = 15,             │  │ Dynamic Filters:                                                                            │  ╰───────────────────┬───────────────────╯                                  ╰─────────────────────┬─────────────────────╯
+│ Dynamic Filters:                        │  │          suffix(p_type, 'BRASS')  │  │ optional: (s_nationkey IN (6, 7, 19, 22, 23)) AND optional: s_nationkey IN PRF(n_nationkey) │                      ├─────────────────────────────────────╮                ╭─ CTE Scan ──────────┴─────────────────────╮
+│ optional: ps_partkey IN PRF(p_partkey), │  │ Row Groups Scanned: 174 / 174     │  │ Row Groups Scanned: 9 / 9                                                                   │  ╭─ Table Scan ──────┴───────────────────╮  ╭─ Table Scan ─┴─────────────╮  │ CTE Index: 25                             │
+│ optional: ps_suppkey IN PRF(s_suppkey)  │  │ 79,591 rows               450.0ms │  │ 200,535 rows                                                                         20.0ms │  │ Table: memory.main.nation             │  │ Table: memory.main.region  │  │ CTE Mode: DIRECT                          │
+│ Row Groups Scanned: 655 / 655           │  ╰───────────────────────────────────╯  ╰─────────────────────────────────────────────────────────────────────────────────────────────╯  │ Type: Sequential Scan                 │  │ Type: Sequential Scan      │  │ Consumer: 0                               │
+│ 63,825 rows                     370.0ms │                                                                                                                                          │ Projections: n_nationkey,             │  │ Projections: r_regionkey   │  │ 63,825 rows                           0µs │
+╰─────────────────────────────────────────╯                                                                                                                                          │              n_regionkey, n_name      │  │ Filters: r_name = 'EUROPE' │  ╰───────────────────────────────────────────╯
+                                                                                                                                                                                     │ Dynamic Filters: n_regionkey = 3      │  │ Row Groups Scanned: 1 / 1  │
+                                                                                                                                                                                     │ Row Groups Scanned: 1 / 1             │  │ 1 row                  0µs │
+                                                                                                                                                                                     │ 5 rows                            0µs │  ╰────────────────────────────╯
+                                                                                                                                                                                     ╰───────────────────────────────────────╯
+

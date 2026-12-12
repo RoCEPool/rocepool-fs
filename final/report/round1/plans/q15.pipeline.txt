@@ -1,0 +1,77 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      lineitem
+  //| Inflate   lineitem
+  //| Filter    " type BOOLEAN $11 DATE '1996-01-01' >= $11 DATE '1996-04-01' < and "
+  //| Project   "   type INTEGER ( 19 ) as C0_L_SUPPKEY $3
+  //              , type DECIMAL ( 15 2 ) as C1_L_EXTENDEDPRICE $6
+  //              , type DECIMAL ( 15 2 ) as C2_L_DISCOUNT $7 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_L_SUPPKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 1.00 $3 - * sum "
+    | dynamic
+    | next      
+
+  stage S02 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S03 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      broadcast
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_SUPPKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| Sort      " type INTEGER ( 19 ) as C0_s_suppkey $1 ASC "
+      dynamic
+    | next      
+
+  stage S06 on all nodes : 
+  //  PdsRow    
+  //| Sort      " type INTEGER ( 19 ) $1 ASC "
+      dynamic
+    | next      
+
+  stage S07 on origin : 
+  //  PdsRow    
+  //| Sort      " type INTEGER ( 19 ) $1 ASC "
+      dynamic
+    | next      
+
+  stage S08 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

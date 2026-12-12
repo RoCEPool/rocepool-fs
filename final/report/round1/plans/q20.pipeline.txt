@@ -1,0 +1,133 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      part
+  //| Inflate   part
+  //| Filter    " type BOOLEAN $2 'forest%' 7 matchLeading "
+  //| Project   " type INTEGER ( 19 ) as C0_P_PARTKEY $1 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_P_PARTKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1 "
+    | dynamic
+    | next      broadcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_PARTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN $12 DATE '1994-01-01' >= $12 DATE '1995-01-01' < and "
+  //| Hash      "type INTEGER $3"
+      dynamic
+    | next      hashcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $3
+  //              , type INTEGER ( 19 ) $4
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 $K2
+  //              , type DECIMAL ( 15 2 ) as C2_COL0 ) $6 sum "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| Project   "   type INTEGER ( 19 ) as C0__CRLKEY_Q2_ $1
+  //              , type INTEGER ( 19 ) as C1__CRLKEY_Q2_K2_ $2
+  //              , type DECIMAL ( 15 2 ) as C2__SQYRSL_Q2_ 0.5 $3 * "
+      dynamic
+    | next      broadcast
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_PARTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN $6 casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST $3 > $4 $1 == and $5 $2 == and "
+  //| Project   "   type INTEGER ( 19 ) as C0_PS_SUPPKEY $5
+  //              , type INTEGER ( 19 ) as C1_PS_PARTKEY $4 "
+      dynamic
+    | next      
+
+  stage S06 on all partitions : 
+  //  PdsRow    
+  //| KeyExists part IxP_PARTKEY " BOUND $I1 $2 == " " type BOOLEAN P_NAME 'forest%' 7 matchLeading "
+      dynamic
+    | next      
+
+  stage S07 on all partitions : 
+  //  PdsRow    
+  //| Project   " type INTEGER ( 19 ) as C0_PS_SUPPKEY $1 "
+      dynamic
+    | next      
+
+  stage S08 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_PS_SUPPKEY $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1 "
+      dynamic
+    | next      
+
+  stage S09 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1 "
+      dynamic
+    | next      
+
+  stage S10 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) $1
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0__CRLKEY_Q1_ $K1 "
+      dynamic
+    | next      broadcast
+
+  stage S11 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_SUPPKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      
+
+  stage S12 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin nation IxN_NATIONKEY " BOUND $I1 $5 == "
+  //| Filter    " type BOOLEAN $10 'CANADA' == "
+  //| Project   "   type VARCHAR ( 25 ) as C0_s_name $3
+  //              , type VARCHAR ( 40 ) as C1_s_address $4 "
+      dynamic
+    | next      
+
+  stage S13 on all nodes : 
+  //  PdsRow    
+  //| Sort      " type VARCHAR ( 25 ) $1 ASC "
+      dynamic
+    | next      
+
+  stage S14 on origin : 
+  //  PdsRow    
+  //| Sort      " type VARCHAR ( 25 ) $1 ASC "
+      dynamic
+    | next      
+
+  stage S15 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

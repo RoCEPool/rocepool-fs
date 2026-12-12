@@ -1,0 +1,62 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      part
+  //| Inflate   part
+  //| Filter    " type BOOLEAN 'Brand#12' 'Brand#23' 'Brand#34' #3 $4 inList 'SM CASE' 'SM BOX' 'SM PACK' 'SM PKG' 'MED BAG' 'MED BOX' 'MED PKG' 'MED PACK' 'LG CASE' 'LG BOX' 'LG PACK' 'LG PKG' #12 $7 inList and "
+  //| Project   "   type INTEGER ( 19 ) as C0_P_PARTKEY $1
+  //              , type VARCHAR ( 10 ) as C1_P_BRAND $4
+  //              , type VARCHAR ( 10 ) as C2_P_CONTAINER $7
+  //              , type INTEGER ( 19 ) as C3_P_SIZE $6 "
+    | dynamic
+    | next      broadcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_PARTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN 'AIR' 'AIR REG' #2 $19 inList $18 'DELIVER IN PERSON' == and 'DELIVER IN PERSON' #1 $18 inList and "
+      dynamic
+    | next      
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| filter    " type BOOLEAN $1 $6 == $2 'Brand#23' == and 'MED BAG' 'MED BOX' 'MED PKG' 'MED PACK' #4 $3 inList and $9 10.00 >= and $9 10 10 + casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST <= and 1 10 $4 between and 'AIR' 'AIR REG' #2 $19 inList and $18 'DELIVER IN PERSON' == and $1 $6 == $2 'Brand#12' == and 'SM CASE' 'SM BOX' 'SM PACK' 'SM PKG' #4 $3 inList and $9 1.00 >= and $9 1 10 + casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST <= and 1 5 $4 between and 'AIR' 'AIR REG' #2 $19 inList and $18 'DELIVER IN PERSON' == and or $1 $6 == $2 'Brand#34' == and 'LG CASE' 'LG BOX' 'LG PACK' 'LG PKG' #4 $3 inList and $9 20.00 >= and $9 20 10 + casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST <= and 1 15 $4 between and 'AIR' 'AIR REG' #2 $19 inList and $18 'DELIVER IN PERSON' == and or "
+  //| Project   "   type DECIMAL ( 15 2 ) as C0_L_EXTENDEDPRICE $10
+  //              , type DECIMAL ( 15 2 ) as C1_L_DISCOUNT $11 "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 1.00 $2 - * sum "
+      dynamic
+    | next      
+
+  stage S05 on all nodes : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_revenue ) $1 sum "
+      dynamic
+    | next      
+
+  stage S07 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

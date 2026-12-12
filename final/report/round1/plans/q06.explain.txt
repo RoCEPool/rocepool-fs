@@ -1,0 +1,18 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ mainSubquery
+  » table alias: __subquery0002
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select sum(l_extendedprice * l_discount) as revenue from lineitem where l_shipdate >= date '1994-01-01' and l_shipdate < date '1994-01-01' + interval '1' year and l_discount between 0.06 - 0.01 and 0.06 + 0.01 and l_quantity < 24""
+
+-> -> projectOp
+      » column: (Alias = revenue ; Expr = SUM(rapids.public.lineitem.l_extendedprice * rapids.public.lineitem.l_discount) ; Ordinal Expr = SUM($6 * $7))
+
+-> -> -> filterOp
+         » expr: ((((rapids.public.lineitem.l_shipdate >= DATE '1994-01-01') AND (rapids.public.lineitem.l_shipdate < (DATE '1994-01-01' + INTERVAL '1' YEAR))) AND (rapids.public.lineitem.l_discount BETWEEN (0.06 - 0.01) AND (0.06 + 0.01))) AND (rapids.public.lineitem.l_quantity < 24.00))
+         » ordinal expr: (((($11 >= DATE '1994-01-01') AND ($11 < (DATE '1994-01-01' + INTERVAL '1' YEAR))) AND ($7 BETWEEN (0.06 - 0.01) AND (0.06 + 0.01))) AND ($5 < 24.00))
+
+-> -> -> -> tableScanOp
+            » table: (rapids.public.lineitem)"

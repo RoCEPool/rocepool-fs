@@ -1,0 +1,56 @@
+╭─ Summary ─────────╮
+│ Total Time: 1.25s │
+╰───────────────────╯
+╭─ Order By ──────────────────────╮
+│ Order By: custdist DESC,        │
+│           c_count DESC          │
+│ 45 rows                     0µs │
+╰────────────────┬────────────────╯
+╭─ Hash Group By ┴────────────────╮
+│ Groups: #0                      │
+│ Aggregates: count_star()        │
+│ 45 rows                 120.0ms │
+╰────────────────┬────────────────╯
+╭─ Projection ───┴────────────────╮
+│ Projections: c_count            │
+│ 15,000,000 rows             0µs │
+╰────────────────┬────────────────╯
+╭─ Projection ───┴────────────────╮
+│ Projections: CAST(#1 AS BIGINT) │
+│ 15,000,000 rows          20.0ms │
+╰────────────────┬────────────────╯
+╭─ Hash Group By ┴────────────────╮
+│ Groups: #0                      │
+│ Aggregates: sum(#1)             │
+│ 15,000,000 rows           3.55s │
+╰────────────────┬────────────────╯
+╭─ Projection ───┴────────────────╮
+│ Projections: c_custkey,         │
+│              COALESCE(#1, 0)    │
+│ 15,000,000 rows         120.0ms │
+╰────────────────┬────────────────╯
+╭─ Hash Join ────┴────────────────╮
+│ Join Type: LEFT                 │
+│ Conditions: c_custkey = #0      │
+│ 15,000,000 rows           3.99s │
+╰────────────────┬────────────────╯
+                 ├──────────────────────────────────────╮
+╭─ Table Scan ───┴────────────────╮  ╭─ Hash Group By ──┴─────────────────╮
+│ Table: memory.main.customer     │  │ Groups: #0                         │
+│ Type: Sequential Scan           │  │ Aggregates: count_star()           │
+│ Projections: c_custkey          │  │ 9,999,817 rows              29.64s │
+│ Row Groups Scanned: 124 / 124   │  ╰──────────────────┒┎────────────────╯
+│ 15,000,000 rows          30.0ms │  ╭─ Projection ─────┚┖────────────────╮
+╰─────────────────────────────────╯  │ Projections: o_custkey             │
+                                     │ 148,382,363 rows            20.0ms │
+                                     ╰──────────────────┒┎────────────────╯
+                                     ╭─ Table Scan ─────┚┖────────────────╮
+                                     │ Table: memory.main.orders          │
+                                     │ Type: Sequential Scan              │
+                                     │ Projections: o_custkey             │
+                                     │ Filters:                           │
+                                     │ o_comment !~~ '%special%requests%' │
+                                     │ Row Groups Scanned: 1332 / 1332    │
+                                     │ 148,382,363 rows            11.12s │
+                                     ╰────────────────────────────────────╯
+

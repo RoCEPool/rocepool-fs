@@ -1,0 +1,116 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      nation
+  //| Inflate   nation
+  //| Filter    " type BOOLEAN $2 'SAUDI ARABIA' == "
+  //| Project   " type INTEGER ( 19 ) as C0_N_NATIONKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_NATIONKEY " BOUND $I1 $1 == "
+      dynamic
+    | next      broadcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_SUPPKEY " BOUND $I1 $2 == "
+  //| Filter    " type BOOLEAN $15 $14 > "
+  //| Project   "   type VARCHAR ( 25 ) as C0_S_NAME $1
+  //              , type INTEGER ( 19 ) as C1_L_ORDERKEY $3
+  //              , type INTEGER ( 19 ) as C2_L_SUPPKEY $5 "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| KeyNotExists lineitem IxL_ORDERKEY " NULL_PASSES BOUND $I1 $2 == " " type BOOLEAN L_SUPPKEY $3 != L_RECEIPTDATE L_COMMITDATE > and "
+      dynamic
+    | next      
+
+  stage S05 on all partitions : 
+  //  PdsRow    
+  //| Project   "   type VARCHAR ( 25 ) as C0_S_NAME $1
+  //              , type INTEGER ( 19 ) as C1_L_ORDERKEY $2
+  //              , type INTEGER ( 19 ) as C2_L_SUPPKEY $3 "
+      dynamic
+    | next      broadcast
+
+  stage S06 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin orders IxO_ORDERKEY " BOUND $I1 $2 == "
+  //| Filter    " type BOOLEAN $6 'F' == "
+  //| Project   "   type VARCHAR ( 25 ) as C0_S_NAME $1
+  //              , type INTEGER ( 19 ) as C1_L_ORDERKEY $2
+  //              , type INTEGER ( 19 ) as C2_L_SUPPKEY $3 "
+  //| Hash      "type INTEGER $2"
+      dynamic
+    | next      hashcast
+
+  stage S07 on all partitions : 
+  //  PdsRow    
+  //| KeyExists lineitem IxL_ORDERKEY " BOUND $I1 $2 == " " type BOOLEAN L_SUPPKEY $3 != "
+      dynamic
+    | next      
+
+  stage S08 on all partitions : 
+  //  PdsRow    
+  //| Project   " type VARCHAR ( 25 ) as C0_S_NAME $1 "
+      dynamic
+    | next      
+
+  stage S09 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 25 ) as C0_S_NAME $1
+  //              aggregates
+  //                type VARCHAR ( 25 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 ) countAll "
+      dynamic
+    | next      
+
+  stage S10 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 25 ) $1
+  //              aggregates
+  //                type VARCHAR ( 25 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S11 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 25 ) $1
+  //              aggregates
+  //                type VARCHAR ( 25 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_numwait ) $2 sum "
+      dynamic
+    | next      
+
+  stage S12 on origin : 
+  //  PdsRow    
+  //| Sort      " type INTEGER ( 19 ) $2 DESC , type VARCHAR ( 25 ) $1 ASC "
+  //| Limit      100
+      dynamic
+    | next      
+
+  stage S13 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

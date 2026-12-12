@@ -1,0 +1,70 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      orders
+  //| Inflate   orders
+  //| Filter    " type BOOLEAN $5 DATE '1993-07-01' >= $5 DATE '1993-10-01' < and "
+  //| Project   "   type VARCHAR ( 15 ) as C0_O_ORDERPRIORITY $6
+  //              , type INTEGER ( 19 ) as C1_O_ORDERKEY $1 "
+  //| Hash      "type INTEGER $2"
+    | dynamic
+    | next      hashcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| KeyExists lineitem IxL_ORDERKEY " BOUND $I1 $2 == " " type BOOLEAN L_COMMITDATE L_RECEIPTDATE < "
+      dynamic
+    | next      
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| Project   " type VARCHAR ( 15 ) as C0_O_ORDERPRIORITY $1 "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 15 ) as C0_O_ORDERPRIORITY $1
+  //              aggregates
+  //                type VARCHAR ( 15 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 ) countAll "
+      dynamic
+    | next      
+
+  stage S05 on all nodes : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 15 ) $1
+  //              aggregates
+  //                type VARCHAR ( 15 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| GbyAgg    " groupBy
+  //                type VARCHAR ( 15 ) $1
+  //              aggregates
+  //                type VARCHAR ( 15 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_order_count ) $2 sum "
+      dynamic
+    | next      
+
+  stage S07 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

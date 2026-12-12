@@ -1,0 +1,106 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ tableSubquery
+  » table alias: shipping
+  » correlated columns: (none)
+  » recursive: false
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select n1.n_name as supp_nation, n2.n_name as cust_nation, extract(year from l_shipdate) as l_year, l_extendedprice * (1 - l_discount) as volume from supplier, lineitem, orders, customer, nation n1, nation n2 where s_suppkey = l_suppkey and o_orderkey = l_orderkey and c_custkey = o_custkey and s_nationkey = n1.n_nationkey and c_nationkey = n2.n_nationkey and ( (n1.n_name = 'FRANCE' and n2.n_name = 'GERMANY') or (n1.n_name = 'GERMANY' and n2.n_name = 'FRANCE') ) and l_shipdate between date '1995-01-01' and date '1996-12-31'""
+
+-> -> -> projectOp
+         » column: (Alias = supp_nation ; Expr = n1.n_name ; Ordinal Expr = $42)
+         » column: (Alias = cust_nation ; Expr = n2.n_name ; Ordinal Expr = $46)
+         » column: (Alias = l_year ; Expr = EXTRACT (YEAR FROM rapids.public.lineitem.l_shipdate) ; Ordinal Expr = EXTRACT (YEAR FROM $18))
+         » column: (Alias = volume ; Expr = rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount) ; Ordinal Expr = $13 * (1.00 - $14))
+
+-> -> -> -> filterOp
+            » expr: (((((((((rapids.public.supplier.s_suppkey = rapids.public.lineitem.l_suppkey) AND (rapids.public.orders.o_orderkey = rapids.public.lineitem.l_orderkey)) AND (rapids.public.customer.c_custkey = rapids.public.orders.o_custkey)) AND (rapids.public.supplier.s_nationkey = n1.n_nationkey)) AND (rapids.public.customer.c_nationkey = n2.n_nationkey)) AND (((n1.n_name = 'FRANCE') AND (n2.n_name = 'GERMANY')) OR ((n1.n_name = 'GERMANY') AND (n2.n_name = 'FRANCE')))) AND (rapids.public.lineitem.l_shipdate BETWEEN DATE '1995-01-01' AND DATE '1996-12-31')) AND (n1.n_name IN ('FRANCE', 'GERMANY'))) AND (n2.n_name IN ('GERMANY', 'FRANCE')))
+            » ordinal expr: ((((((((($1 = $10) AND ($24 = $8)) AND ($33 = $25)) AND ($4 = $41)) AND ($36 = $45)) AND ((($42 = 'FRANCE') AND ($46 = 'GERMANY')) OR (($42 = 'GERMANY') AND ($46 = 'FRANCE')))) AND ($18 BETWEEN DATE '1995-01-01' AND DATE '1996-12-31')) AND ($42 IN ('FRANCE', 'GERMANY'))) AND ($46 IN ('GERMANY', 'FRANCE')))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> abstractJoinOp
+                        » join type: Cross Join
+                        » predicate: (true)
+                        » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> abstractJoinOp
+                           » join type: Cross Join
+                           » predicate: (true)
+                           » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.lineitem)
+
+-> -> -> -> -> -> -> -> -> tableScanOp
+                           » table: (rapids.public.orders)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.customer)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » alias: (n1)
+                     » table: (rapids.public.nation)
+
+-> -> -> -> -> -> tableScanOp
+                  » alias: (n2)
+                  » table: (rapids.public.nation)
+
+∆ mainSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select supp_nation, cust_nation, l_year, sum(volume) as revenue from ( select n1.n_name as supp_nation, n2.n_name as cust_nation, extract(year from l_shipdate) as l_year, l_extendedprice * (1 - l_discount) as volume from supplier, lineitem, orders, customer, nation n1, nation n2 where s_suppkey = l_suppkey and o_orderkey = l_orderkey and c_custkey = o_custkey and s_nationkey = n1.n_nationkey and c_nationkey = n2.n_nationkey and ( (n1.n_name = 'FRANCE' and n2.n_name = 'GERMANY') or (n1.n_name = 'GERMANY' and n2.n_name = 'FRANCE') ) and l_shipdate between date '1995-01-01' and date '1996-12-31' ) as shipping group by supp_nation, cust_nation, l_year order by supp_nation, cust_nation, l_year""
+
+-> -> orderOp
+      » order expr: ((shipping.supp_nation) ASC, (shipping.cust_nation) ASC, (shipping.l_year) ASC)
+      » ordinal order expr: (($1) ASC, ($2) ASC, ($3) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = shipping.supp_nation ; Ordinal Expr = $1)
+         » column: (Expr = shipping.cust_nation ; Ordinal Expr = $2)
+         » column: (Expr = shipping.l_year ; Ordinal Expr = $3)
+         » column: (Alias = revenue ; Expr = SUM(shipping.volume) ; Ordinal Expr = SUM($4))
+         » group by: (Expr = shipping.supp_nation ; Ordinal Expr = $1)
+         » group by: (Expr = shipping.cust_nation ; Ordinal Expr = $2)
+         » group by: (Expr = shipping.l_year ; Ordinal Expr = $3)
+
+-> -> -> -> subqueryRefOp
+            » alias: (shipping)
+            » params: shipping()
+            » ordinal params: shipping()"
+--- RUN WITH OPTIMISER TRACE
+"COL0","COL1","COL2","revenue"
+"FRANCE","GERMANY",1995,5296106289.7407
+"FRANCE","GERMANY",1996,5313955237.5650
+"GERMANY","FRANCE",1995,5286060012.2108
+"GERMANY","FRANCE",1996,5324729138.8922
+--- RUN
+"COL0","COL1","COL2","revenue"
+"FRANCE","GERMANY",1995,5296106289.7407
+"FRANCE","GERMANY",1996,5313955237.5650
+"GERMANY","FRANCE",1995,5286060012.2108
+"GERMANY","FRANCE",1996,5324729138.8922

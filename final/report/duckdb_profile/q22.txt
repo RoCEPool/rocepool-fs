@@ -1,0 +1,100 @@
+╭─ Summary ──────────╮
+│ Total Time: 0.247s │
+╰────────────────────╯
+╭─ Projection ─────────────────────────────╮
+│ Projections:                             │
+│ __internal_decompress_string(#0), #1, #2 │
+│ 7 rows                               0µs │
+╰─────────────────────┬────────────────────╯
+╭─ Order By ──────────┴────────────────────╮
+│ Order By: cntrycode ASC                  │
+│ 7 rows                               0µs │
+╰─────────────────────┬────────────────────╯
+╭─ Projection ────────┴────────────────────╮
+│ Projections:                             │
+│ __internal_compress_string_uinteger(#0), │
+│ #1, #2                                   │
+│ 7 rows                               0µs │
+╰─────────────────────┬────────────────────╯
+╭─ Projection ────────┴────────────────────╮
+│ Projections:                             │
+│ __internal_decompress_string(#0), #1, #2 │
+│ 7 rows                               0µs │
+╰─────────────────────┬────────────────────╯
+╭─ Hash Group By ─────┴────────────────────╮
+│ Groups: #0                               │
+│ Aggregates: count_star(), sum(#1)        │
+│ 7 rows                            40.0ms │
+╰─────────────────────┬────────────────────╯
+╭─ Projection ────────┴────────────────────╮
+│ Projections: cntrycode, c_acctbal        │
+│ 636,749 rows                         0µs │
+╰─────────────────────┬────────────────────╯
+╭─ Projection ────────┴────────────────────╮
+│ Projections:                             │
+│ __internal_compress_string_uinteger(#0), │
+│ #1                                       │
+│ 636,749 rows                         0µs │
+╰─────────────────────┬────────────────────╯
+╭─ Projection ────────┴────────────────────╮
+│ Projections: cntrycode, c_acctbal        │
+│ 636,749 rows                      20.0ms │
+╰─────────────────────┬────────────────────╯
+╭─ CTE ───────────────┴────────────────────╮
+│ CTE Name: __duckdb_delim_31              │
+│ Table Index: 31                          │
+│ Execution Mode: HYBRID_FANOUT            │
+│ Fanout Mode: DIRECT                      │
+│ Consumers: 1                             │
+│ Direct Consumers: 1                      │
+│ Buffered Consumers: 0                    │
+│ Chunk Storage: NONE                      │
+│ Order Mode: UNORDERED                    │
+│ Materialized Consumers: 1                │
+│ 0 rows                           260.0ms │
+╰─────────────────────┬────────────────────╯
+                      ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ Projection ────────┴────────────────────╮                                                                           ╭─ Projection ────────┴────────────────────╮
+│ Projections: #0, #1, #2                  │                                                                           │ Projections: #0, #1                      │
+│ 1,909,668 rows                       0µs │                                                                           │ 636,749 rows                         0µs │
+╰─────────────────────┬────────────────────╯                                                                           ╰─────────────────────┬────────────────────╯
+╭─ Nested Loop Join ──┴────────────────────╮                                                                           ╭─ Filter ────────────┴────────────────────╮
+│ Join Type: INNER                         │                                                                           │ Expression: NOT SUBQUERY                 │
+│ Conditions:                              │                                                                           │ 636,749 rows                      10.0ms │
+│ CAST(c_acctbal AS DOUBLE) > SUBQUERY     │                                                                           ╰─────────────────────┬────────────────────╯
+│ 1,909,668 rows                   120.0ms │                                                                           ╭─ Hash Join ─────────┴────────────────────╮
+╰─────────────────────┬────────────────────╯                                                                           │ Join Type: MARK                          │
+                      ├──────────────────────────────────────────────────────────────────────╮                         │ Conditions:                              │
+╭─ Filter ────────────┴────────────────────╮                          ╭─ Projection ─────────┴──────────────────────╮  │ c_custkey IS NOT DISTINCT FROM c_custkey │
+│ Expression: IN (...)                     │                          │ Projections:                                │  │ 1,909,668 rows                     3.15s │
+│ 4,201,381 rows                    50.0ms │                          │ "/"(CAST(#0 AS DOUBLE), CAST(#1 AS DOUBLE)) │  ╰─────────────────────┬────────────────────╯
+╰─────────────────────┒┎───────────────────╯                          │ 1 row                                   0µs │                        ├───────────────────────────────────────────┰┒
+╭─ Hash Join ─────────┚┖───────────────────╮                          ╰──────────────────────┬──────────────────────╯  ╭─ CTE Scan ──────────┴────────────────────╮  ╭─ Hash Join ───────┚┖──────────────────╮
+│ Join Type: MARK                          │                          ╭─ Ungrouped Aggregate ┴──────────────────────╮  │ CTE Index: 31                            │  │ Join Type: SEMI                       │
+│ Conditions:                              │                          │ Aggregates: sum(#0), count_star()           │  │ 1,909,668 rows                    10.0ms │  │ Conditions: o_custkey = c_custkey     │
+│ "substring"(c_phone, 1, 2) = #0          │                          │ 1 row                                10.0ms │  ╰──────────────────────────────────────────╯  │ 19,088,090 rows                 2.29s │
+│ 15,000,000 rows                  730.0ms │                          ╰──────────────────────┬──────────────────────╯                                                ╰───────────────────┰┰──────────────────╯
+╰─────────────────────┰┰───────────────────╯                          ╭─ Projection ─────────┴──────────────────────╮                                                                    ┃┠──────────────────────────────────────╮
+                      ┃┠─────────────────────────────────╮            │ Projections: c_acctbal                      │                                                ╭─ Table Scan ──────┚┖──────────────────╮  ╭─ Hash Group By ┴───────────────╮
+╭─ Table Scan ────────┚┖───────────────────╮  ╭─ Column Data Scan ─╮  │ 3,819,172 rows                          0µs │                                                │ Table: memory.main.orders             │  │ Groups: #0                     │
+│ Table: memory.main.customer              │  │ 7 rows         0µs │  ╰──────────────────────┬──────────────────────╯                                                │ Type: Sequential Scan                 │  │ 1,909,668 rows         230.0ms │
+│ Type: Sequential Scan                    │  ╰────────────────────╯  ╭─ Filter ─────────────┴──────────────────────╮                                                │ Projections: o_custkey                │  ╰────────────────┬───────────────╯
+│ Projections: c_phone, c_acctbal,         │                          │ Expression: IN (...)                        │                                                │ Dynamic Filters:                      │  ╭─ Projection ───┴───────────────╮
+│              c_custkey                   │                          │ 3,819,172 rows                       50.0ms │                                                │ optional: o_custkey IN PRF(c_custkey) │  │ Projections: #[0.2]            │
+│ Row Groups Scanned: 124 / 124            │                          ╰──────────────────────┒┎─────────────────────╯                                                │ Row Groups Scanned: 1332 / 1332       │  │ 1,909,668 rows             0µs │
+│ 15,000,000 rows                  110.0ms │                          ╭─ Hash Join ──────────┚┖─────────────────────╮                                                │ 19,088,090 rows                 1.11s │  ╰────────────────┬───────────────╯
+╰──────────────────────────────────────────╯                          │ Join Type: MARK                             │                                                ╰───────────────────────────────────────╯  ╭─ Projection ───┴───────────────╮
+                                                                      │ Conditions:                                 │                                                                                           │ Projections: #2                │
+                                                                      │ "substring"(c_phone, 1, 2) = #0             │                                                                                           │ 1,909,668 rows             0µs │
+                                                                      │ 13,636,094 rows                     670.0ms │                                                                                           ╰────────────────┬───────────────╯
+                                                                      ╰──────────────────────┰┰─────────────────────╯                                                                                           ╭─ Filter ───────┴───────────────╮
+                                                                                             ┃┠───────────────────────────────────╮                                                                             │ Expression: #[0.2] <= 14999999 │
+                                                                      ╭─ Table Scan ─────────┚┖─────────────────────╮  ╭─ Column Data Scan ─╮                                                                   │ 1,909,668 rows          20.0ms │
+                                                                      │ Table: memory.main.customer                 │  │ 7 rows         0µs │                                                                   ╰────────────────┬───────────────╯
+                                                                      │ Type: Sequential Scan                       │  ╰────────────────────╯                                                                   ╭─ CTE Scan ─────┴───────────────╮
+                                                                      │ Projections: c_acctbal, c_phone             │                                                                                           │ CTE Index: 31                  │
+                                                                      │ Filters: c_acctbal > 0.00                   │                                                                                           │ CTE Mode: DIRECT               │
+                                                                      │ Row Groups Scanned: 124 / 124               │                                                                                           │ Consumer: 1                    │
+                                                                      │ 13,636,094 rows                     160.0ms │                                                                                           │ 1,909,668 rows             0µs │
+                                                                      ╰─────────────────────────────────────────────╯                                                                                           ╰────────────────────────────────╯
+

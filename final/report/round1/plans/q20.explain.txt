@@ -1,0 +1,118 @@
+"stageNum","stageName","explain"
+9,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0009
+  » correlated columns: (none)
+
+-> exprSubquery
+   » table alias: __subquery0003
+   » correlated columns: (none)
+
+-> -> mainSubquery
+      » table alias: __subquery0002
+      » correlated columns: (none)
+
+-> -> -> statementMarker: select
+         » queryText: ""select p_partkey from part where p_name like 'forest%'""
+
+-> -> -> -> projectOp
+            » column: (Expr = rapids.public.part.p_partkey ; Ordinal Expr = $1)
+
+-> -> -> -> -> filterOp
+               » expr: (rapids.public.part.p_name LIKE 'forest%')
+               » ordinal expr: ($2 LIKE 'forest%')
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.part)
+
+-> exprSubquery
+   » table alias: __subquery0007
+   » correlated columns: (rapids.public.partsupp.ps_partkey, rapids.public.partsupp.ps_suppkey)
+
+-> -> exprSubquery
+      » table alias: __subquery0005
+      » correlated columns: (none)
+
+-> -> -> mainSubquery
+         » table alias: __subquery0004
+         » correlated columns: (none)
+
+-> -> -> -> statementMarker: select
+            » queryText: ""select csj_k9.p_partkey from rapids.public.part csj_k9 where csj_k9.p_name LIKE 'forest%' group by csj_k9.p_partkey""
+
+-> -> -> -> -> aggregateOp
+               » column: (Expr = csj_k9.p_partkey ; Ordinal Expr = $1)
+               » group by: (Expr = csj_k9.p_partkey ; Ordinal Expr = $1)
+
+-> -> -> -> -> -> filterOp
+                  » expr: (csj_k9.p_name LIKE 'forest%')
+                  » ordinal expr: ($2 LIKE 'forest%')
+
+-> -> -> -> -> -> -> tableScanOp
+                     » alias: (csj_k9)
+                     » table: (rapids.public.part)
+
+-> -> mainSubquery
+      » table alias: __subquery0006
+      » correlated columns: (rapids.public.partsupp.ps_partkey, rapids.public.partsupp.ps_suppkey)
+
+-> -> -> statementMarker: select
+         » queryText: ""select 0.5 * sum(l_quantity) from lineitem where ( l_partkey = ps_partkey and l_suppkey = ps_suppkey and l_shipdate >= date '1994-01-01' and l_shipdate < date '1994-01-01' + interval '1' year ) and lineitem.l_partkey in (select csj_k9.p_partkey from rapids.public.part csj_k9 where csj_k9.p_name LIKE 'forest%' group by csj_k9.p_partkey)""
+
+-> -> -> -> projectOp
+            » column: (Expr = 0.5 * (SUM(rapids.public.lineitem.l_quantity)) ; Ordinal Expr = 0.5 * (SUM($5)))
+
+-> -> -> -> -> filterOp
+               » expr: (((((rapids.public.lineitem.l_partkey = rapids.public.partsupp.ps_partkey) AND (rapids.public.lineitem.l_suppkey = rapids.public.partsupp.ps_suppkey)) AND (rapids.public.lineitem.l_shipdate >= DATE '1994-01-01')) AND (rapids.public.lineitem.l_shipdate < (DATE '1994-01-01' + INTERVAL '1' YEAR))) AND (rapids.public.lineitem.l_partkey IN __subquery0005()))
+               » ordinal expr: ((((($2 = %1) AND ($3 = %2)) AND ($11 >= DATE '1994-01-01')) AND ($11 < (DATE '1994-01-01' + INTERVAL '1' YEAR))) AND ($2 IN __subquery0005()))
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.lineitem)
+
+-> mainSubquery
+   » table alias: __subquery0008
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select ps_suppkey from partsupp where ps_partkey in ( select p_partkey from part where p_name like 'forest%' ) and ps_availqty > ( select 0.5 * sum(l_quantity) from lineitem where ( l_partkey = ps_partkey and l_suppkey = ps_suppkey and l_shipdate >= date '1994-01-01' and l_shipdate < date '1994-01-01' + interval '1' year ) and lineitem.l_partkey in (select csj_k9.p_partkey from rapids.public.part csj_k9 where csj_k9.p_name LIKE 'forest%' group by csj_k9.p_partkey) )""
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.partsupp.ps_suppkey ; Ordinal Expr = $2)
+         » group by: (Expr = rapids.public.partsupp.ps_suppkey ; Ordinal Expr = $2)
+
+-> -> -> -> filterOp
+            » expr: ((rapids.public.partsupp.ps_partkey IN __subquery0003()) AND ((CAST(rapids.public.partsupp.ps_availqty AS DECIMAL)) > __subquery0007(rapids.public.partsupp.ps_partkey, rapids.public.partsupp.ps_suppkey)))
+            » ordinal expr: (($1 IN __subquery0003()) AND ((CAST($3 AS DECIMAL)) > __subquery0007($1, $2)))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.partsupp)
+
+∆ mainSubquery
+  » table alias: __subquery0010
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select s_name, s_address from supplier, nation where s_suppkey in ( select ps_suppkey from partsupp where ps_partkey in ( select p_partkey from part where p_name like 'forest%' ) and ps_availqty > ( select 0.5 * sum(l_quantity) from lineitem where ( l_partkey = ps_partkey and l_suppkey = ps_suppkey and l_shipdate >= date '1994-01-01' and l_shipdate < date '1994-01-01' + interval '1' year ) and lineitem.l_partkey in (select csj_k9.p_partkey from rapids.public.part csj_k9 where csj_k9.p_name LIKE 'forest%' group by csj_k9.p_partkey) ) ) and s_nationkey = n_nationkey and n_name = 'CANADA' order by s_name""
+
+-> -> orderOp
+      » order expr: ((rapids.public.supplier.s_name) ASC)
+      » ordinal order expr: (($1) ASC)
+
+-> -> -> projectOp
+         » column: (Expr = rapids.public.supplier.s_name ; Ordinal Expr = $2)
+         » column: (Expr = rapids.public.supplier.s_address ; Ordinal Expr = $3)
+
+-> -> -> -> filterOp
+            » expr: (((rapids.public.supplier.s_suppkey IN __subquery0009()) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.nation.n_name = 'CANADA'))
+            » ordinal expr: ((($1 IN __subquery0009()) AND ($4 = $8)) AND ($9 = 'CANADA'))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.nation)"

@@ -1,0 +1,72 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      customer
+  //| Inflate   customer
+  //| Filter    " type BOOLEAN $7 'BUILDING' == "
+  //| Project   " type INTEGER ( 19 ) as C0_C_CUSTKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin orders IxO_CUSTKEY " BOUND $I1 $1 == "
+  //| Filter    " type BOOLEAN $6 DATE '1995-03-15' < "
+  //| Project   "   type DATE as C0_O_ORDERDATE $6
+  //              , type INTEGER ( 19 ) as C1_O_SHIPPRIORITY $9
+  //              , type INTEGER ( 19 ) as C2_O_ORDERKEY $2 "
+  //| Hash      "type INTEGER $3"
+      dynamic
+    | next      hashcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin lineitem IxL_ORDERKEY " BOUND $I1 $3 == "
+  //| Filter    " type BOOLEAN $14 DATE '1995-03-15' > "
+  //| Project   "   type INTEGER ( 19 ) as C0_L_ORDERKEY $4
+  //              , type DECIMAL ( 15 2 ) as C1_L_EXTENDEDPRICE $9
+  //              , type DECIMAL ( 15 2 ) as C2_L_DISCOUNT $10
+  //              , type DATE as C3_O_ORDERDATE $1
+  //              , type INTEGER ( 19 ) as C4_O_SHIPPRIORITY $2 "
+  //| GbyAgg    " groupBy
+  //                type INTEGER ( 19 ) as C0_L_ORDERKEY $1
+  //              , type DATE as C1_O_ORDERDATE $4
+  //              , type INTEGER ( 19 ) as C2_O_SHIPPRIORITY $5
+  //              aggregates
+  //                type INTEGER ( 19 ) as C0_COL0 $K1
+  //              , type DECIMAL ( 15 2 ) as C1_COL1 ) $2 1.00 $3 - * sum
+  //              , type DATE as C2_COL2 $K2
+  //              , type INTEGER ( 19 ) as C3_COL3 $K3 "
+      dynamic
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| Sort      " type DECIMAL ( 15 2 ) $2 DESC , type DATE $3 ASC "
+  //| Limit      10
+      dynamic
+    | next      
+
+  stage S05 on origin : 
+  //  PdsRow    
+  //| Sort      " type DECIMAL ( 15 2 ) $2 DESC , type DATE $3 ASC "
+  //| Limit      10
+      dynamic
+    | next      
+
+  stage S06 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

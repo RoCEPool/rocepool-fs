@@ -1,0 +1,74 @@
+╭─ Summary ──────────╮
+│ Total Time: 0.269s │
+╰────────────────────╯
+╭─ Projection ──────────────────────────╮
+│ Projections: avg_yearly               │
+│ 1 row                             0µs │
+╰───────────────────┬───────────────────╯
+╭─ Ungrouped Aggregate ─────────────────╮
+│ Aggregates: sum(#0)                   │
+│ 1 row                             0µs │
+╰───────────────────┬───────────────────╯
+╭─ Projection ──────┴───────────────────╮
+│ Projections: l_extendedprice          │
+│ 53,843 rows                       0µs │
+╰───────────────────┬───────────────────╯
+╭─ CTE ─────────────┴───────────────────╮
+│ CTE Name: __duckdb_delim_19           │
+│ Table Index: 19                       │
+│ Execution Mode: HYBRID_FANOUT         │
+│ Fanout Mode: DIRECT                   │
+│ Consumers: 1                          │
+│ Direct Consumers: 1                   │
+│ Buffered Consumers: 0                 │
+│ Chunk Storage: NONE                   │
+│ Order Mode: UNORDERED                 │
+│ Materialized Consumers: 1             │
+│ 0 rows                         70.0ms │
+╰───────────────────┰┰──────────────────╯
+                    ┃┠─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ Projection ──────┚┖──────────────────╮                                         ╭─ Projection ───────────────────────────┴────────────────────────────────────────╮
+│ Projections: #1, #2, #0               │                                         │ Projections: #2                                                                 │
+│ 600,982 rows                      0µs │                                         │ 53,843 rows                                                                 0µs │
+╰───────────────────┒┎──────────────────╯                                         ╰────────────────────────────────────────┬────────────────────────────────────────╯
+╭─ Hash Join ───────┚┖──────────────────╮                                         ╭─ Hash Join ────────────────────────────┴────────────────────────────────────────╮
+│ Join Type: INNER                      │                                         │ Join Type: INNER                                                                │
+│ Conditions: l_partkey = p_partkey     │                                         │ Conditions:                                                                     │
+│ 600,982 rows                    1.09s │                                         │ p_partkey IS NOT DISTINCT FROM p_partkey, SUBQUERY > CAST(l_quantity AS DOUBLE) │
+╰───────────────────┰┰──────────────────╯                                         │ 53,843 rows                                                              50.0ms │
+                    ┃┠───────────────────────────────────────╮                    ╰────────────────────────────────────────┬────────────────────────────────────────╯
+╭─ Table Scan ──────┚┖──────────────────╮  ╭─ Table Scan ────┴─────────────────╮                                           ├──────────────────────────────────────────────────────┰┒
+│ Table: memory.main.lineitem           │  │ Table: memory.main.part           │  ╭─ Projection ───────────────────────────┴────────────────────────────────────────╮  ╭─ CTE Scan ┖────────╮
+│ Type: Sequential Scan                 │  │ Type: Sequential Scan             │  │ Projections: 0.2 * avg(l_quantity), p_partkey                                   │  │ CTE Index: 19      │
+│ Projections: l_partkey, l_quantity,   │  │ Projections: p_partkey            │  │ 20,031 rows                                                                 0µs │  │ 600,982 rows   0µs │
+│              l_extendedprice          │  │ Filters: p_brand = 'Brand#23',    │  ╰────────────────────────────────────────┬────────────────────────────────────────╯  ╰────────────────────╯
+│ Dynamic Filters:                      │  │          p_container = 'MED BOX'  │  ╭─ Hash Group By ────────────────────────┴────────────────────────────────────────╮
+│ optional: l_partkey IN PRF(p_partkey) │  │ Row Groups Scanned: 174 / 174     │  │ Groups: #0                                                                      │
+│ Row Groups Scanned: 4975 / 4975       │  │ 20,031 rows               540.0ms │  │ Aggregates: avg(#1)                                                             │
+│ 600,982 rows                    3.65s │  ╰───────────────────────────────────╯  │ 20,031 rows                                                              90.0ms │
+╰───────────────────────────────────────╯                                         ╰────────────────────────────────────────┒┎───────────────────────────────────────╯
+                                                                                  ╭─ Projection ───────────────────────────┚┖───────────────────────────────────────╮
+                                                                                  │ Projections: p_partkey, l_quantity                                              │
+                                                                                  │ 600,982 rows                                                                0µs │
+                                                                                  ╰────────────────────────────────────────┒┎───────────────────────────────────────╯
+                                                                                  ╭─ Hash Join ────────────────────────────┚┖───────────────────────────────────────╮
+                                                                                  │ Join Type: SEMI                                                                 │
+                                                                                  │ Conditions: l_partkey = p_partkey                                               │
+                                                                                  │ 600,982 rows                                                            930.0ms │
+                                                                                  ╰────────────────────────────────────────┰┰───────────────────────────────────────╯
+                                                                                                                           ┃┠──────────────────────────────────────────────────────╮
+                                                                                  ╭─ Table Scan ───────────────────────────┚┖───────────────────────────────────────╮  ╭─ Hash Group By ──────╮
+                                                                                  │ Table: memory.main.lineitem                                                     │  │ Groups: #0           │
+                                                                                  │ Type: Sequential Scan                                                           │  │ 20,031 rows   80.0ms │
+                                                                                  │ Projections: l_partkey, l_quantity                                              │  ╰───────────┒┎─────────╯
+                                                                                  │ Dynamic Filters:                                                                │  ╭─ Projection ─────────╮
+                                                                                  │ optional: l_partkey IN PRF(p_partkey) AND optional: l_partkey IN PRF(p_partkey) │  │ Projections: #[1.0]  │
+                                                                                  │ Row Groups Scanned: 4975 / 4975                                                 │  │ 600,982 rows     0µs │
+                                                                                  │ 600,982 rows                                                              3.79s │  ╰───────────┒┎─────────╯
+                                                                                  ╰─────────────────────────────────────────────────────────────────────────────────╯  ╭─ CTE Scan ┚┖─────────╮
+                                                                                                                                                                       │ CTE Index: 19        │
+                                                                                                                                                                       │ CTE Mode: DIRECT     │
+                                                                                                                                                                       │ Consumer: 0          │
+                                                                                                                                                                       │ 600,982 rows     0µs │
+                                                                                                                                                                       ╰──────────────────────╯
+

@@ -1,0 +1,117 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ tableSubquery
+  » table alias: all_nations
+  » correlated columns: (none)
+  » recursive: false
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select extract(year from o_orderdate) as o_year, l_extendedprice * (1 - l_discount) as volume, n2.n_name as nation from part, supplier, lineitem, orders, customer, nation n1, nation n2, region where p_partkey = l_partkey and s_suppkey = l_suppkey and l_orderkey = o_orderkey and o_custkey = c_custkey and c_nationkey = n1.n_nationkey and n1.n_regionkey = r_regionkey and r_name = 'AMERICA' and s_nationkey = n2.n_nationkey and o_orderdate between date '1995-01-01' and date '1996-12-31' and p_type = 'ECONOMY ANODIZED STEEL'""
+
+-> -> -> projectOp
+         » column: (Alias = o_year ; Expr = EXTRACT (YEAR FROM rapids.public.orders.o_orderdate) ; Ordinal Expr = EXTRACT (YEAR FROM $37))
+         » column: (Alias = volume ; Expr = rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount) ; Ordinal Expr = $22 * (1.00 - $23))
+         » column: (Alias = nation ; Expr = n2.n_name ; Ordinal Expr = $55)
+
+-> -> -> -> filterOp
+            » expr: ((((((((((rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey) AND (rapids.public.supplier.s_suppkey = rapids.public.lineitem.l_suppkey)) AND (rapids.public.lineitem.l_orderkey = rapids.public.orders.o_orderkey)) AND (rapids.public.orders.o_custkey = rapids.public.customer.c_custkey)) AND (rapids.public.customer.c_nationkey = n1.n_nationkey)) AND (n1.n_regionkey = rapids.public.region.r_regionkey)) AND (rapids.public.region.r_name = 'AMERICA')) AND (rapids.public.supplier.s_nationkey = n2.n_nationkey)) AND (rapids.public.orders.o_orderdate BETWEEN DATE '1995-01-01' AND DATE '1996-12-31')) AND (rapids.public.part.p_type = 'ECONOMY ANODIZED STEEL'))
+            » ordinal expr: (((((((((($1 = $18) AND ($10 = $19)) AND ($17 = $33)) AND ($34 = $42)) AND ($45 = $50)) AND ($52 = $58)) AND ($59 = 'AMERICA')) AND ($13 = $54)) AND ($37 BETWEEN DATE '1995-01-01' AND DATE '1996-12-31')) AND ($5 = 'ECONOMY ANODIZED STEEL'))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> abstractJoinOp
+                        » join type: Cross Join
+                        » predicate: (true)
+                        » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> abstractJoinOp
+                           » join type: Cross Join
+                           » predicate: (true)
+                           » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> -> abstractJoinOp
+                              » join type: Cross Join
+                              » predicate: (true)
+                              » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> -> -> abstractJoinOp
+                                 » join type: Cross Join
+                                 » predicate: (true)
+                                 » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> -> -> -> tableScanOp
+                                    » table: (rapids.public.part)
+
+-> -> -> -> -> -> -> -> -> -> -> -> tableScanOp
+                                    » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> -> -> -> -> tableScanOp
+                                 » table: (rapids.public.lineitem)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.orders)
+
+-> -> -> -> -> -> -> -> -> tableScanOp
+                           » table: (rapids.public.customer)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » alias: (n1)
+                        » table: (rapids.public.nation)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » alias: (n2)
+                     » table: (rapids.public.nation)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.region)
+
+∆ mainSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select o_year, sum(case when nation = 'BRAZIL' then volume else 0 end) / sum(volume) as mkt_share from ( select extract(year from o_orderdate) as o_year, l_extendedprice * (1 - l_discount) as volume, n2.n_name as nation from part, supplier, lineitem, orders, customer, nation n1, nation n2, region where p_partkey = l_partkey and s_suppkey = l_suppkey and l_orderkey = o_orderkey and o_custkey = c_custkey and c_nationkey = n1.n_nationkey and n1.n_regionkey = r_regionkey and r_name = 'AMERICA' and s_nationkey = n2.n_nationkey and o_orderdate between date '1995-01-01' and date '1996-12-31' and p_type = 'ECONOMY ANODIZED STEEL' ) as all_nations group by o_year order by o_year""
+
+-> -> orderOp
+      » order expr: ((all_nations.o_year) ASC)
+      » ordinal order expr: (($1) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = all_nations.o_year ; Ordinal Expr = $1)
+         » column: (Alias = mkt_share ; Expr = (SUM(CASE WHEN (all_nations.nation = 'BRAZIL') THEN all_nations.volume ELSE 0.00 END)) / (SUM(all_nations.volume)) ; Ordinal Expr = (SUM(CASE WHEN ($3 = 'BRAZIL') THEN $2 ELSE 0.00 END)) / (SUM($2)))
+         » group by: (Expr = all_nations.o_year ; Ordinal Expr = $1)
+
+-> -> -> -> subqueryRefOp
+            » alias: (all_nations)
+            » params: all_nations()
+            » ordinal params: all_nations()"
+--- RUN WITH OPTIMISER TRACE
+"o_year","mkt_share"
+1995,0.0395
+1996,0.0390
+--- RUN WITH OPTIMISER TRACE
+"o_year","mkt_share"
+1995,0.0395
+1996,0.0390
+--- RUN
+"o_year","mkt_share"
+1995,0.0395
+1996,0.0390

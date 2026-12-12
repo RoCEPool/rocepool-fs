@@ -1,0 +1,46 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ mainSubquery
+  » table alias: __subquery0002
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select l_returnflag, l_linestatus, sum(l_quantity) as sum_qty, sum(l_extendedprice) as sum_base_price, sum(l_extendedprice * (1 - l_discount)) as sum_disc_price, sum(l_extendedprice * (1 - l_discount) * (1 + l_tax)) as sum_charge, avg(l_quantity) as avg_qty, avg(l_extendedprice) as avg_price, avg(l_discount) as avg_disc, count(*) as count_order from lineitem where l_shipdate <= date '1998-12-01' - interval '90' day (3) group by l_returnflag, l_linestatus order by l_returnflag, l_linestatus""
+
+-> -> orderOp
+      » order expr: ((rapids.public.lineitem.l_returnflag) ASC, (rapids.public.lineitem.l_linestatus) ASC)
+      » ordinal order expr: (($1) ASC, ($2) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.lineitem.l_returnflag ; Ordinal Expr = $9)
+         » column: (Expr = rapids.public.lineitem.l_linestatus ; Ordinal Expr = $10)
+         » column: (Alias = sum_qty ; Expr = SUM(rapids.public.lineitem.l_quantity) ; Ordinal Expr = SUM($5))
+         » column: (Alias = sum_base_price ; Expr = SUM(rapids.public.lineitem.l_extendedprice) ; Ordinal Expr = SUM($6))
+         » column: (Alias = sum_disc_price ; Expr = SUM(rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount)) ; Ordinal Expr = SUM($6 * (1.00 - $7)))
+         » column: (Alias = sum_charge ; Expr = SUM((rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount)) * (1.00 + rapids.public.lineitem.l_tax)) ; Ordinal Expr = SUM(($6 * (1.00 - $7)) * (1.00 + $8)))
+         » column: (Alias = avg_qty ; Expr = AVG(rapids.public.lineitem.l_quantity) ; Ordinal Expr = AVG($5))
+         » column: (Alias = avg_price ; Expr = AVG(rapids.public.lineitem.l_extendedprice) ; Ordinal Expr = AVG($6))
+         » column: (Alias = avg_disc ; Expr = AVG(rapids.public.lineitem.l_discount) ; Ordinal Expr = AVG($7))
+         » column: (Alias = count_order ; Expr = COUNT(*) ; Ordinal Expr = COUNT(*))
+         » group by: (Expr = rapids.public.lineitem.l_returnflag ; Ordinal Expr = $9)
+         » group by: (Expr = rapids.public.lineitem.l_linestatus ; Ordinal Expr = $10)
+
+-> -> -> -> filterOp
+            » expr: ((CAST(rapids.public.lineitem.l_shipdate AS TIMESTAMP)) <= (DATE '1998-12-01' - INTERVAL '90' DAY))
+            » ordinal expr: ((CAST($11 AS TIMESTAMP)) <= (DATE '1998-12-01' - INTERVAL '90' DAY))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.lineitem)"
+--- RUN WITH OPTIMISER TRACE
+"l_returnflag","l_linestatus","sum_qty","sum_base_price","sum_disc_price","sum_charge","avg_qty","avg_price","avg_disc","count_order"
+"A","F",3775127758.00,5660776097194.45,5377736398183.937,5592847429515.927,25.499370,38236.117,0.050002,148047881
+"N","F",98553062.00,147771098385.98,140384965965.0348,145999793032.77583,25.501557,38237.19939,0.049985,3864590
+"N","O",7436302976.00,11150725681373.59,10593195308234.852,11016932248183.655,25.500009,38237.228,0.049998,291619617
+"R","F",3775724970.00,5661603032745.34,5378513563915.410,5593662252666.916,25.500066,38236.697,0.050001,148067261
+--- RUN
+"l_returnflag","l_linestatus","sum_qty","sum_base_price","sum_disc_price","sum_charge","avg_qty","avg_price","avg_disc","count_order"
+"A","F",3775127758.00,5660776097194.45,5377736398183.937,5592847429515.927,25.499370,38236.117,0.050002,148047881
+"N","F",98553062.00,147771098385.98,140384965965.0348,145999793032.77583,25.501557,38237.19939,0.049985,3864590
+"N","O",7436302976.00,11150725681373.59,10593195308234.852,11016932248183.654,25.500009,38237.228,0.049998,291619617
+"R","F",3775724970.00,5661603032745.34,5378513563915.410,5593662252666.916,25.500066,38236.697,0.050001,148067261

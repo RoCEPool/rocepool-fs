@@ -1,0 +1,62 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      lineitem
+  //| Inflate   lineitem
+  //| Filter    " type BOOLEAN $11 DATE '1995-09-01' >= $11 DATE '1995-10-01' < and "
+  //| Project   "   type DECIMAL ( 15 2 ) as C0_L_EXTENDEDPRICE $6
+  //              , type DECIMAL ( 15 2 ) as C1_L_DISCOUNT $7
+  //              , type INTEGER ( 19 ) as C2_L_PARTKEY $2 "
+  //| Hash      "type INTEGER $3"
+    | dynamic
+    | next      hashcast
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin part IxP_PARTKEY " BOUND $I1 $3 == "
+      dynamic
+    | next      
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 1.00 $2 - * sum
+  //              , type DECIMAL ( 19 2 ) as C1_COL1 } ) type DECIMAL ( 19 2 ) } $3 'PROMO%' 6 matchLeading WHEN $1 1.00 $2 - * THEN 0.00 ELSE ENDIF CASE sum "
+      dynamic
+    | next      
+
+  stage S04 on all nodes : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum
+  //              , type DECIMAL ( 19 2 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S05 on origin : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 15 2 ) as C0_COL0 ) $1 sum
+  //              , type DECIMAL ( 19 2 ) as C1_COL1 ) $2 sum "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| Project   " type DECIMAL ( 15 2 ) as C0_promo_revenue 100.00 $2 * $1 / "
+      dynamic
+    | next      
+
+  stage S07 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

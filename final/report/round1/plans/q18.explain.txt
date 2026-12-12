@@ -1,0 +1,77 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select l_orderkey from lineitem group by l_orderkey having sum(l_quantity) > 300""
+
+-> -> -> projectOp
+         » column: (Expr = rapids.public.lineitem.l_orderkey ; Ordinal Expr = $1)
+
+-> -> -> -> filterOp
+            » expr: ((SUM(rapids.public.lineitem.l_quantity)) > 300.00)
+            » ordinal expr: ($2 > 300.00)
+
+-> -> -> -> -> aggregateOp
+               » column: (Expr = rapids.public.lineitem.l_orderkey ; Ordinal Expr = $1)
+               » column: (Expr = SUM(rapids.public.lineitem.l_quantity) ; Ordinal Expr = SUM($5))
+               » group by: (Expr = rapids.public.lineitem.l_orderkey ; Ordinal Expr = $1)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.lineitem)
+
+∆ mainSubquery
+  » table alias: __subquery0004
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice, sum(l_quantity) from customer, orders, lineitem where o_orderkey in ( select l_orderkey from lineitem group by l_orderkey having sum(l_quantity) > 300 ) and c_custkey = o_custkey and o_orderkey = l_orderkey group by c_name, c_custkey, o_orderkey, o_orderdate, o_totalprice order by o_totalprice desc, o_orderdate limit 100""
+
+-> -> limitOp
+      » limit: (100)
+
+-> -> -> orderOp
+         » order expr: ((rapids.public.orders.o_totalprice) DESC, (rapids.public.orders.o_orderdate) ASC)
+         » ordinal order expr: (($5) DESC, ($4) ASC)
+
+-> -> -> -> aggregateOp
+            » column: (Expr = rapids.public.customer.c_name ; Ordinal Expr = $2)
+            » column: (Expr = rapids.public.customer.c_custkey ; Ordinal Expr = $1)
+            » column: (Expr = rapids.public.orders.o_orderkey ; Ordinal Expr = $9)
+            » column: (Expr = rapids.public.orders.o_orderdate ; Ordinal Expr = $13)
+            » column: (Expr = rapids.public.orders.o_totalprice ; Ordinal Expr = $12)
+            » column: (Expr = SUM(rapids.public.lineitem.l_quantity) ; Ordinal Expr = SUM($22))
+            » group by: (Expr = rapids.public.customer.c_name ; Ordinal Expr = $2)
+            » group by: (Expr = rapids.public.customer.c_custkey ; Ordinal Expr = $1)
+            » group by: (Expr = rapids.public.orders.o_orderkey ; Ordinal Expr = $9)
+            » group by: (Expr = rapids.public.orders.o_orderdate ; Ordinal Expr = $13)
+            » group by: (Expr = rapids.public.orders.o_totalprice ; Ordinal Expr = $12)
+
+-> -> -> -> -> filterOp
+               » expr: (((rapids.public.orders.o_orderkey IN __subquery0003()) AND (rapids.public.customer.c_custkey = rapids.public.orders.o_custkey)) AND (rapids.public.orders.o_orderkey = rapids.public.lineitem.l_orderkey))
+               » ordinal expr: ((($9 IN __subquery0003()) AND ($1 = $10)) AND ($9 = $18))
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.customer)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.orders)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.lineitem)"
