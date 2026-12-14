@@ -1,0 +1,3 @@
+# u55c
+set cmac_sites {{CMACE4_X0Y3 X0Y24~X0Y27} {CMACE4_X0Y4 X0Y28~X0Y31}}
+set pcie_site PCIE4C_X1Y1
