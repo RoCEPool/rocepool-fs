@@ -89,6 +89,8 @@ def main() -> int:
     ap.add_argument("--rows-per-file", type=int, default=900000)
     ap.add_argument("--loops", type=int, default=5)
     ap.add_argument("--slots", type=int, default=0)
+    ap.add_argument("--tasks", default="file", choices=("file", "worker"),
+                    help="the scan's tasks: one per file, or one per worker (the files coalesced)")
     ap.add_argument("--slots-sweep", default="", help="worker processes per node, several: 1,2,4 (one result each)")
     ap.add_argument("--setting", action="append", default=[], help="a DuckDB SET statement for every worker")
     ap.add_argument("--local-dir", default="/home/claude/work/pond/local")
@@ -100,7 +102,7 @@ def main() -> int:
     n, cores = len(cluster.nodes), os.cpu_count() or 2
     threads = max(1, cores // (1 if cluster.real else n))
     slots = args.slots or threads
-    rep = {"settings": args.setting, "nodes": n, "files": args.files, "rows": args.files * args.rows_per_file, "slots_per_node": slots, "cores": cores}
+    rep = {"tasks": args.tasks, "settings": args.setting, "nodes": n, "files": args.files, "rows": args.files * args.rows_per_file, "slots_per_node": slots, "cores": cores}
     os.makedirs(args.workdir, exist_ok=True)
     cluster.up()
     env = cluster.env()
@@ -128,6 +130,7 @@ def main() -> int:
                 ex.close()
                 ex = process_executor(cluster, env, sl, 1, duck, settings=args.setting)
                 sp.ex = ex
+            src = cs.coalesce(sl * n) if args.tasks == "worker" else cs
             keep, orig = [], sp._run
 
             def run(stage, tasks, orig=orig, keep=keep):
@@ -135,14 +138,14 @@ def main() -> int:
                 keep.append((stage, res))
                 return res
             sp._run = run
-            sp.sql(QUERY_MERGE, sp.partition_sql(QUERY_PART, cs))  # warm: the first run of a worker set is not timed
+            sp.sql(QUERY_MERGE, sp.partition_sql(QUERY_PART, src))  # warm: the first run of a worker set is not timed
             sp.drop_tmp()
             dist, single, scan_s, tasks = [], [], [], []
             c0 = cpu_by_process()
             for _ in range(args.loops):
                 keep.clear()
                 t0 = time.monotonic()
-                part = sp.partition_sql(QUERY_PART, cs)
+                part = sp.partition_sql(QUERY_PART, src)
                 t1 = time.monotonic()
                 rows = sp.sql(QUERY_MERGE, part)
                 dist.append(time.monotonic() - t0)

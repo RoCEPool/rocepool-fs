@@ -113,6 +113,22 @@ class SessionTests(unittest.TestCase):
         self.assertIn("/tmp/t3/part-*.parquet", self.last()[0]["sql"][0])
         self.assertTrue(self.last()[0]["fetch"])
 
+    def test_coalesce_joins_neighbouring_partitions_without_a_task(self):
+        df = self.sp.read_parquet([f"/in/f{i}.parquet" for i in range(10)])
+        before = len(self.ex.stages)
+        c = df.coalesce(4)
+        self.assertEqual(len(self.ex.stages), before)  # nothing read or written
+        self.assertEqual([len(p.files) for p in c.parts], [2, 3, 2, 3])
+        self.assertEqual([f for p in c.parts for f in p.files], [f"/in/f{i}.parquet" for i in range(10)])  # all, in order
+        c.map_partitions("SELECT count(*) FROM {0}", name="n")
+        self.assertEqual(len(self.last()), 4)
+        self.assertIn("read_parquet(['/in/f2.parquet', '/in/f3.parquet', '/in/f4.parquet']", self.last()[1]["sql"][-1])
+        self.assertEqual(df.coalesce(64).npartitions, 10)  # never more than there are
+        with self.assertRaises(ValueError):
+            df.coalesce(0)
+        with self.assertRaises(ValueError):  # not files: a result in "lines"
+            df.map_partitions("SELECT 1", name="l", fmt="lines").coalesce(2)
+
     def test_generate_and_lines(self):
         g = self.sp.generate("g", "SELECT {split} AS s, {nsplits} AS n", splits=3)
         self.assertEqual(len(self.last()), 3)
@@ -255,6 +271,18 @@ class PipelineCases:
         self.ex = self.make()
         self.addCleanup(self.ex.close)
         self.sp = rocepond.Session(self.ex, f"{self.tmp}/pond")
+
+    def test_every_duckdb_prefetches_parquet_and_a_coalesced_scan_gives_the_same_rows(self):
+        sp = self.sp
+        # on by default in every worker's DuckDB (a mounted rocepool is not "remote" to DuckDB)
+        self.assertEqual(sp.sql("SELECT current_setting('prefetch_all_parquet_files')"), [["true"]])
+        t = sp.generate("t", "SELECT i % 7 AS k, i AS v FROM range({split} * 1000, ({split} + 1) * 1000) t(i)", splits=9)
+        q, merge = "SELECT k, count(*) AS n, sum(v) AS s FROM {0} GROUP BY k", "SELECT k, sum(n), sum(s) FROM {0} GROUP BY k ORDER BY k"
+        per_file = sp.sql(merge, sp.partition_sql(q, t))
+        coarse = t.coalesce(2)
+        self.assertEqual(coarse.npartitions, 2)
+        self.assertEqual(sp.sql(merge, sp.partition_sql(q, coarse)), per_file)
+        self.assertEqual(sum(int(r[1]) for r in per_file), 9000)
 
     def test_shuffle_join_merge(self):
         sp = self.sp
