@@ -14,6 +14,7 @@ the same rows on the local disk.
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import os
 import statistics
@@ -59,6 +60,23 @@ def gen_sql(rows: int) -> str:
     return "SELECT " + ", ".join(cols) + f" FROM range({{split}} * {rows}, ({{split}} + 1) * {rows}) t(i)"
 
 
+def cpu_by_process() -> dict:
+    """CPU seconds so far (user + system) of every process on this host, by
+    name: which layer a query's CPU went to (DuckDB, the FUSE client, the
+    servers, the scheduler)"""
+    out: dict = {}
+    for p in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            with open(p) as f:
+                t = f.read()
+            comm, rest = t[t.index("(") + 1:t.rindex(")")], t[t.rindex(")") + 2:].split()
+            comm = "kworker" if comm.startswith("kworker") else comm
+            out[comm] = out.get(comm, 0.0) + (int(rest[11]) + int(rest[12])) / os.sysconf("SC_CLK_TCK")
+        except (OSError, ValueError):
+            pass
+    return out
+
+
 def log(msg: str) -> None:
     print(msg, flush=True)
 
@@ -71,6 +89,7 @@ def main() -> int:
     ap.add_argument("--rows-per-file", type=int, default=900000)
     ap.add_argument("--loops", type=int, default=5)
     ap.add_argument("--slots", type=int, default=0)
+    ap.add_argument("--slots-sweep", default="", help="worker processes per node, several: 1,2,4 (one result each)")
     ap.add_argument("--setting", action="append", default=[], help="a DuckDB SET statement for every worker")
     ap.add_argument("--local-dir", default="/home/claude/work/pond/local")
     ap.add_argument("--workdir", default=os.path.join(ROOT, "rocepond_scan_work"))
@@ -91,7 +110,8 @@ def main() -> int:
     rp, ex = RocepoolMount(cluster, env, args.workdir, MNT, "ram"), None
     try:
         rp.start()
-        ex = process_executor(cluster, env, slots, 1, duck, settings=args.setting)
+        sweep = [int(x) for x in args.slots_sweep.split(",") if x.strip()] or [slots]
+        ex = process_executor(cluster, env, sweep[0], 1, duck, settings=args.setting)
         sp = rocepond.Session(ex, f"{MNT}/rocepond")
         t0 = time.monotonic()
         cs = sp.generate("catalog_sales", gen_sql(args.rows_per_file), args.files)
@@ -101,24 +121,60 @@ def main() -> int:
         rep["generate_s"] = round(gen_s, 1)
         log(f"== {rep['rows']:,} rows, {args.files} Parquet files, {rep['parquet_bytes'] / 2**30:.2f} GiB on rocepool ({gen_s:.1f} s)")
 
-        dist, single, split = [], [], []
         rows = ref = None
-        for _ in range(args.loops):
-            t0 = time.monotonic()
-            part = sp.partition_sql(QUERY_PART, cs)
-            t1 = time.monotonic()
-            rows = sp.sql(QUERY_MERGE, part)
-            dist.append(time.monotonic() - t0)
-            split.append((t1 - t0, time.monotonic() - t1))
+        rep["sweep"] = []
+        for k, sl in enumerate(sweep):
+            if k:  # the same data and mount, another number of workers
+                ex.close()
+                ex = process_executor(cluster, env, sl, 1, duck, settings=args.setting)
+                sp.ex = ex
+            keep, orig = [], sp._run
+
+            def run(stage, tasks, orig=orig, keep=keep):
+                res = orig(stage, tasks)
+                keep.append((stage, res))
+                return res
+            sp._run = run
+            sp.sql(QUERY_MERGE, sp.partition_sql(QUERY_PART, cs))  # warm: the first run of a worker set is not timed
             sp.drop_tmp()
-            t0 = time.monotonic()
-            ref = sp.sql(QUERY_WHOLE, cs)
-            single.append(time.monotonic() - t0)
-        rep["distributed_s"], rep["single_on_rocepool_s"] = dist, single
-        rep["distributed_stages_s"] = {"scan_tasks": statistics.median(s[0] for s in split), "merge": statistics.median(s[1] for s in split)}
-        rep["answers_match"] = rows == ref
+            dist, single, scan_s, tasks = [], [], [], []
+            c0 = cpu_by_process()
+            for _ in range(args.loops):
+                keep.clear()
+                t0 = time.monotonic()
+                part = sp.partition_sql(QUERY_PART, cs)
+                t1 = time.monotonic()
+                rows = sp.sql(QUERY_MERGE, part)
+                dist.append(time.monotonic() - t0)
+                scan_s.append(t1 - t0)
+                tasks = keep[0][1]
+                sp.drop_tmp()
+            c1 = cpu_by_process()
+            for _ in range(args.loops):
+                t0 = time.monotonic()
+                ref = sp.sql(QUERY_WHOLE, cs)
+                single.append(time.monotonic() - t0)
+            c2 = cpu_by_process()
+            sp._run = orig
+            diff = lambda a, b: {k: round((b[k] - a.get(k, 0)) / args.loops, 3) for k in b
+                                 if b[k] - a.get(k, 0) >= 0.02 * args.loops}
+            tw, td = [t["wall_s"] for t in tasks], [t["duck_s"] for t in tasks]
+            entry = {"workers": sl * n, "slots_per_node": sl, "distributed_s": dist, "scan_stage_s": scan_s,
+                     "single_on_rocepool_s": single, "answers_match": rows == ref,
+                     # of the last distributed run's scan stage: what each task took on its worker
+                     "task_wall_s": {"median": statistics.median(tw), "max": max(tw), "sum": round(sum(tw), 3)},
+                     "task_duckdb_s": {"median": statistics.median(td), "sum": round(sum(td), 3)},
+                     # worker-seconds busy over worker-seconds available in the scan stage
+                     "worker_busy_share": round(sum(tw) / (sl * n * scan_s[-1]), 3),
+                     "cpu_s_per_query_distributed": diff(c0, c1), "cpu_s_per_query_single": diff(c1, c2)}
+            rep["sweep"].append(entry)
+            log(f"== {sl * n:3d} workers ({n} nodes x {sl}): distributed {statistics.median(dist):.2f} s "
+                f"(scan stage {statistics.median(scan_s):.2f}; a task {entry['task_wall_s']['median'] * 1000:.0f} ms, "
+                f"DuckDB {entry['task_duckdb_s']['median'] * 1000:.0f} ms; workers busy {entry['worker_busy_share']:.0%}) | "
+                f"one DuckDB on rocepool {statistics.median(single):.2f} s | answers match {rows == ref}")
+        rep["distributed_s"], rep["single_on_rocepool_s"] = rep["sweep"][-1]["distributed_s"], rep["sweep"][-1]["single_on_rocepool_s"]
+        rep["answers_match"] = all(e["answers_match"] for e in rep["sweep"])
         rep["answer"] = rows
-        rep["stages"] = list(sp.stats)[-4:]
 
         # the same rows on the local disk, one DuckDB with every core
         os.makedirs(args.local_dir, exist_ok=True)
@@ -138,18 +194,20 @@ def main() -> int:
             lrows = eng.run(q)[1]
             local.append(time.monotonic() - t0)
         rep["local_all_cores_s"] = local
+        eng1, one = Duck(duck, 1), []
+        for _ in range(args.loops):
+            t0 = time.monotonic()
+            eng1.run(q)
+            one.append(time.monotonic() - t0)
+        rep["local_one_thread_s"] = one
         rep["local_matches"] = lrows == rows
     finally:
         if ex:
             ex.close()
         rp.stop()
         cluster.down()
-    med = lambda xs: statistics.median(xs)
-    log(f"== distributed ({n} nodes x {slots} slot(s)): {med(rep['distributed_s']):.2f} s "
-        f"(scan tasks {rep['distributed_stages_s']['scan_tasks']:.2f} + merge {rep['distributed_stages_s']['merge']:.2f})")
-    log(f"== one DuckDB (1 thread) on rocepool: {med(rep['single_on_rocepool_s']):.2f} s; "
-        f"one DuckDB ({cores} threads) on local disk: {med(rep['local_all_cores_s']):.2f} s")
-    log(f"== answers: distributed == single {rep['answers_match']}, == local {rep['local_matches']}")
+    log(f"== one DuckDB ({cores} threads) on local disk: {statistics.median(rep['local_all_cores_s']):.2f} s; "
+        f"1 thread: {statistics.median(rep['local_one_thread_s']):.2f} s; answers == local {rep['local_matches']}")
     with open(args.report, "w") as f:
         json.dump(rep, f, indent=1)
     return 0 if rep["answers_match"] and rep["local_matches"] else 1
