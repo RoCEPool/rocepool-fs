@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import io
+import os
 import re
 import subprocess
 import time
@@ -122,10 +123,22 @@ def have_module() -> bool:
         return False
 
 
+# Every DuckDB rocepond opens runs these first. DuckDB prefetches (merges
+# neighbouring column-chunk reads into few large ones) only for remote
+# files by default; on a mounted rocepool every small read is a round trip
+# through the mount, and one scan of 3 of 34 columns took 4.2 s without it
+# against 1.1 s with it (12 cores, 4.75 GiB; 1.02 s from the local disk).
+# A session's own settings come after these and may undo them.
+DEFAULT_SETTINGS = ("SET prefetch_all_parquet_files = true",)
+
+
 def open_engine(threads: int, exe: str = "", memory_limit: str | None = None, engine: str = "auto",
                 settings: tuple = ()):
-    """settings: statements every new DuckDB runs first, e.g. ("SET async_threads = 0",)."""
-    """engine: auto (the Python package if importable, else the CLI at `exe`), module, cli."""
+    """settings: statements every new DuckDB runs first, e.g. ("SET async_threads = 0",),
+    after DEFAULT_SETTINGS.
+    engine: auto (the Python package if importable, else the CLI at `exe`), module, cli."""
+    if os.environ.get("ROCEPOND_DEFAULT_SETTINGS", "1") != "0":  # 0: DuckDB's own defaults (to compare)
+        settings = (*DEFAULT_SETTINGS, *settings)
     if engine == "module" or (engine == "auto" and have_module()):
         return DuckModule(threads, memory_limit, settings)
     if not exe:
