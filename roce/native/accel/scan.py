@@ -75,6 +75,8 @@ def main():
     ap.add_argument('--osts')
     ap.add_argument('--ost',type=int,default=0)
     ap.add_argument('--region')
+    ap.add_argument('--cold',action='store_true',
+                    help='file source: drop the file from the page cache before every timed pass, so it is read from storage')
     a=ap.parse_args()
     if a.source=='ga' and not (a.osts and a.region and 0<=a.ost<=255):
         ap.error('GA requires --osts host:port --region name [--ost index]')
@@ -88,16 +90,21 @@ def main():
     lib=(a.lib or Path('emu.so' if a.source=='file' else 'ga_soft.so')).resolve()
     env=os.environ.copy()
     env.update(RPACC_SOURCE=a.source,RPACC_OSTS=a.osts or '',RPACC_OST=str(a.ost),
-               RPACC_REGION=a.region or '')
+               RPACC_REGION=a.region or '',RPACC_COLD='1' if a.cold else '0')
+    if a.cold and a.source!='file':
+        ap.error('--cold is for the file source')
     if a.source=='ga' and a.lib:
         deps=subprocess.check_output(['readelf','-d',str(lib)],text=True)
         if not all(x in deps for x in ('libibverbs.so','librdmacm.so')):
             ap.error('refusing GA profile without hardware verbs dependencies')
-    env['ROCEPOOL_DEV_EMU']='0' if a.lib else '1'
+    # --lib means real hardware, except when the caller set the emulated
+    # device itself (a rehearsal of the real procedure, e.g. bench_gds.py
+    # --emulate): the runtime then reports "emulated" and nothing is saved.
+    env['ROCEPOOL_DEV_EMU']='1' if not a.lib or os.environ.get('ROCEPOOL_DEV_EMU')=='1' else '0'
     if not a.lib:
         for k in ('ROCEPOOL_PREFIX','ROCEPOOL_MDTS','ROCEPOOL_OSTS','LD_PRELOAD'):
             env.pop(k,None)
-    info=dict(path=a.source,osts=a.osts,ost=a.ost,region=a.region,
+    info=dict(path=a.source,cold=a.cold,osts=a.osts,ost=a.ost,region=a.region,
               forced_bounce=env.get('ROCEPOOL_GDS_BOUNCE','0'),host=platform.node(),kernel=platform.release(),hardware=a.hardware or 'emulated',
               lib=digest(lib.read_bytes()),bench=digest(Path('bench').read_bytes()),
               file=str(a.file.resolve()),mib=a.mib,passes=a.passes,soak=a.soak,

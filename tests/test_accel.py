@@ -35,6 +35,30 @@ class AccelTests(unittest.TestCase):
             self.assertIn(line, out)
         self.assertRegex(out, r"Ran \d+ tests in [\d.]+s\s+OK")
 
+        # --cold (RPACC_COLD=1): the file's pages are dropped before every
+        # timed pass, so the pass reads the storage device; disk_bytes says
+        # how much of it did. Hot, nothing comes from the device.
+        import json
+        accel = os.path.join(native, "accel")
+        data = os.path.join(tmp, "data.bin")
+        with open(data, "wb") as f:
+            f.write(os.urandom(32 << 20))
+            f.flush()
+            os.fsync(f.fileno())
+        fstype = subprocess.run(["stat", "-f", "-c", "%T", tmp], capture_output=True, text=True).stdout.strip()
+        rows = {}
+        for cold in ("0", "1"):
+            r = subprocess.run(["./bench", "./emu.so", data, "3", "32", "4", "64", "8", "262144", "4", "4", "8", "0", "1", "2"],
+                               cwd=accel, env=dict(env, RPACC_SOURCE="file", RPACC_COLD=cold, ROCEPOOL_DEV_EMU="1"),
+                               capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            rows[cold] = json.loads(r.stdout)
+            self.assertTrue(rows[cold]["verified"])
+            self.assertEqual(rows[cold]["cold"], int(cold))
+        self.assertEqual(rows["0"]["disk_bytes"], 0, rows["0"])  # just written and read: all of it cached
+        if fstype in ("ext2/ext3", "xfs", "btrfs"):  # a file system on a block device (not tmpfs, overlay, ...)
+            self.assertGreaterEqual(rows["1"]["disk_bytes"], 0.9 * rows["1"]["bytes"], rows["1"])
+
     def test_emulation_build_stops_when_the_vendor_load_line_moves(self):
         """emu.so removes rocepool_cufile.c's load of the vendor libraries
         from the text; if that line changes, the build must fail, not

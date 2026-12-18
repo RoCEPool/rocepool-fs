@@ -69,6 +69,8 @@ What a measurement covers:
 
 - Each run reads the first `--mib` of the file on its own. The reference data is read first, so this is the hot path.
 - Every pass first writes the complement of the data, and compares byte by byte after the timed part.
+- `--cold` (file path): the file's pages are dropped from the page cache before every timed pass, so the pass reads the storage device instead of memory. `disk_bytes` in each sample is what the kernel says the process fetched from storage inside the timed parts.
+- A file on rocepool: one untimed read of every request comes first, because the library's client connects and starts its I/O threads on first use and keeps a pool of connections that grows with the number of concurrent callers. Those are reported (`client_fds`, `fd_growth`, `thread_growth`), not treated as a leak. `tools/bench_gds.py --accel` runs the scan over its benchmark file on rocepool, NIC straight into GPU memory and through host memory.
 - Timing covers submission, waiting and collecting events. It excludes registration, starting the persistent pool, writing the complement and the comparison.
 - Reserve about twice the data size in host memory and at least once the data size in device memory (rounded up to buffer pieces).
 - CUDA can be measured only with the real library. `direct`/`bounce`/`posix` are increments of the library's own counters; a vendor's forwarding path may not be counted, so they do not show SSD or RDMA link rates.

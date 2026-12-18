@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -41,6 +42,18 @@ int main(int argc,char** argv) try {
     std::string source=getenv("RPACC_SOURCE")?getenv("RPACC_SOURCE"):"file";
     bool remote=source=="ga", local=source=="local";
     check(remote || local || source=="file","source");
+    // RPACC_COLD=1 (file source): before every timed pass the file's pages are
+    // dropped from the page cache, so the pass reads the storage device and
+    // not memory. disk_bytes in the result is what the kernel says this
+    // process fetched from storage inside the timed parts: the proof.
+    bool cold=getenv("RPACC_COLD") && std::string(getenv("RPACC_COLD"))=="1";
+    check(!cold || source=="file","cold reads are for the file source");
+    auto storage_bytes=[]{
+        std::ifstream f("/proc/self/io"); std::string k; unsigned long long v=0;
+        while(f>>k>>v) if(k=="read_bytes:") return v;
+        return 0ull;
+    };
+    unsigned long long disk_bytes=0;
     std::unique_ptr<DramPool> dram;
     if(remote || local) dram.reset(new DramPool(lib));
     std::string rt=dram?dram->runtime():sym<const char*(*)()>(lib,"rp_cufile_runtime")();
@@ -103,6 +116,26 @@ int main(int argc,char** argv) try {
         if(dram){dram->stats(*a,*b,local_bytes);*c=0;}
         else sym<void(*)(uint64_t*,uint64_t*,uint64_t*)>(lib,"rp_cufile_stats")(a,b,c);
     };
+    // File source: one untimed read of every request first. A file on
+    // rocepool makes the library's client connect to each server it reads
+    // from and start its I/O threads, and those stay for the life of the
+    // process; made here, they are part of the baselines below instead of
+    // being reported as a leak ("thread delta 5 fd delta 15" on the first
+    // run against real rocepool servers).
+    int client_fds=0;
+    if(!dram){
+        int before=count_dir("/proc/self/fd");
+        for(auto& r:req) check(!execute(io,r,Clock::now()).error,"warm-up read");
+        client_fds=count_dir("/proc/self/fd")-before;
+    }
+    // A client behind the file keeps a pool of connections that grows with
+    // the number of concurrent callers (12 threads and 36 descriptors more
+    // with 4 workers than with one): not a leak, and not something this
+    // program can predict. With such a client the counts are reported
+    // (client_fds, fd_growth, thread_growth: after the first pass against
+    // the end) instead of being required to return to the start.
+    bool pooled=client_fds>0;
+    int pass0_fds=0,pass0_threads=0;
     uint64_t d,b,p,d0,b0,p0;
     stats(&d0,&b0,&p0);
     int threads=remote?before_threads:count_dir("/proc/self/task");
@@ -122,6 +155,8 @@ int main(int argc,char** argv) try {
             check(!e.error && !seen.at(e.req.id)++,"IO or duplicate");
             if(lat.size()<1000000) lat.push_back(us(e.ended-e.submitted));
         };
+        if(cold) check(!posix_fadvise(fd,0,0,POSIX_FADV_DONTNEED),"drop the file's cached pages");
+        auto disk0=storage_bytes();
         auto c=clock();
         auto start=Clock::now();
         if(!mode){
@@ -159,12 +194,15 @@ int main(int argc,char** argv) try {
         }
         elapsed+=us(Clock::now()-start);
         cpu+=double(clock()-c)*1e6/CLOCKS_PER_SEC;
+        disk_bytes+=storage_bytes()-disk0;
         for(auto& r:req) transfer(copy.data()+r.file_offset,(char*)r.base+r.buffer_offset,block,false);
         check(copy==reference,"data mismatch");
-        if(!pass) livefds=count_dir("/proc/self/fd");
-        if(!remote) check(count_dir("/proc/self/fd")==livefds,"fd drift");
+        if(!pass){ livefds=pass0_fds=count_dir("/proc/self/fd"); pass0_threads=count_dir("/proc/self/task"); }
+        if(!remote && !pooled) check(count_dir("/proc/self/fd")==livefds,"fd drift");
     }
     pool.reset();
+    int fd_growth=pooled?count_dir("/proc/self/fd")-pass0_fds:0;
+    int thread_growth=pooled?count_dir("/proc/self/task")-pass0_threads:0;
     stats(&d,&b,&p);
     if(dram) check(d-d0+b-b0+local_bytes==total*passes,"path accounting");
     dram.reset();
@@ -177,9 +215,9 @@ int main(int argc,char** argv) try {
         }
     }
     for(int i=0;i<100 && count_dir("/proc/self/task")!=threads;i++) usleep(1000);
-    int dt=count_dir("/proc/self/task")-threads,df=count_dir("/proc/self/fd")-initial;
-    if(dt || df) std::cerr<<"thread delta "<<dt<<" fd delta "<<df<<std::endl;
-    check(!dt && !df,"resources");
+    int dt=count_dir("/proc/self/task")-threads,df=count_dir("/proc/self/fd")-initial-client_fds;
+    if(!pooled && (dt || df)) std::cerr<<"thread delta "<<dt<<" fd delta "<<df<<std::endl;
+    check(pooled || (!dt && !df),"resources");
     if(source=="file") sym<void(*)(void*)>(lib,"cuFileHandleDeregister")(fh);
     close(fd);
     if(source=="file") check(!sym<Status(*)()>(lib,"cuFileDriverClose")().err,"close");
@@ -191,6 +229,8 @@ int main(int argc,char** argv) try {
     auto pct=[&](int i){return lat[(lat.size()*i+99)/100-1];};
     std::cout<<"{\"runtime\":\""<<runtime()<<"\",\"bytes\":"<<total*passes
         <<",\"source\":\""<<source<<"\",\"local_bytes\":"<<local_bytes
+        <<",\"client_fds\":"<<client_fds<<",\"fd_growth\":"<<fd_growth<<",\"thread_growth\":"<<thread_growth
+        <<",\"cold\":"<<(cold?1:0)<<",\"disk_bytes\":"<<disk_bytes
         <<",\"direct\":"<<d-d0<<",\"bounce\":"<<b-b0<<",\"posix\":"<<p-p0
         <<",\"GBs\":"<<total*passes/elapsed/1000<<",\"cpu_pct\":"<<100*cpu/elapsed
         <<",\"p50_us\":"<<pct(50)<<",\"p95_us\":"<<pct(95)<<",\"p99_us\":"<<pct(99)

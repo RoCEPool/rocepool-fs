@@ -135,6 +135,46 @@ def build_probe(cufile_dir: str, out_dir: str) -> str:
     return out
 
 
+ACCEL = os.path.join(ROOT, "roce", "native", "accel")
+
+
+def accel_scan(topo, env: dict, lib: str, mib: int, tmp: str, label: str, extra: dict, inv: dict, emulate: bool) -> dict:
+    """roce/native/accel's scan (R0 synchronous cuFile calls ... R5 its
+    candidate against R0 in alternating processes, R6 a soak) over the
+    benchmark's file on rocepool, read into GPU memory through the same
+    cuFile library. Returns its summary and every sample; `direct` /
+    `bounce` in a sample are the library's own counters (NIC straight into
+    GPU memory / through host memory)."""
+    row: dict = {"case": label, "mib": mib}
+    b = subprocess.run(["make", "-C", ACCEL, "bench"], capture_output=True, text=True)
+    if b.returncode:
+        return dict(row, error="building accel/bench: " + (b.stdout + b.stderr)[-600:])
+    gpu = (inv["gpus"][0].get("uuid") or inv["gpus"][0].get("name") or "gpu") if inv.get("gpus") else "emulated"
+    res = os.path.join(tmp, f"accel_{label}")
+    cmd = [sys.executable, "scan.py", "/rocepool-gds/bench.bin", "--lib", lib, "--hardware",
+           f"{gpu}-{os.environ.get('ROCEPOOL_INSTANCE_TYPE', 'host')}-rocepool-{label}".replace(" ", "_"),
+           "--mib", str(mib - mib % 16), "--passes", "3", "--rounds", "5", "--soak", "30" if emulate else "100",
+           "--timeout", "1800", "--out", res]
+    r = subprocess.run(topo.launch["A"].cmd(["sh", "-c", f"cd {ACCEL} && exec " + " ".join(cmd)]),
+                       env=dict(env, **extra), capture_output=True, text=True, timeout=7200)
+    found = glob.glob(os.path.join(res, "*", "*", "summary.json"))
+    if not found:  # what the failing measurement itself said is the last line of the run's raw.jsonl
+        raw = glob.glob(os.path.join(res, "*", "*", "raw.jsonl"))
+        last = ""
+        if raw:
+            with open(raw[0]) as f:
+                last = f.read().strip().splitlines()[-1][-900:]
+        return dict(row, error=(last + " | " + (r.stdout + r.stderr)[-500:]))
+    with open(found[0]) as f:
+        row["summary"] = json.load(f)
+    with open(os.path.join(os.path.dirname(found[0]), "samples.csv")) as f:
+        row["samples_csv"] = f.read()
+    s = row["summary"]
+    print(json.dumps({"case": f"accel_{label}", "status": s.get("status"), "x_sync": s.get("median_ratio"),
+                      "cv": s.get("cv"), "candidate": s.get("candidate")}), flush=True)
+    return row
+
+
 def parse_probe(out: str) -> dict:
     res: dict = {}
     for line in out.splitlines():
@@ -200,6 +240,11 @@ def bench(args, inv: dict) -> dict:
 
         one("direct", {}, [0])
         one("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}, [0])
+        if args.accel:  # the same file through roce/native/accel: synchronous calls against its engine
+            lib = os.path.join(os.path.dirname(cufile_dir), "librocepool_cufile.so")
+            out["accel"] = [accel_scan(topo, dict(cenv, LD_PRELOAD=icp), lib, min(args.size_mib, 512), tmp, label, extra,
+                                       inv, args.emulate)
+                            for label, extra in (("direct", {}), ("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}))]
         if ngpu > 1:
             one("direct_all_gpus", {}, list(range(ngpu)))
     finally:
@@ -241,6 +286,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--inventory", action="store_true", help="only the GPU / NIC inventory (JSON on stdout)")
     ap.add_argument("--emulate", action="store_true", help="no GPU: benchmark the emulated device")
+    ap.add_argument("--accel", action="store_true",
+                    help="also roce/native/accel's scan over the same file: synchronous cuFile calls against its engine")
     ap.add_argument("--size-mib", type=int, default=1024)
     ap.add_argument("--iters", type=int, default=3)
     ap.add_argument("--osts", type=int, default=4)

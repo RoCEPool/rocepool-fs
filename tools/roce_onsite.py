@@ -1011,7 +1011,8 @@ def gds_step(args, env: dict, topo_file: str, step) -> None:
     begin("gds", "GPUs and GPUDirect Storage streaming into GPU memory")
     out = os.path.join(ROOT, "onsite_gds.json")
     r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "bench_gds.py"), "--report", out,
-                        "--size-mib", "1024" if args.bench == "quick" else "4096"],
+                        "--size-mib", "1024" if args.bench in ("quick", "gds") else "4096"]
+                       + (["--accel"] if args.bench == "gds" else []),
                        capture_output=True, text=True, env=dict(env, ROCEPOOL_TOPOLOGY=topo_file), timeout=7200)
     try:
         with open(out) as f:
@@ -1064,7 +1065,7 @@ def main() -> int:
     ap.add_argument("--peers", help="N-host run: user@host=roce_ip,user@host=roce_ip,... (every server but this "
                                     "one); the two-host steps use the first of them")
     ap.add_argument("--remote-dir", default="/tmp/rocepool_onsite")
-    ap.add_argument("--bench", choices=("quick", "full", "none", "writes", "layouts"), default="quick",
+    ap.add_argument("--bench", choices=("quick", "full", "none", "writes", "layouts", "gds"), default="quick",
                     help="writes: only IOR's two write phases across the hosts (30 s each), once per bulk-transfer "
                          "spin in ROCEPOOL_WRITE_PROBE_SPINS (default 0,200,1000) -- a targeted measurement; "
                          "layouts: one IO500 per layout in ROCEPOOL_LAYOUTS (e.g. 6c,4c,4+2,2+2: converged vs "
@@ -1250,6 +1251,9 @@ def main() -> int:
         return finish(1)
 
     # 6. bench -----------------------------------------------------------------
+    if args.bench == "gds":  # only the stream into GPU memory (and accel's scan over it): no ladder, IOR, IO500
+        gds_step(args, env, topo_file, step)
+        return finish(0)
     if args.bench not in ("none", "writes", "layouts"):
         ladder = "1,10,50,100" if args.bench == "quick" else "1,10,50,100,200,500"
         out = os.path.join(ROOT, "onsite_stress.json")
