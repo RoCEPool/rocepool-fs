@@ -181,6 +181,8 @@ def parse_probe(out: str) -> dict:
         f = line.split()
         if f[:1] == ["BENCH"]:
             res.update(bytes=int(f[1]), seconds=float(f[2]), gbps=float(f[3]))
+        elif f[:1] == ["WHY"]:  # the library's own reason when a read went through host memory
+            res["why"] = " ".join(f[1:])
         elif f[:1] == ["STATS"]:
             res.update(direct_bytes=int(f[1]), bounced_bytes=int(f[2]), posix_bytes=int(f[3]), runtime=f[4])
     return res
@@ -229,7 +231,8 @@ def bench(args, inv: dict) -> dict:
             wall = time.monotonic() - t0
             rows = [parse_probe(o) for o in outs]
             bad = [o[-600:] for p, o, r in zip(procs, outs, rows) if p.returncode or "gbps" not in r]
-            row = {"case": label, "gpus": gpus, "per_gpu": rows,
+            row = {"case": label, "gpus": gpus, "per_gpu": rows, "env": extra,
+                   "why_not_direct": next((r["why"] for r in rows if r.get("why") and not r.get("direct_bytes")), ""),
                    "gbps": round(sum(r.get("bytes", 0) for r in rows) / wall / 1e9, 3) if not bad else 0.0,
                    "direct_bytes": sum(r.get("direct_bytes", 0) for r in rows),
                    "bounced_bytes": sum(r.get("bounced_bytes", 0) for r in rows)}
@@ -238,13 +241,22 @@ def bench(args, inv: dict) -> dict:
             out["results"].append(row)
             print(json.dumps({k: v for k, v in row.items() if k != "per_gpu"}), flush=True)
 
-        one("direct", {}, [0])
+        # libfabric (EFA): an endpoint takes GPU memory only when opened with
+        # FI_HMEM (ROCE_OFI_HMEM=1), which nothing set -- on 2 x g6e.8xlarge
+        # the "direct" case went through host memory, every byte
+        # (gh-50297082070). Asked for here, for the reading process only: if
+        # the provider refuses, that case fails with its reason and the
+        # others still run.
+        hmem = {"ROCE_OFI_HMEM": "1"} if env.get("ROCE_BACKEND") == "ofi" and not args.emulate else {}
+        one("direct", hmem, [0])
+        if hmem and not (out["results"][-1].get("direct_bytes") and not out["results"][-1].get("error")):
+            one("direct_without_hmem", {}, [0])
         one("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}, [0])
         if args.accel:  # the same file through roce/native/accel: synchronous calls against its engine
             lib = os.path.join(os.path.dirname(cufile_dir), "librocepool_cufile.so")
             out["accel"] = [accel_scan(topo, dict(cenv, LD_PRELOAD=icp), lib, min(args.size_mib, 512), tmp, label, extra,
                                        inv, args.emulate)
-                            for label, extra in (("direct", {}), ("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}))]
+                            for label, extra in (("direct", hmem), ("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}))]
         if ngpu > 1:
             one("direct_all_gpus", {}, list(range(ngpu)))
     finally:
@@ -268,9 +280,15 @@ def summarize(rep: dict) -> tuple[str, str]:
     if not inv["gpus"] and not rep.get("emulated"):
         return "PASS", "no NVIDIA GPU on this host: nothing to stream into (GPUDirect path covered by tests/test_gds.py)"
     res = {r["case"]: r for r in rep.get("bench", {}).get("results", [])}
+    d, b = res.get("direct", {}), res.get("bounced", {})
+    if "error" in d and "direct_without_hmem" in res:  # the provider refused GPU memory: say so, keep the rest
+        note = "direct with FI_HMEM failed: " + d["error"][-300:]
+        d = dict(res["direct_without_hmem"])
+        res = {k: v for k, v in res.items() if k != "direct"}
+    else:
+        note = ""
     if any("error" in r for r in res.values()):
         return "FAIL", next(r["error"] for r in res.values() if "error" in r)[-400:]
-    d, b = res.get("direct", {}), res.get("bounced", {})
     line = (f"{len(inv['gpus'])} GPU(s) ({inv['gpus'][0]['name']}); dma-buf {'yes' if inv['dmabuf'] else 'no'}, "
             f"peermem {'yes' if inv['peermem'] else 'no'}; " if inv["gpus"] else "emulated device; ")
     line += f"direct {d.get('gbps', 0)} GB/s, via host memory {b.get('gbps', 0)} GB/s"
@@ -278,6 +296,10 @@ def summarize(rep: dict) -> tuple[str, str]:
         line += f", all GPUs {res['direct_all_gpus']['gbps']} GB/s"
     if inv["notes"] and inv["gpus"]:
         line += "; " + "; ".join(inv["notes"])
+    if d.get("why_not_direct"):
+        line += f"; not direct: {d['why_not_direct']}"
+    if note:
+        line += "; " + note
     direct_ok = d.get("direct_bytes", 0) > 0 and d.get("bounced_bytes", 1) == 0
     return ("PASS" if direct_ok else "WARN"), line
 
