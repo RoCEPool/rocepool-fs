@@ -17,5 +17,6 @@ echo "run.sh rc=$?"
 for f in onsite_report.json onsite_gds.json; do
     [ -f $f ] && { echo "RESULT $f: $(tr -d '\n' < $f)"; }
 done
+[ "${1:-}" = rocepool-only ] && exit 0   # aws_both.sh rocepool-only: only the first part
 echo "===== $(date -u +%T) 2/2 one host: local DRAM, file hot and cold"
 bash roce/native/accel/gpu_check.sh "${1:-512}"
