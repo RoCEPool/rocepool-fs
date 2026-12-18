@@ -1,0 +1,100 @@
+{
+  "when": "2026-12-18 14:31:33",
+  "inventory": {
+    "gpus": [
+      {
+        "index": 0,
+        "name": "NVIDIA L40S",
+        "bdf": "0000:36:00.0",
+        "mem_mib": 46068,
+        "numa": 0
+      }
+    ],
+    "driver": "620.70.10",
+    "open_kernel_modules": true,
+    "peermem": false,
+    "dmabuf": true,
+    "nics": {
+      "rdmap47s0": {
+        "bdf": "0000:2f:00.0",
+        "numa": 0,
+        "gpus": {
+          "0": "NODE"
+        }
+      }
+    },
+    "notes": []
+  },
+  "emulated": false,
+  "bench": {
+    "topology": "real RoCE: 172.31.12.100 (this host) <-> 172.31.2.44 (root@172.31.2.44)",
+    "file_mib": 1024,
+    "iters": 3,
+    "osts": 4,
+    "results": [
+      {
+        "case": "direct",
+        "gpus": [
+          0
+        ],
+        "per_gpu": [
+          {}
+        ],
+        "env": {
+          "ROCE_OFI_HMEM": "1"
+        },
+        "why_not_direct": "",
+        "gbps": 0.0,
+        "direct_bytes": 0,
+        "bounced_bytes": 0,
+        "error": "00:19951: Cannot assign requested address\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nrocepool: connect 172.31.2.44:19952: connect 172.31.2.44:19952: Cannot assign requested address\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\nFAIL /root/rocepool/tests/fakes/gds_probe.c:256 r == (ssize_t)len\n"
+      },
+      {
+        "case": "direct_without_hmem",
+        "gpus": [
+          0
+        ],
+        "per_gpu": [
+          {}
+        ],
+        "env": {},
+        "why_not_direct": "",
+        "gbps": 0.0,
+        "direct_bytes": 0,
+        "bounced_bytes": 0,
+        "error": "00:19951: Cannot assign requested address\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nFAIL /root/rocepool/tests/fakes/gds_probe.c:256 r == (ssize_t)len\n"
+      },
+      {
+        "case": "bounced",
+        "gpus": [
+          0
+        ],
+        "per_gpu": [
+          {}
+        ],
+        "env": {
+          "ROCEPOOL_GDS_BOUNCE": "1"
+        },
+        "why_not_direct": "",
+        "gbps": 0.0,
+        "direct_bytes": 0,
+        "bounced_bytes": 0,
+        "error": "9954: Cannot assign requested address\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nFAIL /root/rocepool/tests/fakes/gds_probe.c:256 r == (ssize_t)len\n"
+      }
+    ],
+    "accel": [
+      {
+        "case": "direct",
+        "mib": 512,
+        "error": "connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19952: connect 172.31.2.44:19952: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19952: connect 172.31.2.44:19952: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19952: connect 172.31.2.44:19952: Cannot assign requested address\\ndataset too short\\n\"} | ure('R'+str(i),i,BASE)\n  File \"/root/rocepool/roce/native/accel/scan.py\", line 129, in measure\n    proc.check_returncode()\n  File \"/usr/lib/python3.12/subprocess.py\", line 502, in check_returncode\n    raise CalledProcessError(self.returncode, self.args, self.stdout,\nsubprocess.CalledProcessError: Command '['./bench', '/root/rocepool/roce/native/librocepool_cufile.so', '/rocepool-gds/bench.bin', '0', '512', '4', '64', '8', '262144', '4', '4', '8', '0', '1', '3']' returned non-zero exit status 1.\n"
+      },
+      {
+        "case": "bounced",
+        "mib": 512,
+        "error": "ect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19952: connect 172.31.2.44:19952: Cannot assign requested address\\nrocepool: connect 172.31.12.100:19951: connect 172.31.12.100:19951: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\\nrocepool: connect 172.31.2.44:19952: connect 172.31.2.44:19952: Cannot assign requested address\\ndataset too short\\n\"} | ure('R'+str(i),i,BASE)\n  File \"/root/rocepool/roce/native/accel/scan.py\", line 129, in measure\n    proc.check_returncode()\n  File \"/usr/lib/python3.12/subprocess.py\", line 502, in check_returncode\n    raise CalledProcessError(self.returncode, self.args, self.stdout,\nsubprocess.CalledProcessError: Command '['./bench', '/root/rocepool/roce/native/librocepool_cufile.so', '/rocepool-gds/bench.bin', '0', '512', '4', '64', '8', '262144', '4', '4', '8', '0', '1', '3']' returned non-zero exit status 1.\n"
+      }
+    ]
+  },
+  "status": "FAIL",
+  "summary": "9954: Cannot assign requested address\nrocepool: connect 172.31.2.44:19954: connect 172.31.2.44:19954: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nrocepool: connect 172.31.12.100:19953: connect 172.31.12.100:19953: Cannot assign requested address\nFAIL /root/rocepool/tests/fakes/gds_probe.c:256 r == (ssize_t)len\n"
+}
