@@ -1,0 +1,55 @@
+{
+  "run_id": "gh-50297082070",
+  "region": "us-east-2",
+  "mode": "gpu",
+  "type": "g6e.8xlarge",
+  "nodes": 2,
+  "facts": {
+    "arch": "amd64",
+    "efa": true,
+    "vcpus": 32,
+    "mem_mib": 262144,
+    "network": "25 Gigabit",
+    "nvme": 900,
+    "network_cards": 1,
+    "efa_max": 1,
+    "gpus": [
+      {
+        "name": "NVIDIA L40S",
+        "count": 1,
+        "memory_mib": 45776
+      }
+    ],
+    "baseline_gbps": 25.0,
+    "peak_gbps": 25.0
+  },
+  "efa": true,
+  "ami": "ami-09b17db831bac418d",
+  "ami_name": "/aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-ubuntu-24.04/latest/ami-id",
+  "vpc": "vpc-0599fd0abc5040937",
+  "az": "us-east-2a",
+  "subnet": "subnet-099d60c7e4b358f02",
+  "key": null,
+  "sg": null,
+  "pg": null,
+  "instances": [],
+  "placement_group_used": true,
+  "roles": {
+    "i-084f5f6d9a98c631a": "storage",
+    "i-03b90a3e22bf8c5d4": "storage"
+  },
+  "poweroff_at": 1797603019.908072,
+  "hosts": [
+    {
+      "public": "3.145.40.196",
+      "private": "172.31.5.255"
+    },
+    {
+      "public": "13.184.46.160",
+      "private": "172.31.9.217"
+    }
+  ],
+  "gpu_hosts": [],
+  "setup": true,
+  "down": true
+}
