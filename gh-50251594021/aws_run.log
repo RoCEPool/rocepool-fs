@@ -1,0 +1,26 @@
+[aws 07:52:15] account 243478201880 as arn:aws:iam::243478201880:user/rocepool-ci, region us-east-2
+[aws 07:52:16] 1 x g6e.2xlarge: 8 vCPU, 64 GiB, Up to 20 Gigabit, NVMe 450 GB, EFA no
+[aws 07:52:16] gpu hosts without EFA (TCP between them)
+[aws 07:52:17] vCPU quota 64 >= 8 needed (instances already running count against it too)
+[aws 07:52:18] AMI: base-oss-nvidia-driver-gpu-ubuntu-24.04 (ami-09b17db831bac418d)
+[aws 07:52:30] launched i-0bbb1bbfa603f3e43
+[aws 07:52:48] running: 3.145.158.177 (172.31.12.74)
+[aws 07:53:47] 3.145.158.177: ready (gpu)
+[aws 07:53:54] command started on 3.145.158.177 (1 hosts); following its progress
+  | ===== 07:53:54 host facts
+  | ===== 07:53:54 packages
+  | ===== 07:53:54 emulation regression (make check)
+  | ===== 07:54:04 build for real hardware
+  | ===== 07:54:09 data: 512 MiB
+  | ===== 07:54:11 local DRAM -> GPU, scan 1
+[aws 07:56:37] progress written back: aws_run.out
+  | ===== 07:56:46 local DRAM -> GPU, scan 2
+[aws 07:59:20] progress written back: aws_run.out
+  | ===== 07:59:20 file -> GPU (cuFile library, a file on this host's disk), scan 1
+[aws 08:02:03] progress written back: aws_run.out
+  | ===== 08:01:47 file -> GPU (cuFile library, a file on this host's disk), scan 2
+  | ===== 08:04:14 done
+[aws 08:04:55] reports in aws_runs/gh-50251594021/: aws_run.out, host0_kernel.txt
+[aws 08:04:55] run.sh exit code 0
+[aws 08:04:56] terminating i-0bbb1bbfa603f3e43
+[aws 08:11:20] all resources released
