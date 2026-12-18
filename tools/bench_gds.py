@@ -23,6 +23,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -230,7 +231,9 @@ def bench(args, inv: dict) -> dict:
             outs = [p.communicate(timeout=3600)[0] for p in procs]
             wall = time.monotonic() - t0
             rows = [parse_probe(o) for o in outs]
-            bad = [o[-600:] for p, o, r in zip(procs, outs, rows) if p.returncode or "gbps" not in r]
+            # the first lines are the cause, the last ones the state it ended in: both
+            bad = [(o if len(o) <= 2400 else o[:1600] + "\n[...]\n" + o[-700:])
+                   for p, o, r in zip(procs, outs, rows) if p.returncode or "gbps" not in r]
             row = {"case": label, "gpus": gpus, "per_gpu": rows, "env": extra,
                    "why_not_direct": next((r["why"] for r in rows if r.get("why") and not r.get("direct_bytes")), ""),
                    "gbps": round(sum(r.get("bytes", 0) for r in rows) / wall / 1e9, 3) if not bad else 0.0,
@@ -241,22 +244,32 @@ def bench(args, inv: dict) -> dict:
             out["results"].append(row)
             print(json.dumps({k: v for k, v in row.items() if k != "per_gpu"}), flush=True)
 
-        # libfabric (EFA): an endpoint takes GPU memory only when opened with
-        # FI_HMEM (ROCE_OFI_HMEM=1), which nothing set -- on 2 x g6e.8xlarge
-        # the "direct" case went through host memory, every byte
-        # (gh-50297082070). Asked for here, for the reading process only: if
-        # the provider refuses, that case fails with its reason and the
-        # others still run.
-        hmem = {"ROCE_OFI_HMEM": "1"} if env.get("ROCE_BACKEND") == "ofi" and not args.emulate else {}
-        one("direct", hmem, [0])
-        if hmem and not (out["results"][-1].get("direct_bytes") and not out["results"][-1].get("error")):
-            one("direct_without_hmem", {}, [0])
+        one("direct", {}, [0])
         one("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}, [0])
         if args.accel:  # the same file through roce/native/accel: synchronous calls against its engine
             lib = os.path.join(os.path.dirname(cufile_dir), "librocepool_cufile.so")
             out["accel"] = [accel_scan(topo, dict(cenv, LD_PRELOAD=icp), lib, min(args.size_mib, 512), tmp, label, extra,
                                        inv, args.emulate)
-                            for label, extra in (("direct", hmem), ("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}))]
+                            for label, extra in (("direct", {}), ("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}))]
+        # libfabric (EFA): an endpoint takes GPU memory only when opened with
+        # FI_HMEM (ROCE_OFI_HMEM=1), which nothing sets, so "direct" above
+        # goes through host memory there, every byte (gh-50297082070). Tried
+        # here, LAST and for the reading process only: the one attempt so far
+        # (gh-50315217840) left every case after it failing to connect
+        # ("Cannot assign requested address"), its own first error lost.
+        # First what the provider itself says it offers.
+        if env.get("ROCE_BACKEND") == "ofi" and not args.emulate:
+            prov = env.get("ROCE_OFI_PROVIDER", "efa")
+            fi = shutil.which("fi_info") or next((p for p in glob.glob("/opt/amazon/efa/bin/fi_info")), None)
+            if fi:
+                q = subprocess.run([fi, "-p", prov, "-t", "FI_EP_RDM", "-c", "FI_HMEM"], capture_output=True, text=True)
+                out["provider_hmem"] = {"cmd": f"fi_info -p {prov} -t FI_EP_RDM -c FI_HMEM", "rc": q.returncode,
+                                        "output": (q.stdout + q.stderr)[:1500]}
+                print(json.dumps({"case": "provider_hmem", "rc": q.returncode, "output": (q.stdout + q.stderr)[:300]}), flush=True)
+            one("direct_hmem", {"ROCE_OFI_HMEM": "1"}, [0])
+            if args.accel and out["results"][-1].get("direct_bytes") and "error" not in out["results"][-1]:
+                out["accel"].append(accel_scan(topo, dict(cenv, LD_PRELOAD=icp), lib, min(args.size_mib, 512), tmp,
+                                               "direct_hmem", {"ROCE_OFI_HMEM": "1"}, inv, args.emulate))
         if ngpu > 1:
             one("direct_all_gpus", {}, list(range(ngpu)))
     finally:
@@ -280,13 +293,15 @@ def summarize(rep: dict) -> tuple[str, str]:
     if not inv["gpus"] and not rep.get("emulated"):
         return "PASS", "no NVIDIA GPU on this host: nothing to stream into (GPUDirect path covered by tests/test_gds.py)"
     res = {r["case"]: r for r in rep.get("bench", {}).get("results", [])}
+    h = res.pop("direct_hmem", None)  # the attempt with FI_HMEM: reported, never the step's failure
     d, b = res.get("direct", {}), res.get("bounced", {})
-    if "error" in d and "direct_without_hmem" in res:  # the provider refused GPU memory: say so, keep the rest
-        note = "direct with FI_HMEM failed: " + d["error"][-300:]
-        d = dict(res["direct_without_hmem"])
-        res = {k: v for k, v in res.items() if k != "direct"}
-    else:
-        note = ""
+    note = ""
+    if h is not None:
+        if h.get("direct_bytes") and "error" not in h:
+            note = f"with FI_HMEM (ROCE_OFI_HMEM=1): {h.get('gbps', 0)} GB/s, NIC straight into GPU memory"
+            d = h
+        else:
+            note = "with FI_HMEM (ROCE_OFI_HMEM=1) not direct: " + (h.get("error") or h.get("why_not_direct") or "?")[:400]
     if any("error" in r for r in res.values()):
         return "FAIL", next(r["error"] for r in res.values() if "error" in r)[-400:]
     line = (f"{len(inv['gpus'])} GPU(s) ({inv['gpus'][0]['name']}); dma-buf {'yes' if inv['dmabuf'] else 'no'}, "
