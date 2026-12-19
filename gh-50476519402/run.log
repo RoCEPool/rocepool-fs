@@ -1,0 +1,29 @@
+== rocepool 20261017a run Sat Dec 19 10:34:33 UTC 2026 ==
+== 1/4 依赖
+== 2/4 编译 + 自检
+   模拟器版库、FUSE 客户端、拦截库、KV 库：已编译
+== 集群节点：root 免密登录、主机名
+   本机：<this host>；其余 1 台
+   节点就绪：root@172.31.30.30=172.31.30.30
+== 3/4 运行
+   节点：本机 + root@172.31.30.30=172.31.30.30
+   网卡：RoCE -> verbs 传输后端
+[PASS]   kernel   7.0.0-1021-aws: fork() is safe with registered memory
+[PASS]   memlock  locked-memory limit 126974 MiB >= 2560 MiB needed
+[PASS]   power    governor n/a, no deep idle states enabled
+[PASS]   device   2 AWS EFA device(s): rdmap0s26, rdmap0s27 -- the ofi (libfabric) transport backend
+[PASS]   ip       172.31.24.218: the bootstrap/control address (data goes over rdmap0s26)
+[PASS]   libfabric libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)
+[PASS]   rdma_read hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU
+[PASS]   lossless EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure
+[PASS]   tuning   64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)
+[PASS] preflight  rdmap0s26 port None (None) ip 172.31.24.218; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 64 deep idle states (exit latency > 20 us) (until reboot)']
+[ ... ] peers      checking root@172.31.30.30 (SSH, root, RoCE IP, hostname)
+[PASS] peers      local: ip-172-31-24-218 172.31.24.218; root@172.31.30.30: ip-172-31-30-30 172.31.30.30
+[PASS] build      [build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+[FAIL] transport  roce.roce_transport.RoCENotAvailable: fi_enable: Cannot allocate memory (-12)
+
+verdict: FAIL   report: onsite_report.json
+== 4/4 完成（rc=1）：onsite_report.json 
+   note: no configuration results (see the config-* steps in onsite_report.json)
+== 结果包：/root/rocepool/rocepool-results-ip-172-31-24-218-20261219-103618.tar.gz（把这个文件发回来即可）
