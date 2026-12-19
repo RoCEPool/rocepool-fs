@@ -1,0 +1,125 @@
+{
+  "started": "2026-12-19 11:02:05",
+  "steps": {
+    "preflight": {
+      "status": "PASS",
+      "detail": "rdmap0s26 port None (None) ip 172.31.30.220; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 64 deep idle states (exit latency > 20 us) (until reboot)']",
+      "preflight": {
+        "verdict": "PASS",
+        "ip": "172.31.30.220",
+        "device": "rdmap0s26",
+        "kind": "efa",
+        "backend": "ofi",
+        "port": null,
+        "netdev": null,
+        "checks": [
+          {
+            "check": "kernel",
+            "status": "PASS",
+            "detail": "7.0.0-1021-aws: fork() is safe with registered memory"
+          },
+          {
+            "check": "memlock",
+            "status": "PASS",
+            "detail": "locked-memory limit 126974 MiB >= 2560 MiB needed",
+            "needed_bytes": 2684354560
+          },
+          {
+            "check": "power",
+            "status": "PASS",
+            "detail": "governor n/a, no deep idle states enabled"
+          },
+          {
+            "check": "device",
+            "status": "PASS",
+            "detail": "2 AWS EFA device(s): rdmap0s26 (256 queue pairs), rdmap0s27 (256 queue pairs) -- the ofi (libfabric) transport backend",
+            "devices": [
+              {
+                "name": "rdmap0s26",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              },
+              {
+                "name": "rdmap0s27",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              }
+            ],
+            "efa_qp_by_device": {
+              "rdmap0s26": 256,
+              "rdmap0s27": 256
+            }
+          },
+          {
+            "check": "ip",
+            "status": "PASS",
+            "detail": "172.31.30.220: the bootstrap/control address (data goes over rdmap0s26)"
+          },
+          {
+            "check": "libfabric",
+            "status": "PASS",
+            "detail": "libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)"
+          },
+          {
+            "check": "rdma_read",
+            "status": "PASS",
+            "detail": "hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU"
+          },
+          {
+            "check": "lossless",
+            "status": "PASS",
+            "detail": "EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure"
+          },
+          {
+            "check": "tuning",
+            "status": "PASS",
+            "detail": "64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)"
+          }
+        ],
+        "env": {
+          "ROCE_BACKEND": "ofi",
+          "ROCE_OFI_PROVIDER": "efa",
+          "ROCE_POLL_SPIN_US": "20"
+        },
+        "fixes_applied": [
+          "disabled 64 deep idle states (exit latency > 20 us) (until reboot)"
+        ]
+      }
+    },
+    "peers": {
+      "status": "PASS",
+      "detail": "local: ip-172-31-30-220 172.31.30.220; root@172.31.28.123: ip-172-31-28-123 172.31.28.123",
+      "peers": {
+        "local": {
+          "hostname": "ip-172-31-30-220",
+          "ip": "172.31.30.220"
+        },
+        "root@172.31.28.123": {
+          "uid": "0",
+          "hostname": "ip-172-31-28-123",
+          "addresses": [
+            "127.0.0.1",
+            "172.31.28.123",
+            "172.31.31.255"
+          ],
+          "roce_ip": "172.31.28.123"
+        }
+      }
+    },
+    "build": {
+      "status": "PASS",
+      "detail": "[build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)"
+    },
+    "transport": {
+      "status": "FAIL",
+      "detail": "roce.roce_transport.RoCENotAvailable: fi_enable: Cannot allocate memory (-12) [File \"/root/rocepool/tests/fakes/native_scenario.py\", line 35, in py_ost]; server endpoints 16 of 16 wanted: 8 servers share 256 queue pairs"
+    }
+  },
+  "verdict": "FAIL"
+}
