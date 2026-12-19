@@ -1,0 +1,761 @@
+{
+ "runs": [
+  {
+   "config": "base",
+   "run": 1,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCEPOOL_WRITE_BATCH_KIB": "0"
+   },
+   "args": [],
+   "returncode": 0,
+   "wall_s": 817,
+   "report": "onsite_config_1_base.json",
+   "score": 81.112444,
+   "bw_gib_s": 8.295127,
+   "md_kiops": 793.14384,
+   "phases": {
+    "ior-easy-write": 9.021,
+    "mdtest-easy-write": 745.672,
+    "ior-hard-write": 1.588,
+    "mdtest-hard-write": 204.025,
+    "find": 3825.167,
+    "ior-easy-read": 17.594,
+    "mdtest-easy-stat": 812.407,
+    "ior-hard-read": 18.787,
+    "mdtest-hard-stat": 809.625,
+    "mdtest-easy-delete": 760.472,
+    "mdtest-hard-read": 736.434,
+    "mdtest-hard-delete": 730.564
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 71834782,
+     "mdt:2": 70037592,
+     "mdt:3": 54533,
+     "mdt:4": 70037403,
+     "mdt:6": 864,
+     "mdt:7": 17031360,
+     "mdt:8": 17031936,
+     "mdt:13": 28339,
+     "mdt:14": 384,
+     "ost:1": 811008,
+     "ost:3": 725884,
+     "ost:11": 3342022,
+     "ost:15": 37576014,
+     "ost:40": 780,
+     "ost:44": 114276
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 8,
+     "log.inflight_max": 8,
+     "log.prefill_bytes": 156833415168,
+     "log.calibration_records_s.append": 498465,
+     "log.calibration_records_s.direct": 594222,
+     "log.calibration_records_s.direct_4": 579912,
+     "log.records": 162268715,
+     "log.commits": 24594305,
+     "log.bytes": 157031125039,
+     "log.sync_ns": 1440169428852,
+     "log.append_failures": 0,
+     "log.replies_held": 21333818,
+     "mdt_async.early_replies": 140074563,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 64,
+     "transport.threads": 64,
+     "transport.reqs": 288720788,
+     "transport.queue_ns": 9212924933843,
+     "transport.busy_ns": 6603517880584,
+     "transport.reply_wait_ns": 135088542922,
+     "transport.async_replies": 287976435,
+     "transport.reply_ring_full": 30,
+     "transport.thread_ns": 50839725014770,
+     "transport.admit_ns": 26997047242,
+     "transport.send_ns": 1462658201939,
+     "transport.repost_ns": 826742958349,
+     "transport.ep_reqs_min": 32953788,
+     "transport.ep_reqs_max": 39529499,
+     "transport.pull_local_n": 405638,
+     "transport.pull_local_ns": 1053223185452,
+     "transport.pull_local_bytes": 425224455838,
+     "transport.pull_remote_n": 405638,
+     "transport.pull_remote_ns": 1248675592133,
+     "transport.pull_remote_bytes": 425224455790,
+     "transport.deferred_replies": 48679801,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 669599,
+     "transport.pool_registrations_refused": 1,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 104016,
+     "async_tier_reads": 27345983,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7041,
+     7041
+    ],
+    "huge_free_before": [
+     7041,
+     7041
+    ],
+    "huge_free_after": [
+     5097,
+     5313
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "now",
+   "run": 2,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024"
+   },
+   "args": [],
+   "returncode": 0,
+   "wall_s": 640,
+   "report": "onsite_config_2_now.json",
+   "score": 94.548689,
+   "bw_gib_s": 11.097784,
+   "md_kiops": 805.517101,
+   "phases": {
+    "ior-easy-write": 9.09,
+    "mdtest-easy-write": 733.877,
+    "ior-hard-write": 5.144,
+    "mdtest-hard-write": 281.923,
+    "find": 3319.874,
+    "ior-easy-read": 17.532,
+    "mdtest-easy-stat": 801.524,
+    "ior-hard-read": 18.505,
+    "mdtest-hard-stat": 800.147,
+    "mdtest-easy-delete": 753.383,
+    "mdtest-hard-read": 740.106,
+    "mdtest-hard-delete": 721.65
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 64750368,
+     "mdt:2": 45692360,
+     "mdt:3": 56936,
+     "mdt:4": 62982217,
+     "mdt:6": 288,
+     "mdt:8": 17290112,
+     "mdt:13": 19494,
+     "mdt:14": 127,
+     "mdt:15": 17289920,
+     "ost:1": 596992,
+     "ost:3": 597046,
+     "ost:11": 65,
+     "ost:15": 29122620,
+     "ost:40": 394874
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 8,
+     "log.inflight_max": 8,
+     "log.prefill_bytes": 134016401408,
+     "log.calibration_records_s.append": 504350,
+     "log.calibration_records_s.direct": 574150,
+     "log.calibration_records_s.direct_4": 579466,
+     "log.records": 134908372,
+     "log.commits": 20389274,
+     "log.bytes": 134528011744,
+     "log.sync_ns": 1088123315645,
+     "log.append_failures": 0,
+     "log.replies_held": 18413364,
+     "mdt_async.early_replies": 108674433,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 64,
+     "transport.threads": 64,
+     "transport.reqs": 238867941,
+     "transport.queue_ns": 8051715740194,
+     "transport.busy_ns": 6159710061878,
+     "transport.reply_wait_ns": 113929715350,
+     "transport.async_replies": 238254930,
+     "transport.reply_ring_full": 102,
+     "transport.thread_ns": 39617810022509,
+     "transport.admit_ns": 23190651798,
+     "transport.send_ns": 1228257711115,
+     "transport.repost_ns": 673785053583,
+     "transport.ep_reqs_min": 26379842,
+     "transport.ep_reqs_max": 33688314,
+     "transport.pull_local_n": 490421,
+     "transport.pull_local_ns": 1478585070241,
+     "transport.pull_local_bytes": 478909119828,
+     "transport.pull_remote_n": 490409,
+     "transport.pull_remote_ns": 1742181230162,
+     "transport.pull_remote_bytes": 478909441484,
+     "transport.deferred_replies": 40159665,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 552250,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 104016,
+     "async_tier_reads": 21746301,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7041,
+     7041
+    ],
+    "huge_free_before": [
+     7041,
+     7041
+    ],
+    "huge_free_after": [
+     5097,
+     5313
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "base",
+   "run": 3,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "0",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCEPOOL_WRITE_BATCH_KIB": "0"
+   },
+   "args": [],
+   "returncode": 0,
+   "wall_s": 599,
+   "report": "onsite_config_3_base.json",
+   "score": 81.0459,
+   "bw_gib_s": 8.300028,
+   "md_kiops": 791.375359,
+   "phases": {
+    "ior-easy-write": 9.09,
+    "mdtest-easy-write": 738.01,
+    "ior-hard-write": 1.584,
+    "mdtest-hard-write": 201.678,
+    "find": 3877.421,
+    "ior-easy-read": 17.783,
+    "mdtest-easy-stat": 806.171,
+    "ior-hard-read": 18.537,
+    "mdtest-hard-stat": 804.082,
+    "mdtest-easy-delete": 757.847,
+    "mdtest-hard-read": 746.269,
+    "mdtest-hard-delete": 727.098
+   },
+   "defer_create": false,
+   "agent": false,
+   "evidence": {
+    "defer_create": false,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 59961166,
+     "mdt:2": 58388936,
+     "mdt:3": 39422,
+     "mdt:4": 58388873,
+     "mdt:6": 288,
+     "mdt:7": 12450176,
+     "mdt:8": 12450368,
+     "mdt:13": 18648,
+     "mdt:14": 128,
+     "ost:1": 579584,
+     "ost:3": 579638,
+     "ost:11": 2387159,
+     "ost:15": 24257633,
+     "ost:40": 260
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 8,
+     "log.inflight_max": 8,
+     "log.prefill_bytes": 123178319872,
+     "log.calibration_records_s.append": 518643,
+     "log.calibration_records_s.direct": 598538,
+     "log.calibration_records_s.direct_4": 580809,
+     "log.records": 132916295,
+     "log.commits": 20033576,
+     "log.bytes": 123250395412,
+     "log.sync_ns": 1103944665779,
+     "log.append_failures": 0,
+     "log.replies_held": 15534347,
+     "mdt_async.early_replies": 116777665,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 64,
+     "transport.threads": 64,
+     "transport.reqs": 229579961,
+     "transport.queue_ns": 6904174954573,
+     "transport.busy_ns": 5023491268354,
+     "transport.reply_wait_ns": 99653431461,
+     "transport.async_replies": 228985364,
+     "transport.reply_ring_full": 38,
+     "transport.thread_ns": 37153595446192,
+     "transport.admit_ns": 21636822647,
+     "transport.send_ns": 1185474457917,
+     "transport.repost_ns": 667609272630,
+     "transport.ep_reqs_min": 24933082,
+     "transport.ep_reqs_max": 32617197,
+     "transport.pull_local_n": 289922,
+     "transport.pull_local_ns": 849773444655,
+     "transport.pull_local_bytes": 303890524424,
+     "transport.pull_remote_n": 289922,
+     "transport.pull_remote_ns": 1022302608106,
+     "transport.pull_remote_bytes": 303890524376,
+     "transport.deferred_replies": 37404822,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 538708,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 104016,
+     "async_tier_reads": 21870475,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7041,
+     7041
+    ],
+    "huge_free_before": [
+     7041,
+     7041
+    ],
+    "huge_free_after": [
+     5097,
+     5313
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "now",
+   "run": 4,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "0",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024"
+   },
+   "args": [],
+   "returncode": 0,
+   "wall_s": 626,
+   "report": "onsite_config_4_now.json",
+   "score": 94.740711,
+   "bw_gib_s": 11.131254,
+   "md_kiops": 806.360372,
+   "phases": {
+    "ior-easy-write": 9.134,
+    "mdtest-easy-write": 749.567,
+    "ior-hard-write": 5.02,
+    "mdtest-hard-write": 255.629,
+    "find": 3357.569,
+    "ior-easy-read": 17.825,
+    "mdtest-easy-stat": 813.802,
+    "ior-hard-read": 18.786,
+    "mdtest-hard-stat": 810.488,
+    "mdtest-easy-delete": 769.086,
+    "mdtest-hard-read": 734.374,
+    "mdtest-hard-delete": 745.815
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 64049096,
+     "mdt:2": 46662024,
+     "mdt:3": 55744,
+     "mdt:4": 62295433,
+     "mdt:6": 288,
+     "mdt:8": 15633664,
+     "mdt:13": 19296,
+     "mdt:14": 127,
+     "mdt:15": 15633472,
+     "ost:1": 583680,
+     "ost:3": 583743,
+     "ost:11": 65,
+     "ost:15": 28966078,
+     "ost:40": 385934
+    },
+    "counters": {
+     "log.direct": 3,
+     "log.pipeline": 8,
+     "log.inflight_max": 8,
+     "log.prefill_bytes": 94388617216,
+     "log.calibration_records_s.append": 527922,
+     "log.calibration_records_s.direct": 586336,
+     "log.calibration_records_s.direct_4": 579127,
+     "log.records": 133332717,
+     "log.commits": 17171745,
+     "log.bytes": 113274612627,
+     "log.sync_ns": 1130753935825,
+     "log.append_failures": 0,
+     "log.replies_held": 16732384,
+     "mdt_async.early_replies": 108957313,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 64,
+     "transport.threads": 64,
+     "transport.reqs": 234942078,
+     "transport.queue_ns": 7623173489923,
+     "transport.busy_ns": 5971155421240,
+     "transport.reply_wait_ns": 109842408184,
+     "transport.async_replies": 234342547,
+     "transport.reply_ring_full": 85,
+     "transport.thread_ns": 38576322076804,
+     "transport.admit_ns": 23258488563,
+     "transport.send_ns": 1218024944177,
+     "transport.repost_ns": 666384143491,
+     "transport.ep_reqs_min": 26804030,
+     "transport.ep_reqs_max": 32460391,
+     "transport.pull_local_n": 479415,
+     "transport.pull_local_ns": 1439317976382,
+     "transport.pull_local_bytes": 468171085964,
+     "transport.pull_remote_n": 479409,
+     "transport.pull_remote_ns": 1735851052981,
+     "transport.pull_remote_bytes": 468171538948,
+     "transport.deferred_replies": 38489244,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 540963,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 104016,
+     "async_tier_reads": 21756860,
+     "async_tier_rereads": 0,
+     "async_writes": 0,
+     "commit_barriers": 0
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7041,
+     7041
+    ],
+    "huge_free_before": [
+     7041,
+     7041
+    ],
+    "huge_free_after": [
+     5097,
+     5313
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  }
+ ],
+ "phases_only": null,
+ "stonewall": "60",
+ "summary": {
+  "base": {
+   "runs": 2,
+   "what": "the SC26 configuration: create then write, OST commits one by one",
+   "phases": {
+    "ior-easy-write": {
+     "median": 9.056,
+     "range": [
+      9.021,
+      9.09
+     ]
+    },
+    "mdtest-easy-write": {
+     "median": 741.841,
+     "range": [
+      738.01,
+      745.672
+     ]
+    },
+    "ior-hard-write": {
+     "median": 1.586,
+     "range": [
+      1.584,
+      1.588
+     ]
+    },
+    "mdtest-hard-write": {
+     "median": 202.851,
+     "range": [
+      201.678,
+      204.025
+     ]
+    },
+    "find": {
+     "median": 3851.294,
+     "range": [
+      3825.167,
+      3877.421
+     ]
+    },
+    "ior-easy-read": {
+     "median": 17.689,
+     "range": [
+      17.594,
+      17.783
+     ]
+    },
+    "mdtest-easy-stat": {
+     "median": 809.289,
+     "range": [
+      806.171,
+      812.407
+     ]
+    },
+    "ior-hard-read": {
+     "median": 18.662,
+     "range": [
+      18.537,
+      18.787
+     ]
+    },
+    "mdtest-hard-stat": {
+     "median": 806.853,
+     "range": [
+      804.082,
+      809.625
+     ]
+    },
+    "mdtest-easy-delete": {
+     "median": 759.159,
+     "range": [
+      757.847,
+      760.472
+     ]
+    },
+    "mdtest-hard-read": {
+     "median": 741.351,
+     "range": [
+      736.434,
+      746.269
+     ]
+    },
+    "mdtest-hard-delete": {
+     "median": 728.831,
+     "range": [
+      727.098,
+      730.564
+     ]
+    },
+    "bw_gib_s": {
+     "median": 8.298,
+     "range": [
+      8.295,
+      8.3
+     ]
+    },
+    "md_kiops": {
+     "median": 792.26,
+     "range": [
+      791.375,
+      793.144
+     ]
+    },
+    "score": {
+     "median": 81.079,
+     "range": [
+      81.046,
+      81.112
+     ]
+    }
+   }
+  },
+  "now": {
+   "runs": 2,
+   "what": "main's defaults today: deferred create (#129) and batched strided pieces (#133)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 9.112,
+     "range": [
+      9.09,
+      9.134
+     ],
+     "vs_base": 1.006,
+     "vs_base_runs": "overlap"
+    },
+    "mdtest-easy-write": {
+     "median": 741.722,
+     "range": [
+      733.877,
+      749.567
+     ],
+     "vs_base": 1.0,
+     "vs_base_runs": "overlap"
+    },
+    "ior-hard-write": {
+     "median": 5.082,
+     "range": [
+      5.02,
+      5.144
+     ],
+     "vs_base": 3.204,
+     "vs_base_runs": "higher"
+    },
+    "mdtest-hard-write": {
+     "median": 268.776,
+     "range": [
+      255.629,
+      281.923
+     ],
+     "vs_base": 1.325,
+     "vs_base_runs": "higher"
+    },
+    "find": {
+     "median": 3338.721,
+     "range": [
+      3319.874,
+      3357.569
+     ],
+     "vs_base": 0.867,
+     "vs_base_runs": "lower"
+    },
+    "ior-easy-read": {
+     "median": 17.678,
+     "range": [
+      17.532,
+      17.825
+     ],
+     "vs_base": 0.999,
+     "vs_base_runs": "overlap"
+    },
+    "mdtest-easy-stat": {
+     "median": 807.663,
+     "range": [
+      801.524,
+      813.802
+     ],
+     "vs_base": 0.998,
+     "vs_base_runs": "overlap"
+    },
+    "ior-hard-read": {
+     "median": 18.645,
+     "range": [
+      18.505,
+      18.786
+     ],
+     "vs_base": 0.999,
+     "vs_base_runs": "overlap"
+    },
+    "mdtest-hard-stat": {
+     "median": 805.318,
+     "range": [
+      800.147,
+      810.488
+     ],
+     "vs_base": 0.998,
+     "vs_base_runs": "overlap"
+    },
+    "mdtest-easy-delete": {
+     "median": 761.235,
+     "range": [
+      753.383,
+      769.086
+     ],
+     "vs_base": 1.003,
+     "vs_base_runs": "overlap"
+    },
+    "mdtest-hard-read": {
+     "median": 737.24,
+     "range": [
+      734.374,
+      740.106
+     ],
+     "vs_base": 0.994,
+     "vs_base_runs": "overlap"
+    },
+    "mdtest-hard-delete": {
+     "median": 733.733,
+     "range": [
+      721.65,
+      745.815
+     ],
+     "vs_base": 1.007,
+     "vs_base_runs": "overlap"
+    },
+    "bw_gib_s": {
+     "median": 11.115,
+     "range": [
+      11.098,
+      11.131
+     ],
+     "vs_base": 1.339,
+     "vs_base_runs": "higher"
+    },
+    "md_kiops": {
+     "median": 805.939,
+     "range": [
+      805.517,
+      806.36
+     ],
+     "vs_base": 1.017,
+     "vs_base_runs": "higher"
+    },
+    "score": {
+     "median": 94.645,
+     "range": [
+      94.549,
+      94.741
+     ],
+     "vs_base": 1.167,
+     "vs_base_runs": "higher"
+    }
+   }
+  }
+ }
+}

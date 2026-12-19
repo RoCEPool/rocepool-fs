@@ -1,0 +1,120 @@
+[aws 11:22:59] account 243478201880 as arn:aws:iam::243478201880:user/rocepool-ci, region us-east-2
+[aws 11:23:00] 2 x hpc6id.32xlarge: 64 vCPU, 1024 GiB, 200 Gigabit, NVMe 15200 GB, EFA yes
+[aws 11:23:00] vCPU quota 640 >= 128 needed (instances already running count against it too)
+[aws 11:23:00] hpc6id.32xlarge: 2 network cards -> 2 EFA interfaces per instance (one transport rail each)
+[aws 11:23:02] Elastic IPs: quota 12, 0 allocated, 2 needed
+[aws 11:23:13] launched i-0819c774d027c493f, i-02c57827c32a28422
+[aws 11:23:36] Elastic IPs on 2 instances
+[aws 11:23:37] running: 3.133.220.162 (172.31.26.140), 13.185.31.183 (172.31.22.188)
+[aws 11:25:52] 3.133.220.162: ready (efa)
+[aws 11:25:55] 13.185.31.183: ready (efa)
+[aws 11:26:02] run.sh started on 3.133.220.162 (2 hosts); following its progress
+  | == rocepool 20261017a run Sat Dec 19 11:26:02 UTC 2026 ==
+  | == 1/4 依赖
+  | == 2/4 编译 + 自检
+  |    模拟器版库、FUSE 客户端、拦截库、KV 库：已编译
+  | == 集群节点：root 免密登录、主机名
+  |    本机：<this host>；其余 1 台
+  |    节点就绪：root@172.31.22.188=172.31.22.188
+  | == 3/4 运行
+  |    节点：本机 + root@172.31.22.188=172.31.22.188
+  |    网卡：RoCE -> verbs 传输后端
+  | [PASS]   kernel   7.0.0-1021-aws: fork() is safe with registered memory
+  | [PASS]   memlock  locked-memory limit 126974 MiB >= 2560 MiB needed
+  | [PASS]   power    governor n/a, no deep idle states enabled
+  | [PASS]   device   2 AWS EFA device(s): rdmap0s26 (256 queue pairs), rdmap0s27 (256 queue pairs) -- the ofi (libfabric) transport backend
+  | [PASS]   ip       172.31.26.140: the bootstrap/control address (data goes over rdmap0s26)
+  | [PASS]   libfabric libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)
+  | [PASS]   rdma_read hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU
+  | [PASS]   lossless EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure
+  | [PASS]   tuning   64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)
+  | [PASS] preflight  rdmap0s26 port None (None) ip 172.31.26.140; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 64 deep idle states (exit latency > 20 us) (until reboot)']
+  | [ ... ] peers      checking root@172.31.22.188 (SSH, root, RoCE IP, hostname)
+  | [PASS] peers      local: ip-172-31-26-140 172.31.26.140; root@172.31.22.188: ip-172-31-22-188 172.31.22.188
+  | [PASS] build      [build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [PASS] transport  pooling, stale-connection recovery, drain, SRQ back-pressure, bounded registration, native OST/MDT parity + CAS atomicity over 172.31.26.140 (59.0s)
+  | [ ... ] spin       measuring the completion busy-poll on this NIC (about 30 s)
+  | [PASS] spin       ROCE_POLL_SPIN_US=0 (measured: 0 us: 1 thr 35792/s p50 28 us, 8 thr 87673/s; 20 us: 1 thr 36234/s p50 27 us, 8 thr 85421/s; 50 us: 1 thr 36302/s p50 27 us, 8 thr 87621/s; 100 us: 1 thr 36193/s p50 27 us, 8 thr 86856/s; 200 us: 1 thr 36198/s p50 27 us, 8 thr 84194/s; 400 us: 1 thr 36203/s p50 27 us, 8 thr 85036/s)
+  | [ ... ] peer       copying this tree to root@172.31.22.188:/tmp/rocepool_onsite, then its preflight and build
+[aws 11:28:47] progress written back: aws_run.out
+  | [PASS] peer       root@172.31.22.188: rdmap0s26 172.31.22.188; env {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; failing: none
+  | [PASS] peer-build e> for the SPDK backend)
+  | [build] built /tmp/rocepool_onsite/roce/native/libroce_transport.so
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-fuse (native FUSE client)
+  | [build] built /tmp/rocepool_onsite/roce/native/rocepool-agent (per-node MDT agent)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_intercept.so (LD_PRELOAD interception client)
+  | [build] built /tmp/rocepool_onsite/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)
+  | [ ... ] functional smoke / pool / mpi / hpc / stream phases over RoCE (a few minutes)
+  | [PASS] functional [PASS] smoke [PASS] pool [PASS] mpi [PASS] hpc [PASS] stream
+  | [ ... ] cluster-prep MPI + IO500 (built from deps/ the first time: ~10 min), then this tree and those builds to every peer, their preflight and build
+  | [deps] mpich: unpacked the bundled mpich-4.2.3-ch3.tar.xz
+  |     rm -f ./src/include/mpio.h ; \
+  |     ( cd ./src/include &&       \
+  |         ln -s ../mpi/romio/include/mpio.h ) ; \
+  |       |         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |                  from src/mpi/coll/barrier/barrier_intra_k_dissemination.c:6:
+  |    50 | int MPIC_Waitall(int numreq, MPIR_Request * requests[], MPI_Status * statuses);
+  |       |     ^~~~~~~~~~~~
+[aws 11:31:34] progress written back: aws_run.out
+  |     cd /root/rocepool/.bench_cache/mpich/bin && ln -f -s mpiexec.hydra mpiexec ; \
+  |     cd /root/rocepool/.bench_cache/mpich/bin && ln -f -s mpiexec.hydra mpirun ; \
+  |    /root/rocepool/.bench_cache/mpich/lib
+  |    - add LIBDIR to the 'LD_LIBRARY_PATH' environment variable
+  |      during execution
+  |    - add LIBDIR to the 'LD_RUN_PATH' environment variable
+  |      during linking
+  |    - use the '-Wl,-rpath -Wl,LIBDIR' linker flag
+  |    - have your system administrator add LIBDIR to '/etc/ld.so.conf'
+  |     . lib/libpmpi.la ; \
+  |     . lib/libmpi.la ; \
+  | [deps] io500: unpacked the bundled io500-sc26.tar.xz
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |     ^~~~~~~~~~~~~~~~~~
+  |       |                                     ^
+  |                  from ior.c:15:
+  |     inlined from ‘GetPlatformName’ at ior.c:591:9:
+  |    30 |   return __builtin___sprintf_chk (__s, __USE_FORTIFY_LEVEL - 1,
+  |       |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    31 |                                   __glibc_objsize (__s), __fmt,
+  |       |                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+  |    32 |                                   __va_arg_pack ());
+  |       |                                   ~~~~~~~~~~~~~~~~~
+  | [io500] built io500-sc26_v4 (IOR e4e457852b2f, pfind 27427343bb66)
+  | [PASS] cluster-prep root@172.31.22.188: copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight PASS (rdmap0s26 172.31.22.188)
+  | [PASS] nvme-preflight local: tier file:/nvmedata/rocepool_ost_{n}.tier:11106 (O_DIRECT write 3341 MiB/s); P2P memory none
+  | [ ... ] config-1-base IO500 configuration base (1/4): the SC26 configuration: create then write, OST commits one by one; 60 s per write phase
+[aws 11:34:17] progress written back: aws_run.out
+[aws 11:36:58] progress written back: aws_run.out
+[aws 11:39:40] progress written back: aws_run.out
+[aws 11:42:22] progress written back: aws_run.out
+[aws 11:45:03] progress written back: aws_run.out
+  | [PASS] config-1-base score 81.11, bw 8.30 GiB/s, md 793.1 kIOPS
+  | [ ... ] config-2-now IO500 configuration now (2/4): main's defaults today: deferred create (#129) and batched strided pieces (#133); 60 s per write phase
+[aws 11:47:46] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 11:50:28] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 11:53:11] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 11:55:53] progress written back: aws_run.out, onsite_configs_progress.json
+  | [PASS] config-2-now score 94.55, bw 11.10 GiB/s, md 805.5 kIOPS
+  | [ ... ] config-3-base IO500 configuration base (3/4): the SC26 configuration: create then write, OST commits one by one; 60 s per write phase
+[aws 11:58:37] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 12:01:19] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 12:04:02] progress written back: aws_run.out, onsite_configs_progress.json
+  | [PASS] config-3-base score 81.05, bw 8.30 GiB/s, md 791.4 kIOPS
+  | [ ... ] config-4-now IO500 configuration now (4/4): main's defaults today: deferred create (#129) and batched strided pieces (#133); 60 s per write phase
+[aws 12:06:45] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 12:09:28] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 12:12:10] progress written back: aws_run.out, onsite_configs_progress.json
+[aws 12:14:53] progress written back: aws_run.out, onsite_configs_progress.json
+  | [PASS] config-4-now score 94.74, bw 11.13 GiB/s, md 806.4 kIOPS
+  | [PASS] configs        base (2 run(s)): score 81.079
+  |      now (2 run(s)): score 94.645 | vs base: ior-easy-write x1.006 (overlap), mdtest-easy-write x1.0 (overlap), ior-hard-write x3.204 (higher), mdtest-hard-write x1.325 (higher), find x0.867 (lower), ior-easy-read x0.999 (overlap), mdtest-easy-stat x0.998 (overlap), ior-hard-read x0.999 (overlap), mdtest-hard-stat x0.998 (overlap), mdtest-easy-delete x1.003 (overlap), mdtest-hard-read x0.994 (overlap), mdtest-hard-delete x1.007 (overlap), bw_gib_s x1.339 (higher), md_kiops x1.017 (higher), score x1.167 (higher)
+  | verdict: PASS   report: onsite_report.json
+  | == 4/4 完成（rc=0）：onsite_report.json 
+  |    base     runs 2  score 81.079
+  |    now      runs 2  score 94.645  vs base x1.167
+  | == 结果包：/root/rocepool/rocepool-results-ip-172-31-26-140-20261219-121639.tar.gz（把这个文件发回来即可）
+[aws 12:17:21] reports in aws_runs/gh-50481251970/: onsite_report.json, run.log, aws_run.out, onsite_crossover.json, onsite_config_1_base.json, onsite_config_2_now.json, onsite_config_3_base.json, onsite_config_4_now.json, onsite_configs.json, onsite_configs_progress.json, host0_kernel.txt, host1_kernel.txt, io500_logs.tar.gz, io500_submission.tgz, io500_submission_quick.tgz
+[aws 12:17:21] run.sh exit code 0
+[aws 12:17:22] terminating i-0819c774d027c493f, i-02c57827c32a28422
+[aws 12:18:14] all resources released
