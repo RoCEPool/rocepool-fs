@@ -612,6 +612,8 @@ CONFIGS = {
              {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "0"}, []),
     "batch": ("a flush's small strided pieces as one BATCH frame per OST (#133; ior-hard-write)",
               {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024"}, []),
+    "now": ("main's defaults today: deferred create (#129) and batched strided pieces (#133)",
+            {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024"}, []),
     "dc": ("deferred create (create_write, #104)",
            {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0"}, []),
     "async": ("OST stripe writes durable at fsync/close (#107)",
@@ -1503,7 +1505,7 @@ def main() -> int:
         return finish(1)
 
     # 6. bench -----------------------------------------------------------------
-    if args.bench not in ("none", "writes", "layouts"):
+    if args.bench not in ("none", "writes", "layouts", "configs"):  # configs: only its IO500 runs (37 of a run's 50 minutes went here)
         ladder = "1,10,50,100" if args.bench == "quick" else "1,10,50,100,200,500"
         out = os.path.join(ROOT, "onsite_stress.json")
         begin("bench", f"concurrency ladder {ladder} clients (md, md_shared, data)")
