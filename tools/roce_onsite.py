@@ -60,11 +60,20 @@ def say(status: str, step: str, detail: str) -> None:
     print(f"[{status}] {step:10s} {detail}", flush=True)
 
 
+def error_gist(err: str) -> str:
+    """a scenario's failure: the exception and the scenario's own line that
+    raised it (the last line alone -- "fi_enable: Cannot allocate memory" --
+    did not say which server or step)"""
+    lines = err.strip().splitlines()
+    where = [l.strip() for l in lines if l.strip().startswith('File "') and "scenario.py" in l]
+    return lines[-1] + (f" [{where[-1]}]" if where else "") if lines else "no output"
+
+
 def eval_pool(res: dict) -> list[str]:
     """Same criteria as tests/test_conn_pool.py."""
     bad = []
     if "error" in res:
-        return [res["error"].strip().splitlines()[-1]]
+        return [error_gist(res["error"])]
     if res["pooled"] != {"ok": True, "connects": 1}:
         bad.append(f"sequential requests did not reuse one connection: {res['pooled']}")
     if res["unpooled_connects"] != 50:
@@ -89,7 +98,7 @@ def eval_pool(res: dict) -> list[str]:
 def eval_native(res: dict) -> list[str]:
     """Same criteria as tests/test_native_servers.py."""
     if "error" in res:
-        return [res["error"].strip().splitlines()[-1]]
+        return [error_gist(res["error"])]
     bad = []
     if res["ost_native"] != res["ost_python"]:
         bad.append("native OST differs from the Python reference")
@@ -100,6 +109,38 @@ def eval_native(res: dict) -> list[str]:
     if res["cas_native"] != 320:
         bad.append(f"CAS lost updates: {res['cas_native']}/320")
     return bad
+
+
+SCENARIO_SERVERS = 8   # servers tests/fakes/pool_scenario.py has up at once, at most
+
+
+def scenario_env(env: dict, pf: dict, cores: int | None = None) -> tuple[dict, str]:
+    """The environment of the transport scenarios, and what was sized (""
+    when nothing). Their one process starts up to SCENARIO_SERVERS servers
+    on the first EFA device, each with the transport's default endpoints
+    (one per 4 cores, at most 16): on 64 vCPU that is 128 queue pairs where
+    48 vCPU took 96, and on 2 x hpc6id.32xlarge (gh-50476519402) the device
+    had none left -- "fi_enable: Cannot allocate memory", the whole paid run
+    stopped at its third step. The servers get what the device's queue pairs
+    (ibv_devinfo max_qp) leave room for, 8 when that count is unknown; a value
+    already set is kept."""
+    if pf.get("backend") != "ofi" and (pf.get("env") or {}).get("ROCE_BACKEND") != "ofi":
+        return env, ""
+    if env.get("ROCE_OFI_SERVER_EPS"):
+        return env, ""
+    from tools.procstat import qp_plan
+    dev = next((c for c in pf.get("checks", []) if c.get("check") == "device"), {})
+    qps = dev.get("efa_qp_by_device") or {}
+    cores = cores or os.cpu_count() or 1
+    want = server_eps(cores)
+    if not qps:
+        eps = min(want, 8)
+        return dict(env, ROCE_OFI_SERVER_EPS=str(eps)), f"server endpoints {eps} (queue pairs per device unknown)"
+    # the pool's own clients: 2 endpoints per rail, a few processes' worth
+    plan = qp_plan(min(qps.values()), SCENARIO_SERVERS, want, 4, OFI_CLIENT_EPS_DEFAULT)
+    eps = max(2, min(want, (plan["max_qp"] - 24) // SCENARIO_SERVERS))
+    return dict(env, ROCE_OFI_SERVER_EPS=str(eps)), (f"server endpoints {eps} of {want} wanted: {SCENARIO_SERVERS} "
+                                                     f"servers share {plan['max_qp']} queue pairs")
 
 
 def run_scenario(script: str, port: int, ip: str, env: dict, timeout: int = 600) -> dict:
@@ -1409,8 +1450,13 @@ def main() -> int:
 
     # 3. transport scenarios on the real library ----------------------------
     t0 = time.monotonic()
-    bad = eval_pool(run_scenario("pool_scenario.py", 21000, ip, env)) + \
-        eval_native(run_scenario("native_scenario.py", 21100, ip, env))
+    # the scenarios keep several servers up in one process: on EFA their
+    # endpoints are sized to the device's queue pairs (see scenario_env)
+    senv, sizing = scenario_env(env, pf)
+    bad = eval_pool(run_scenario("pool_scenario.py", 21000, ip, senv)) + \
+        eval_native(run_scenario("native_scenario.py", 21100, ip, senv))
+    if bad and sizing:
+        bad.append(sizing)
     if not step("transport", FAIL if bad else PASS,
                 "; ".join(bad) if bad else f"pooling, stale-connection recovery, drain, SRQ back-pressure, bounded "
                 f"registration, native OST/MDT parity + CAS atomicity over {ip} ({time.monotonic() - t0:.1f}s)"):

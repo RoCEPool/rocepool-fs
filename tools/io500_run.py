@@ -432,6 +432,56 @@ def assign_rails(servers: list[dict], facts: list[dict], numa_nodes: int, forced
     return rails
 
 
+CLIENT_EPS_DEFAULT = 2   # ofi_transport.c: ROCE_OFI_CLIENT_EPS
+
+
+def fit_queue_pairs(servers: list[dict], facts: list[dict], client_nodes: list[int], ranks_per_node: int,
+                    client_eps: int, rails: int) -> dict | None:
+    """Fits every host's endpoints into its EFA devices' queue pairs
+    (tools/procstat.py qp_plan; facts: efa_max_qp, the smallest device's):
+    sets ROCE_OFI_SERVER_EPS on the servers of a host that would not fit
+    and returns the endpoints per rank all hosts can have, what each host
+    needs and whether it fits. None where no host reports queue pairs (not
+    EFA)."""
+    from tools.procstat import default_server_eps, qp_plan
+    if not facts or not any(f.get("efa_max_qp") for f in facts):
+        return None
+    ce = client_eps or CLIENT_EPS_DEFAULT
+    out = {"hosts": {}, "lines": [], "fits": True, "client_eps": ce}
+    plans = {}
+    for attempt in (0, 1):  # the second pass: every host with the endpoints per rank the tightest one got
+        for node in sorted({s["node"] for s in servers} | set(client_nodes)):
+            f = facts[node] if node < len(facts) else facts[0]
+            mine = [s for s in servers if s["node"] == node]
+            per_rail = -(-len(mine) // max(1, rails))
+            set_eps = [int(s["env"]["ROCE_OFI_SERVER_EPS"]) for s in mine if "ROCE_OFI_SERVER_EPS" in s.get("env", {})]
+            se = max(set_eps) if set_eps else default_server_eps(int(f.get("cores") or 1))
+            plans[node] = (qp_plan(f.get("efa_max_qp"), per_rail, se, ranks_per_node if node in client_nodes else 0,
+                                   out["client_eps"]), se, mine)
+        low = min(p["client_eps"] for p, _, _ in plans.values())
+        if low == out["client_eps"]:
+            break
+        out["client_eps"] = low
+    for node, (p, se, mine) in sorted(plans.items()):
+        out["hosts"][str(node)] = p
+        if p["fits"] is False:
+            out["fits"] = False
+        if p["server_eps"] != se:
+            for s in mine:
+                s.setdefault("env", {})["ROCE_OFI_SERVER_EPS"] = str(p["server_eps"])
+        if p["changed"] or p["fits"] is False:
+            out["lines"].append(f"node {node}: {p['max_qp']} per device, {p['servers_per_rail']} servers x "
+                                f"{p['server_eps']} + {p['ranks']} ranks x {p['client_eps']} + {16} spare = "
+                                f"{p['need']}" + (f" ({', '.join(p['changed'])})" if p["changed"] else "")
+                                + ("" if p["fits"] else " -- does NOT fit"))
+    if out["client_eps"] != ce:
+        out["lines"].append(f"endpoints per rank {ce} -> {out['client_eps']} on every host")
+    if not out["lines"]:
+        p = max((p for p, _, _ in plans.values() if p["max_qp"]), key=lambda p: p["need"] / p["max_qp"])
+        out["lines"].append(f"fits on every host (the tightest: {p['need']} of {p['max_qp']} per device)")
+    return out
+
+
 def node_facts(cluster: Cluster) -> list[dict]:
     """cores / RAM / NIC speed of every real host (tools/procstat.py --facts)."""
     out = []
@@ -1604,6 +1654,18 @@ def main() -> int:
                         s.setdefault("env", {}).setdefault("ROCE_OFI_SERVER_EPS", str(eps))
             report["server_endpoints"] = {s["addr"]: int(s["env"]["ROCE_OFI_SERVER_EPS"]) for s in servers
                                           if "ROCE_OFI_SERVER_EPS" in s.get("env", {})}
+        # EFA queue pairs: every endpoint of every process on a host takes
+        # one of its device's -- settled here, before a server starts
+        qp = fit_queue_pairs(servers, facts, client_nodes, args.ranks_per_node, args.client_eps, rails)
+        if qp:
+            report["queue_pairs"] = qp
+            for line in qp["lines"]:
+                print(f"== queue pairs: {line}", flush=True)
+            if not qp["fits"]:
+                raise RuntimeError("EFA queue pairs: " + "; ".join(qp["lines"]) + " -- fewer ranks per node "
+                                   "(--ranks-per-node) or fewer servers per host")
+            if qp["client_eps"] != (args.client_eps or CLIENT_EPS_DEFAULT):
+                args.client_eps = qp["client_eps"]
         # millions of files: the MDT's allocations (and EFA's registrations)
         # take more memory mappings than the default vm.max_map_count
         # (65530) allows -- malloc then fails with RAM free
