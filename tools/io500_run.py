@@ -453,11 +453,21 @@ def fit_queue_pairs(servers: list[dict], facts: list[dict], client_nodes: list[i
         for node in sorted({s["node"] for s in servers} | set(client_nodes)):
             f = facts[node] if node < len(facts) else facts[0]
             mine = [s for s in servers if s["node"] == node]
-            per_rail = -(-len(mine) // max(1, rails))
+            # servers on the busiest rail: counted where each is told its rail;
+            # "numa" (the device on the server's own NUMA node, rail 0 when
+            # none is) can put every one on the same device
+            by_rail = [(s.get("env") or {}).get("ROCE_OFI_RAIL") for s in mine]
+            if rails <= 1 or "numa" in by_rail or None in by_rail:
+                per_rail = len(mine)
+            else:
+                per_rail = max([by_rail.count(r) for r in set(by_rail)] or [0])
             set_eps = [int(s["env"]["ROCE_OFI_SERVER_EPS"]) for s in mine if "ROCE_OFI_SERVER_EPS" in s.get("env", {})]
             se = max(set_eps) if set_eps else default_server_eps(int(f.get("cores") or 1))
-            plans[node] = (qp_plan(f.get("efa_max_qp"), per_rail, se, ranks_per_node if node in client_nodes else 0,
-                                   out["client_eps"]), se, mine)
+            # per rank: itself and one short-lived tool beside it (the phases'
+            # `sync` and `find` start one process per rank while the ranks
+            # still hold their endpoints)
+            plans[node] = (qp_plan(f.get("efa_max_qp"), per_rail, se,
+                                   2 * ranks_per_node if node in client_nodes else 0, out["client_eps"]), se, mine)
         low = min(p["client_eps"] for p, _, _ in plans.values())
         if low == out["client_eps"]:
             break
@@ -471,7 +481,7 @@ def fit_queue_pairs(servers: list[dict], facts: list[dict], client_nodes: list[i
                 s.setdefault("env", {})["ROCE_OFI_SERVER_EPS"] = str(p["server_eps"])
         if p["changed"] or p["fits"] is False:
             out["lines"].append(f"node {node}: {p['max_qp']} per device, {p['servers_per_rail']} servers x "
-                                f"{p['server_eps']} + {p['ranks']} ranks x {p['client_eps']} + {16} spare = "
+                                f"{p['server_eps']} + {p['ranks']} processes (ranks and their tools) x {p['client_eps']} + 16 spare = "
                                 f"{p['need']}" + (f" ({', '.join(p['changed'])})" if p["changed"] else "")
                                 + ("" if p["fits"] else " -- does NOT fit"))
     if out["client_eps"] != ce:

@@ -111,16 +111,19 @@ def eval_native(res: dict) -> list[str]:
     return bad
 
 
-SCENARIO_SERVERS = 8   # servers tests/fakes/pool_scenario.py has up at once, at most
+# servers one scenario process has up at once, the most of the two:
+# tests/fakes/native_scenario.py starts 20 and stops none (pool_scenario.py: 8)
+SCENARIO_SERVERS = 20
 
 
 def scenario_env(env: dict, pf: dict, cores: int | None = None) -> tuple[dict, str]:
     """The environment of the transport scenarios, and what was sized (""
     when nothing). Their one process starts up to SCENARIO_SERVERS servers
     on the first EFA device, each with the transport's default endpoints
-    (one per 4 cores, at most 16): on 64 vCPU that is 128 queue pairs where
-    48 vCPU took 96, and on 2 x hpc6id.32xlarge (gh-50476519402) the device
-    had none left -- "fi_enable: Cannot allocate memory", the whole paid run
+    (one per 4 cores, at most 16): on 64 vCPU that is 320 queue pairs where
+    48 vCPU took 240, of the 256 an EFA device has -- on 2 x hpc6id.32xlarge
+    (gh-50476519402, gh-50478980574) the native scenario's 17th server found
+    none left: "fi_enable: Cannot allocate memory", the whole paid run
     stopped at its third step. The servers get what the device's queue pairs
     (ibv_devinfo max_qp) leave room for, 8 when that count is unknown; a value
     already set is kept."""
