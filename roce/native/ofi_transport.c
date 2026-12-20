@@ -821,6 +821,7 @@ struct op {
 #define OP_SLOT 4
 
 struct ofi_ep {
+    int counted;                  /* in g_live_eps */
     struct ofi_dom *d;
     struct fid_ep *ep;
     struct fid_cq *cq;
@@ -846,8 +847,19 @@ struct ofi_ep {
     uint64_t arrivals;
 };
 
+/* ROCE_OFI_TEST_EP_LIMIT=n: this process gets at most n endpoints, the next
+ * fails as an EFA device out of queue pairs does (CREATE_QP -ENOMEM; 2 x
+ * hpc6id.32xlarge, gh-50476519402) -- how running out is rehearsed on
+ * libfabric's tcp provider (tests/test_ofi_qp_budget.py) */
+static atomic_int g_live_eps;
+static int test_ep_limit(void) {
+    static int v = -1;
+    if (v < 0) v = (int)env_u32("ROCE_OFI_TEST_EP_LIMIT", 0);
+    return v;
+}
 static void ep_destroy(struct ofi_ep *e) {
     if (!e) return;
+    if (e->counted) atomic_fetch_sub(&g_live_eps, 1);
     if (e->ep) { int r = fi_close(&e->ep->fid); if (r && getenv("ROCE_OFI_DEBUG")) fprintf(stderr, "fi_close(ep) %d\n", r); }
     if (e->cq) { int r = fi_close(&e->cq->fid); if (r && getenv("ROCE_OFI_DEBUG")) fprintf(stderr, "fi_close(cq) %d\n", r); }
     if (e->small_mr) fi_close(&e->small_mr->fid);
@@ -865,6 +877,11 @@ static struct ofi_ep *ep_create(struct ofi_dom *d, struct fid_av *av) {
     e->index = -1;
     e->waitfd = -1;
     int rc;
+    if (test_ep_limit() > 0 && atomic_load(&g_live_eps) >= test_ep_limit()) {
+        set_error("fi_enable: Cannot allocate memory (-12)");
+        free(e);
+        return NULL;
+    }
     /* a CQ we can sleep on: an fd (polled with the bootstrap socket), else
      * fi_cq_sread, else plain polling */
     static const enum fi_wait_obj objs[] = {FI_WAIT_FD, FI_WAIT_UNSPEC, FI_WAIT_NONE};
@@ -886,6 +903,8 @@ static struct ofi_ep *ep_create(struct ofi_dom *d, struct fid_av *av) {
     if ((rc = fi_ep_bind(e->ep, &e->cq->fid, FI_TRANSMIT | FI_RECV))) { set_fi_error("fi_ep_bind(cq)", rc); goto fail; }
     if ((rc = fi_ep_bind(e->ep, &av->fid, 0))) { set_fi_error("fi_ep_bind(av)", rc); goto fail; }
     if ((rc = fi_enable(e->ep))) { set_fi_error("fi_enable", rc); goto fail; }
+    e->counted = 1;
+    atomic_fetch_add(&g_live_eps, 1);
     e->namelen = sizeof(e->name);
     if ((rc = fi_getname(&e->ep->fid, e->name, &e->namelen))) { set_fi_error("fi_getname", rc); goto fail; }
     e->small = aligned_alloc(4096, SMALL_FRAME);

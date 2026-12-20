@@ -430,6 +430,118 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(steps["layouts"][0], roce_onsite.WARN)
         self.assertIn("vs 4c: score x0.889", steps["layouts"][1])
 
+    def test_configs_each_run_with_its_switches_and_against_base(self):
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        from tools.roce_onsite import parse_configs
+        self.assertEqual(parse_configs("base, dc,base"), ["base", "dc", "base"])
+        for bad in ("", "base,nosuch"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_configs(bad)
+        calls, steps = [], {}
+        hard = {"base": 10.0, "dc": 19.0, "nopipe": 9.0}
+
+        def run(cmd, **kw):
+            env = kw["env"]
+            calls.append((cmd, env))
+            name = "dc" if env.get("ROCEPOOL_DEFER_CREATE") == "1" else (
+                "nopipe" if env.get("ROCE_OFI_PULL_PIPELINE") == "1" else "base")
+            if "--agent" in cmd:
+                return subprocess.CompletedProcess(cmd, 1, "", "agent boom")
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"direct_read": False, "defer_create": name == "dc",
+                           "score": {"score": hard[name] / 2, "bw_gib_s": 1.0, "md_kiops": hard[name] * 3},
+                           "phases": {"mdtest-hard-write": {"value": hard[name]}, "find": {"value": 200.0}},
+                           "snapshots": [{"phase": "end", "servers": {"a": {"kind": "mdt", "by_op": {"15": 7},
+                                                                          "handler_wall_ns": 5}}}]}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.configs_step("c.json", {"ROCEPOOL_FORCE_ENV": "ROCE_X"}, {"nodes": [{}] * 3},
+                                         lambda n, st, d, **kw: steps.__setitem__(n, (st, d)) or True,
+                                         environ={"ROCEPOOL_CONFIGS": "base,dc,nopipe,agent,base",
+                                                  "ROCEPOOL_CONFIG_STONEWALL": "60"})
+            with open(os.path.join(tmp, "onsite_configs.json")) as f:
+                out = json.load(f)
+            with open(os.path.join(tmp, "onsite_configs_progress.json")) as f:
+                self.assertEqual(len(json.load(f)["runs"]), 5)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(len(calls), 5)
+        # each run with its configuration's variables; one not named ROCEPOOL_*
+        # goes to every host through ROCEPOOL_FORCE_ENV, beside what was there
+        self.assertEqual(calls[1][1]["ROCEPOOL_DEFER_CREATE"], "1")
+        self.assertEqual(calls[0][1]["ROCEPOOL_DEFER_CREATE"], "0")
+        force = calls[2][1]["ROCEPOOL_FORCE_ENV"].split(",")
+        self.assertEqual(force[0], "ROCE_X")
+        self.assertIn("ROCE_OFI_PULL_PIPELINE", force)
+        self.assertIn("--agent", calls[3][0])
+        self.assertTrue(all(c[0][c[0].index("--stonewall") + 1] == "60" for c in calls))
+        self.assertEqual(calls[0][0][calls[0][0].index("--direct-read") + 1], "auto")
+        self.assertTrue(all(c[0][c[0].index("--direct-read") + 1] == "off" for c in calls[1:]))
+        summ = out["summary"]
+        self.assertEqual(summ["base"]["runs"], 2)
+        self.assertEqual(summ["dc"]["phases"]["mdtest-hard-write"]["vs_base"], 1.9)
+        self.assertEqual(summ["nopipe"]["phases"]["mdtest-hard-write"]["vs_base"], 0.9)
+        self.assertNotIn("agent", summ)
+        self.assertEqual(out["runs"][1]["evidence"]["requests_by_op"], {"mdt:15": 7})
+        self.assertNotIn("handler_wall_ns", out["runs"][1]["evidence"]["counters"])
+        self.assertEqual(steps["config-4-agent"][0], roce_onsite.FAIL)
+        self.assertEqual(steps["configs"][0], roce_onsite.WARN)
+
+    def test_configs_limited_to_some_phases_ab_in_pairs(self):
+        """"NAMES@md": each configuration runs only the metadata phases (no
+        IOR, no score); repeated pairs say whether every dc run beat every
+        base run"""
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        from tools.roce_onsite import CONFIG_PHASE_SETS, parse_config_phases, parse_configs
+        self.assertIsNone(parse_config_phases("base,dc"))
+        self.assertEqual(parse_config_phases("base,dc@md"), list(CONFIG_PHASE_SETS["md"]))
+        self.assertEqual(parse_config_phases("base@mdtest-hard-write+find"), ["mdtest-hard-write", "find"])
+        self.assertEqual(parse_configs("base,dc,base@md"), ["base", "dc", "base"])
+        for bad in ("base@", "base@nosuch", "base,dc@md+find"):
+            with self.assertRaises(ValueError, msg=bad):
+                parse_configs(bad)
+        calls, steps, n = [], {}, [0]
+        hard = {"base": [10.0, 11.0, 10.5], "dc": [18.0, 19.0, 17.5]}
+
+        def run(cmd, **kw):
+            name = "dc" if kw["env"].get("ROCEPOOL_DEFER_CREATE") == "1" else "base"
+            calls.append(cmd)
+            only = cmd[cmd.index("--phases") + 1].split(",")
+            v = hard[name][n[0] // 2]
+            n[0] += 1
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"score": {"score": 0.0}, "defer_create": name == "dc",
+                           "phases": {ph: {"value": v if ph == "mdtest-hard-write" else 200.0} for ph in only}}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.configs_step("c.json", {}, {"nodes": [{}] * 2},
+                                         lambda n, st, d, **kw: steps.__setitem__(n, (st, d)) or True,
+                                         environ={"ROCEPOOL_CONFIGS": "base,dc,base,dc,base,dc@md",
+                                                  "ROCEPOOL_CONFIG_STONEWALL": "30"})
+            with open(os.path.join(tmp, "onsite_configs.json")) as f:
+                out = json.load(f)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(len(calls), 6)
+        self.assertTrue(all(c[c.index("--phases") + 1] == ",".join(CONFIG_PHASE_SETS["md"]) for c in calls))
+        self.assertEqual(out["phases_only"], list(CONFIG_PHASE_SETS["md"]))
+        e = out["summary"]["dc"]["phases"]["mdtest-hard-write"]
+        self.assertEqual((e["vs_base_runs"], e["vs_base"]), ("higher", round(18.0 / 10.5, 3)))
+        self.assertEqual(out["summary"]["dc"]["phases"]["find"]["vs_base_runs"], "overlap")
+        self.assertTrue(all(st == roce_onsite.PASS for st, _ in steps.values()), steps)
+        self.assertIn("mdtest-hard-write x1.714 (higher)", steps["configs"][1])
+        self.assertNotIn("ior-easy-write", steps["configs"][1])
+
     def test_valid_procedure(self):
         from unittest import mock
         from tools import roce_onsite
@@ -478,3 +590,26 @@ class LayoutTests(unittest.TestCase):
         self.assertTrue(v[v.index("--rates-from") + 1].endswith("onsite_layout_6c_quick.json"))
         self.assertEqual(v[v.index("--direct-read") + 1], "off")
         self.assertTrue(calls[3][calls[3].index("--rates-from") + 1].endswith("onsite_layout_4p2_quick.json"))
+
+
+class ConfigHostsTests(unittest.TestCase):
+    """roce_onsite.config_hosts: huge pages and leftover processes per host,
+    from io500_run's node facts at the start and the end of a run"""
+
+    def test_exhaustion_and_leftovers_are_reported(self):
+        from tools.roce_onsite import config_hosts
+        rep = {"node_facts": [{"huge_pages": {"total": 512, "free": 500}}, {"huge_pages": {"total": 512, "free": 512}}],
+               "node_facts_end": [{"huge_pages": {"total": 512, "free": 0}, "leftover_procs": {"sync": 3}},
+                                  {"huge_pages": {"total": 512, "free": 480}, "leftover_procs": {}}]}
+        h = config_hosts(rep)
+        self.assertEqual(h["huge_free_before"], [500, 512])
+        self.assertEqual(h["huge_free_after"], [0, 480])
+        self.assertTrue(h["exhausted"])
+        self.assertEqual(h["leftover_after"], [{"sync": 3}, {}])
+
+    def test_hosts_without_huge_pages_are_not_exhausted(self):
+        from tools.roce_onsite import config_hosts
+        h = config_hosts({"node_facts": [{"huge_pages": {"total": 0, "free": 0}}],
+                          "node_facts_end": [{"huge_pages": {"total": 0, "free": 0}}]})
+        self.assertFalse(h["exhausted"])
+        self.assertFalse(config_hosts({})["exhausted"])

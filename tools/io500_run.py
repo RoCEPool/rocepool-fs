@@ -432,6 +432,66 @@ def assign_rails(servers: list[dict], facts: list[dict], numa_nodes: int, forced
     return rails
 
 
+CLIENT_EPS_DEFAULT = 2   # ofi_transport.c: ROCE_OFI_CLIENT_EPS
+
+
+def fit_queue_pairs(servers: list[dict], facts: list[dict], client_nodes: list[int], ranks_per_node: int,
+                    client_eps: int, rails: int) -> dict | None:
+    """Fits every host's endpoints into its EFA devices' queue pairs
+    (tools/procstat.py qp_plan; facts: efa_max_qp, the smallest device's):
+    sets ROCE_OFI_SERVER_EPS on the servers of a host that would not fit
+    and returns the endpoints per rank all hosts can have, what each host
+    needs and whether it fits. None where no host reports queue pairs (not
+    EFA)."""
+    from tools.procstat import default_server_eps, qp_plan
+    if not facts or not any(f.get("efa_max_qp") for f in facts):
+        return None
+    ce = client_eps or CLIENT_EPS_DEFAULT
+    out = {"hosts": {}, "lines": [], "fits": True, "client_eps": ce}
+    plans = {}
+    for attempt in (0, 1):  # the second pass: every host with the endpoints per rank the tightest one got
+        for node in sorted({s["node"] for s in servers} | set(client_nodes)):
+            f = facts[node] if node < len(facts) else facts[0]
+            mine = [s for s in servers if s["node"] == node]
+            # servers on the busiest rail: counted where each is told its rail;
+            # "numa" (the device on the server's own NUMA node, rail 0 when
+            # none is) can put every one on the same device
+            by_rail = [(s.get("env") or {}).get("ROCE_OFI_RAIL") for s in mine]
+            if rails <= 1 or "numa" in by_rail or None in by_rail:
+                per_rail = len(mine)
+            else:
+                per_rail = max([by_rail.count(r) for r in set(by_rail)] or [0])
+            set_eps = [int(s["env"]["ROCE_OFI_SERVER_EPS"]) for s in mine if "ROCE_OFI_SERVER_EPS" in s.get("env", {})]
+            se = max(set_eps) if set_eps else default_server_eps(int(f.get("cores") or 1))
+            # per rank: itself and one short-lived tool beside it (the phases'
+            # `sync` and `find` start one process per rank while the ranks
+            # still hold their endpoints)
+            plans[node] = (qp_plan(f.get("efa_max_qp"), per_rail, se,
+                                   2 * ranks_per_node if node in client_nodes else 0, out["client_eps"]), se, mine)
+        low = min(p["client_eps"] for p, _, _ in plans.values())
+        if low == out["client_eps"]:
+            break
+        out["client_eps"] = low
+    for node, (p, se, mine) in sorted(plans.items()):
+        out["hosts"][str(node)] = p
+        if p["fits"] is False:
+            out["fits"] = False
+        if p["server_eps"] != se:
+            for s in mine:
+                s.setdefault("env", {})["ROCE_OFI_SERVER_EPS"] = str(p["server_eps"])
+        if p["changed"] or p["fits"] is False:
+            out["lines"].append(f"node {node}: {p['max_qp']} per device, {p['servers_per_rail']} servers x "
+                                f"{p['server_eps']} + {p['ranks']} processes (ranks and their tools) x {p['client_eps']} + 16 spare = "
+                                f"{p['need']}" + (f" ({', '.join(p['changed'])})" if p["changed"] else "")
+                                + ("" if p["fits"] else " -- does NOT fit"))
+    if out["client_eps"] != ce:
+        out["lines"].append(f"endpoints per rank {ce} -> {out['client_eps']} on every host")
+    if not out["lines"]:
+        p = max((p for p, _, _ in plans.values() if p["max_qp"]), key=lambda p: p["need"] / p["max_qp"])
+        out["lines"].append(f"fits on every host (the tightest: {p['need']} of {p['max_qp']} per device)")
+    return out
+
+
 def node_facts(cluster: Cluster) -> list[dict]:
     """cores / RAM / NIC speed of every real host (tools/procstat.py --facts)."""
     out = []
@@ -1604,6 +1664,18 @@ def main() -> int:
                         s.setdefault("env", {}).setdefault("ROCE_OFI_SERVER_EPS", str(eps))
             report["server_endpoints"] = {s["addr"]: int(s["env"]["ROCE_OFI_SERVER_EPS"]) for s in servers
                                           if "ROCE_OFI_SERVER_EPS" in s.get("env", {})}
+        # EFA queue pairs: every endpoint of every process on a host takes
+        # one of its device's -- settled here, before a server starts
+        qp = fit_queue_pairs(servers, facts, client_nodes, args.ranks_per_node, args.client_eps, rails)
+        if qp:
+            report["queue_pairs"] = qp
+            for line in qp["lines"]:
+                print(f"== queue pairs: {line}", flush=True)
+            if not qp["fits"]:
+                raise RuntimeError("EFA queue pairs: " + "; ".join(qp["lines"]) + " -- fewer ranks per node "
+                                   "(--ranks-per-node) or fewer servers per host")
+            if qp["client_eps"] != (args.client_eps or CLIENT_EPS_DEFAULT):
+                args.client_eps = qp["client_eps"]
         # millions of files: the MDT's allocations (and EFA's registrations)
         # take more memory mappings than the default vm.max_map_count
         # (65530) allows -- malloc then fails with RAM free
@@ -1720,9 +1792,18 @@ def main() -> int:
                     raise RuntimeError(f"agent on node {node.index} did not start: see {alog}")
             print(f"== node agents up on all {n_clients} client nodes ({agent_env['ROCEPOOL_AGENT']}): "
                   f"small-file writes to the MDTs in batches", flush=True)
+        # find: entries listed without a type (ROCEPOOL_READDIR_DTYPE=unknown,
+        # rocepool_intercept.c) make pfind check each as it reads it, from the
+        # attributes the listing carried, instead of queueing a stat -- its
+        # queue stays empty, so a rank asking for work gets half a directory
+        # rather than a handful of stats. 2 x hpc6id.32xlarge, 64 ranks
+        # (gh-50481251970): the ranks waited for work 67% of find's time.
+        # ROCEPOOL_READDIR_DTYPE=real is the SC26 run's behaviour.
+        dtype = os.environ.get("ROCEPOOL_READDIR_DTYPE", "unknown")
+        report["readdir_dtype"] = dtype
         icp_env = {"LD_PRELOAD": cluster.intercept_lib, "ROCEPOOL_PREFIX": MNT, "ROCEPOOL_MDTS": mdts,
                    "ROCEPOOL_OSTS": osts, "ROCEPOOL_ATTR_TTL": str(args.attr_ttl),
-                   "ROCEPOOL_DEFER_CREATE": defer_create, **agent_env,
+                   "ROCEPOOL_DEFER_CREATE": defer_create, "ROCEPOOL_READDIR_DTYPE": dtype, **agent_env,
                    "ROCEPOOL_IO_THREADS": str(args.intercept_io_threads),
                    **({"ROCE_OFI_CLIENT_EPS": str(args.client_eps)} if args.client_eps > 0 else {}),
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",

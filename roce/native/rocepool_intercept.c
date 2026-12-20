@@ -286,6 +286,9 @@ typedef struct {
     uint64_t page_at[MAX_PEERS];    /* MDT-local index of page[k][0] */
     struct dirent64 cur64;
     struct dirent cur;
+    attr_t cur_a;         /* the attributes that came with the entry in cur, */
+    uint64_t cur_gen;     /* good while the attribute cache has not changed */
+    int cur_ok;
 } odir_t;
 
 #define DIR_TABLE 4096
@@ -971,15 +974,18 @@ int fstat64(int fd, struct stat64 *st) {
     ofile_t *f = fd_get(fd);
     return f ? do_fstat(f, (struct stat *)st) : real_fstat64(fd, st);
 }
+static int dir_cur_stat(int dirfd, const char *name, struct stat *st);
 int fstatat(int dirfd, const char *path, struct stat *st, int flags) {
     ENSURE();
     char rel[PATH_MAX];
+    if (dir_cur_stat(dirfd, path, st)) return 0;
     if (ours(dirfd, path, rel, sizeof(rel))) return do_stat_path(rel, st);
     return real_fstatat(dirfd, path, st, flags);
 }
 int fstatat64(int dirfd, const char *path, struct stat64 *st, int flags) {
     ENSURE();
     char rel[PATH_MAX];
+    if (dir_cur_stat(dirfd, path, (struct stat *)st)) return 0;
     if (ours(dirfd, path, rel, sizeof(rel))) return do_stat_path(rel, (struct stat *)st);
     return real_fstatat64(dirfd, path, st, flags);
 }
@@ -1392,6 +1398,59 @@ DIR *fdopendir(int fd) {
     return d;
 }
 
+/* ROCEPOOL_READDIR_DTYPE=unknown: entries are returned with d_type
+ * DT_UNKNOWN, which POSIX allows and which makes a reader stat each entry
+ * as it reads it -- answered from the attributes its listing carried
+ * (dir_cur_stat), no request sent; once this process has changed anything
+ * since, the stat goes the usual way.
+ *
+ * Why: IO500's pfind queues a stat for every regular file whose name
+ * matches and hands half of that queue to a rank that asks for work; it
+ * splits the directory it is reading only when the queue is empty, which
+ * while reading it almost never is. On 2 x hpc6id.32xlarge (gh-50481251970,
+ * 64 ranks) the ranks waited for work 67% of find's time, 1.5 M queued
+ * stats went to the MDTs from ranks that had not read the listing, and
+ * find's time followed the size of mdtest-hard's one directory (0.85 M
+ * entries/s). With unknown types pfind checks each entry at once, queues
+ * nothing, and every request for work halves a directory. */
+static int dtype_unknown(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *s = getenv("ROCEPOOL_READDIR_DTYPE");
+        v = s && !strcmp(s, "unknown");
+    }
+    return v;
+}
+
+/* fstatat(dirfd of one of our streams, the name readdir just returned):
+ * the attributes that entry came with -- what the attribute cache held for
+ * it when it was returned (dir_prime), and still the answer while nothing
+ * has changed that cache since (ac_gen: this process removing, writing or
+ * re-reading any file moves it, and the stat then goes the usual way). The
+ * cache itself is emptied whenever it reaches its size, which lost the
+ * entries of the page being read -- about 2% of a large directory's stats
+ * went to the MDTs. 1 = st filled. */
+static int dir_cur_stat(int dirfd, const char *name, struct stat *st) {
+    if (dirfd < 0 || !name || !g_dir_hi) return 0;
+    int hit = 0;
+    char child[PATH_MAX];
+    attr_t a;
+    pthread_mutex_lock(&g_dir_lk);
+    for (int i = 0; i < g_dir_hi; i++) {
+        odir_t *d = g_dirs[i];
+        if (!d || d->fd != dirfd) continue;
+        if (d->cur_ok && d->cur_gen == ac_gen() && !strcmp(name, d->cur.d_name)) {
+            int w = *d->path ? snprintf(child, sizeof(child), "%s/%s", d->path, name)
+                             : snprintf(child, sizeof(child), "%s", name);
+            if (w > 0 && (size_t)w < sizeof(child)) { a = d->cur_a; hit = 1; }
+        }
+        break;
+    }
+    pthread_mutex_unlock(&g_dir_lk);
+    if (hit) fill_stat(st, child, &a);
+    return hit;
+}
+
 static void fill_dirent(odir_t *d, const dirent_t *e, long off) {
     char child[PATH_MAX];
     int w = *d->path ? snprintf(child, sizeof(child), "%s/%s", d->path, e->name) : snprintf(child, sizeof(child), "%s", e->name);
@@ -1400,7 +1459,10 @@ static void fill_dirent(odir_t *d, const dirent_t *e, long off) {
     if (nl >= sizeof(d->cur64.d_name)) nl = sizeof(d->cur64.d_name) - 1;
     d->cur64.d_ino = ino;
     d->cur64.d_off = (off64_t)off;
-    d->cur64.d_type = e->a.is_dir ? DT_DIR : DT_REG;
+    d->cur64.d_type = dtype_unknown() ? DT_UNKNOWN : e->a.is_dir ? DT_DIR : DT_REG;
+    d->cur_a = e->a;
+    d->cur_gen = ac_gen();
+    d->cur_ok = 1;
     memcpy(d->cur64.d_name, e->name, nl);
     d->cur64.d_name[nl] = 0;
     d->cur64.d_reclen = (unsigned short)sizeof(d->cur64);
