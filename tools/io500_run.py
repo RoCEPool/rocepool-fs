@@ -1146,6 +1146,32 @@ def mpi_node_check(mpi_bin: str, launch: list[str], ranks: int, ranks_per_node: 
     return res
 
 
+def mpi_steal_probe(mpi_bin: str, launch: list[str], ranks: int, env: dict, cwd: str, secs: float = 2.0) -> dict:
+    """tools.bench_ior STEAL_PROBE_SRC under the run's own mpiexec arguments:
+    what one request for work between two idle ranks costs (pfind's message
+    pattern), on first contact and after. Milliseconds: first_avg / first_max
+    over every pair, steady_avg / steady_max over `secs` of random pairs,
+    and how many exchanges a rank did per second."""
+    from tools.bench_ior import ensure_steal_probe
+    try:
+        exe = ensure_steal_probe(mpi_bin)
+        r = subprocess.run([os.path.join(mpi_bin, "mpiexec"), *launch, "-n", str(ranks), exe, str(secs)],
+                           capture_output=True, text=True, timeout=120 + 6 * secs, env=env, cwd=cwd)
+        out = r.stdout + r.stderr
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError) as exc:
+        return {"why": f"the probe did not run: {exc}"[:600]}
+    rows = [m.groups() for m in re.finditer(r"RP_STEAL (\d+) ([\d.]+) ([\d.]+) (\d+) ([\d.]+) ([\d.]+)", out)]
+    if len(rows) != ranks:
+        return {"why": f"{len(rows)} of {ranks} ranks reported: {out[-600:]}"}
+    tries = sum(int(x[3]) for x in rows)
+    return {"ranks": ranks, "seconds": secs,
+            "first_avg_ms": round(1e3 * sum(float(x[1]) for x in rows) / ranks, 4),
+            "first_max_ms": round(1e3 * max(float(x[2]) for x in rows), 3),
+            "steady_avg_ms": round(1e3 * sum(float(x[4]) * int(x[3]) for x in rows) / max(1, tries), 4),
+            "steady_max_ms": round(1e3 * max(float(x[5]) for x in rows), 3),
+            "exchanges_per_rank_s": round(tries / ranks / secs, 1)}
+
+
 AGENT_DIR = "/run/rocepool-agent"  # --agent on: the node agent's socket and counters
 
 
@@ -2018,6 +2044,16 @@ def main() -> int:
         nc = mpi_node_check(mpi_bin, [*extra, *bind_args, "-f", hostfile], ranks, args.ranks_per_node, n_clients,
                             env, work)
         report["mpi_node_check"] = {k: v for k, v in nc.items() if k != "ranks"}
+        if "find" in (args.phases or "find") or not args.phases:
+            # what a request for work costs between idle ranks with this MPI
+            # and launch -- find's ranks ask each other all through the phase
+            sp = mpi_steal_probe(mpi_bin, [*extra, *bind_args, "-f", hostfile], ranks, env, work)
+            report["mpi_steal_probe"] = sp
+            print("== MPI, one request for work between idle ranks: "
+                  + (sp["why"] if "why" in sp else
+                     f"first contact {sp['first_avg_ms']} ms (max {sp['first_max_ms']}), after that "
+                     f"{sp['steady_avg_ms']} ms (max {sp['steady_max_ms']}), {sp['exchanges_per_rank_s']:.0f} "
+                     f"exchanges per rank a second"), flush=True)
         if nc["ranks"]:
             os.makedirs(os.path.join(work, "job"), exist_ok=True)
             with open(os.path.join(work, "job", "rank_hosts.txt"), "w") as f:

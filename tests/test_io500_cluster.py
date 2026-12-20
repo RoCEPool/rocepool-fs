@@ -109,6 +109,22 @@ class ValidityTests(unittest.TestCase):
         v = io500_validity("", self.res(7, 5), 60, None)
         self.assertIn("find_ranks", v)
 
+    def test_mpi_steal_probe_reports_what_a_request_for_work_costs(self):
+        """pfind's message pattern between idle ranks, under the run's own
+        mpiexec: gh-50615975314's 64 ranks spent ~13 ms per request"""
+        from tools.bench_ior import MPICH_PREFIX
+        from tools.io500_run import mpi_steal_probe
+        mpi_bin = os.path.join(MPICH_PREFIX, "bin")
+        if not os.path.exists(os.path.join(mpi_bin, "mpicc")):
+            self.skipTest("no MPICH built here")
+        sp = mpi_steal_probe(mpi_bin, [], 2, dict(os.environ), tempfile.gettempdir(), secs=0.5)
+        self.assertNotIn("why", sp, sp)
+        self.assertEqual(sp["ranks"], 2)
+        self.assertGreater(sp["exchanges_per_rank_s"], 100)
+        self.assertGreater(sp["steady_max_ms"], 0)
+        bad = mpi_steal_probe("/nonexistent/bin", [], 2, dict(os.environ), tempfile.gettempdir())
+        self.assertIn("did not run", bad["why"])
+
     def test_quick_run_reasons_are_expected(self):
         out = ("ERROR INVALID (src/main.c:394) PAUSING BETWEEN RUNS ACTIVATED\n"
                "ERROR INVALID (src/phase_dbg.c:15) stonewall-time 60s != 300s\n"

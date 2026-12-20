@@ -135,6 +135,7 @@ def ensure_mpi() -> str:
         have = mpich_configure(bin_dir)
         if all(f in have for f in MPICH_CONFIGURE):
             ensure_shared_check(bin_dir)
+            ensure_steal_probe(bin_dir)
             return bin_dir
         # an earlier tree's build (ch3:sock, or no yield): rebuild from clean
         # source (the IO500 / IOR builds see the newer libmpi and relink)
@@ -161,6 +162,7 @@ def ensure_mpi() -> str:
     _run(["make", "-j", str(os.cpu_count() or 2)], cwd=srcdir)
     _run(["make", "install"], cwd=srcdir)
     ensure_shared_check(bin_dir)
+    ensure_steal_probe(bin_dir)
     return bin_dir
 
 
@@ -206,6 +208,74 @@ def shared_check_path(bin_dir: str) -> str:
     (roce_onsite cluster-prep), so the program is at the same path there"""
     own = os.path.realpath(bin_dir).startswith(os.path.realpath(MPICH_PREFIX))
     return os.path.join(bin_dir if own else CACHE, "rp_shared_check")
+
+
+# What one request for work between two ranks costs with this MPI and
+# launch: the message pattern of IO500's pfind (MPI_Bsend an empty request
+# to a random rank, MPI_Iprobe for its empty answer while answering others'
+# requests), with every rank idle. First each rank's first exchange with
+# every other rank (ch3:sock connects on first use), then exchanges at
+# random for a while. On 2 x hpc6id.32xlarge (gh-50615975314) pfind's 64
+# ranks spent ~13 ms per request, 88% of them answered "nothing to give":
+# this tells the MPI's share of that from pfind's and the file system's.
+STEAL_PROBE_SRC = r"""
+#include <mpi.h>
+#include <stdio.h>
+#include <stdlib.h>
+static void answer(void) {
+    int has; MPI_Status st;
+    MPI_Iprobe(MPI_ANY_SOURCE, 1, MPI_COMM_WORLD, &has, &st);
+    if (has) {
+        MPI_Recv(NULL, 0, MPI_INT, st.MPI_SOURCE, 1, MPI_COMM_WORLD, &st);
+        MPI_Send(NULL, 0, MPI_CHAR, st.MPI_SOURCE, 2, MPI_COMM_WORLD);
+    }
+}
+static double ask(int nb) {
+    int has; MPI_Status st; double a = MPI_Wtime();
+    MPI_Bsend(NULL, 0, MPI_INT, nb, 1, MPI_COMM_WORLD);
+    for (;;) {
+        MPI_Iprobe(nb, 2, MPI_COMM_WORLD, &has, &st);
+        if (has) { MPI_Recv(NULL, 0, MPI_CHAR, nb, 2, MPI_COMM_WORLD, MPI_STATUS_IGNORE); break; }
+        answer();
+    }
+    return MPI_Wtime() - a;
+}
+int main(int argc, char **argv) {
+    MPI_Init(&argc, &argv);
+    int r, n; MPI_Comm_rank(MPI_COMM_WORLD, &r); MPI_Comm_size(MPI_COMM_WORLD, &n);
+    double secs = argc > 1 ? atof(argv[1]) : 2.0;
+    int bs = 1 << 20; char *bb = malloc(bs); MPI_Buffer_attach(bb, bs);
+    srand(r + 1);
+    MPI_Barrier(MPI_COMM_WORLD);
+    double f = 0, fmax = 0, s = 0, smax = 0; long tries = 0;
+    for (int k = 1; k < n; k++) { double x = ask((r + k) % n); f += x; if (x > fmax) fmax = x; }
+    double t0 = MPI_Wtime();
+    while (MPI_Wtime() - t0 < secs) {
+        int nb = rand() % n; if (nb == r) continue;
+        double x = ask(nb); s += x; if (x > smax) smax = x; tries++;
+    }
+    printf("RP_STEAL %d %.6f %.6f %ld %.6f %.6f\n", r, n > 1 ? f / (n - 1) : 0, fmax, tries, tries ? s / tries : 0, smax);
+    fflush(stdout);
+    double t1 = MPI_Wtime();              /* the others may still be asking */
+    while (MPI_Wtime() - t1 < secs + 1.0) answer();
+    MPI_Buffer_detach(&bb, &bs);
+    MPI_Finalize();
+    return 0;
+}
+"""
+
+
+def ensure_steal_probe(bin_dir: str) -> str:
+    """builds STEAL_PROBE_SRC next to the MPI_COMM_TYPE_SHARED probe (same
+    place, shipped to the peers the same way)"""
+    exe = shared_check_path(bin_dir).replace("rp_shared_check", "rp_steal_probe")
+    if os.path.exists(exe) and os.path.getmtime(exe) >= max(_libmpi_mtime(bin_dir), os.path.getmtime(__file__)):
+        return exe
+    os.makedirs(os.path.dirname(exe), exist_ok=True)
+    with open(exe + ".c", "w") as f:
+        f.write(STEAL_PROBE_SRC)
+    subprocess.run([os.path.join(bin_dir, "mpicc"), "-O1", "-o", exe, exe + ".c"], check=True)
+    return exe
 
 
 def ensure_shared_check(bin_dir: str) -> str:
