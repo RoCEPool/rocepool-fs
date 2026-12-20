@@ -881,6 +881,12 @@ uint32_t strhash(const char *s) {
     return h;
 }
 
+/* bumped by every change to the cache: what a caller copied out of it (or
+ * put into it) is as the cache would answer while this has not moved --
+ * the intercept library's answer for the entry a readdir just returned */
+static _Atomic uint64_t g_ac_gen;
+uint64_t ac_gen(void) { return atomic_load_explicit(&g_ac_gen, memory_order_relaxed); }
+
 static void ac_clear_locked(void) {
     for (int i = 0; i < AC_BUCKETS; i++) {
         ac_ent *e = g_ac[i];
@@ -917,6 +923,7 @@ int ac_get(const char *path, attr_t *a, int *negative) {
 }
 
 void ac_put(const char *path, const attr_t *a) {  /* a == NULL: negative entry */
+    atomic_fetch_add_explicit(&g_ac_gen, 1, memory_order_relaxed);
     if (cfg.attr_ttl <= 0) return;
     uint32_t b = strhash(path) % AC_BUCKETS;
     pthread_mutex_lock(&g_ac_lk);
@@ -942,6 +949,7 @@ void ac_put(const char *path, const attr_t *a) {  /* a == NULL: negative entry *
  * either order, and letting the older, smaller one land last made stat and
  * read see a truncated file (IOR, 8 ranks writing one shared file). */
 void ac_del(const char *path) {
+    atomic_fetch_add_explicit(&g_ac_gen, 1, memory_order_relaxed);
     uint32_t b = strhash(path) % AC_BUCKETS;
     pthread_mutex_lock(&g_ac_lk);
     for (ac_ent **pp = &g_ac[b]; *pp; pp = &(*pp)->next)
@@ -957,6 +965,7 @@ void ac_del(const char *path) {
 }
 
 void ac_update_size(const char *path, uint64_t size, int exact) {
+    atomic_fetch_add_explicit(&g_ac_gen, 1, memory_order_relaxed);
     uint32_t b = strhash(path) % AC_BUCKETS;
     pthread_mutex_lock(&g_ac_lk);
     for (ac_ent *e = g_ac[b]; e; e = e->next)
@@ -974,6 +983,7 @@ void ac_update_size(const char *path, uint64_t size, int exact) {
  * file (concurrent writers' spill_set_size replies): all in one locked step,
  * and a striped entry's cached size never shrinks */
 static void ac_put_grow(const char *path, const attr_t *a) {
+    atomic_fetch_add_explicit(&g_ac_gen, 1, memory_order_relaxed);
     if (cfg.attr_ttl <= 0) return;
     uint32_t b = strhash(path) % AC_BUCKETS;
     pthread_mutex_lock(&g_ac_lk);

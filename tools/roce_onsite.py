@@ -673,6 +673,14 @@ CONFIGS = {
     "agent": ("node agent batching small-file writes (#106; implies deferred create)",
               {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0"}, ["--agent", "on"]),
 }
+# every configuration above lists entries with their types, as the SC26 run
+# did; "untyped" is "now" with find's change alone
+for _cfg in CONFIGS.values():
+    _cfg[1].setdefault("ROCEPOOL_READDIR_DTYPE", "real")
+CONFIGS["untyped"] = ("now + entries listed without a type: pfind checks each as it reads it and splits "
+                      "directories among its ranks (find)",
+                      {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+                       "ROCEPOOL_READDIR_DTYPE": "unknown"}, [])
 
 
 # IO500 phases a targeted configs run may be limited to ("NAMES@md"): the

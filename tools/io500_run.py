@@ -1792,9 +1792,18 @@ def main() -> int:
                     raise RuntimeError(f"agent on node {node.index} did not start: see {alog}")
             print(f"== node agents up on all {n_clients} client nodes ({agent_env['ROCEPOOL_AGENT']}): "
                   f"small-file writes to the MDTs in batches", flush=True)
+        # find: entries listed without a type (ROCEPOOL_READDIR_DTYPE=unknown,
+        # rocepool_intercept.c) make pfind check each as it reads it, from the
+        # attributes the listing carried, instead of queueing a stat -- its
+        # queue stays empty, so a rank asking for work gets half a directory
+        # rather than a handful of stats. 2 x hpc6id.32xlarge, 64 ranks
+        # (gh-50481251970): the ranks waited for work 67% of find's time.
+        # ROCEPOOL_READDIR_DTYPE=real is the SC26 run's behaviour.
+        dtype = os.environ.get("ROCEPOOL_READDIR_DTYPE", "unknown")
+        report["readdir_dtype"] = dtype
         icp_env = {"LD_PRELOAD": cluster.intercept_lib, "ROCEPOOL_PREFIX": MNT, "ROCEPOOL_MDTS": mdts,
                    "ROCEPOOL_OSTS": osts, "ROCEPOOL_ATTR_TTL": str(args.attr_ttl),
-                   "ROCEPOOL_DEFER_CREATE": defer_create, **agent_env,
+                   "ROCEPOOL_DEFER_CREATE": defer_create, "ROCEPOOL_READDIR_DTYPE": dtype, **agent_env,
                    "ROCEPOOL_IO_THREADS": str(args.intercept_io_threads),
                    **({"ROCE_OFI_CLIENT_EPS": str(args.client_eps)} if args.client_eps > 0 else {}),
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",

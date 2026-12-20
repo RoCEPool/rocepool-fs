@@ -194,6 +194,7 @@ int mdt_inline_read(const char *path, int freeze, uint64_t off, uint32_t len, at
 int ac_get(const char *path, attr_t *a, int *negative);
 void ac_put(const char *path, const attr_t *a);   /* a == NULL: negative entry */
 void ac_del(const char *path);
+uint64_t ac_gen(void);           /* moves with every change to the attribute cache */
 void ac_update_size(const char *path, uint64_t size, int exact);
 
 /* ---- data ---- */
