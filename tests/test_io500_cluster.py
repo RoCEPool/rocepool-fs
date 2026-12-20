@@ -93,6 +93,22 @@ class ValidityTests(unittest.TestCase):
         self.assertTrue(any("ran out of data" in d and "192.168.10.150:19951" in d for d in v["diagnosis"]), v)
         self.assertTrue(any("find matched no file" in d for d in v["diagnosis"]), v)
 
+    def test_find_ranks_share_is_kept(self):
+        """who read how much and who waited: what showed find's one-rank
+        directories on site, kept with every run"""
+        from tools.io500_run import find_rank_stats
+        rows = [["0", "0", "0", "5", "3646889", "3646889", "10", "20", "30", "40", " 0.470s", "1"],
+                ["1", "0", "0", "7", "836045", "836045", "1", "2", "3", "400", " 11.591s", "1"],
+                ["2", "0", "0", "0", "49750", "49750", "1", "2", "3", "60", " 10.000s", "0"]]
+        st = find_rank_stats(rows)
+        self.assertEqual((st["ranks"], st["checked_min"], st["checked_median"], st["checked_max"]),
+                         (3, 49750, 836045, 3646889))
+        self.assertEqual((st["wait_s_total"], st["wait_s_max"], st["work_items_stolen"], st["steal_msgs_sent"]),
+                         (22.061, 11.591, 500, 36))
+        self.assertIsNone(find_rank_stats([]))
+        v = io500_validity("", self.res(7, 5), 60, None)
+        self.assertIn("find_ranks", v)
+
     def test_quick_run_reasons_are_expected(self):
         out = ("ERROR INVALID (src/main.c:394) PAUSING BETWEEN RUNS ACTIVATED\n"
                "ERROR INVALID (src/phase_dbg.c:15) stonewall-time 60s != 300s\n"

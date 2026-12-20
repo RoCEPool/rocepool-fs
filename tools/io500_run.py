@@ -894,6 +894,26 @@ def submission_bundle(work: str, ini: str, report: dict, servers: list, env: dic
             "io500_pristine": build.get("pristine")}
 
 
+def find_rank_stats(rows: list[list[str]]) -> dict | None:
+    """How pfind's ranks shared find, from find.csv's per-rank rows (rank,
+    errors, unknown, found, total, checked, steal msgs received, work items
+    sent, steal msgs sent, work items stolen, time in job stealing, tokens):
+    entries each checked and the time each waited for work. One rank reading
+    a whole directory while the others wait is what kept find at ~0.85 M
+    entries/s on 2 x hpc6id.32xlarge (gh-50481251970: 67% of the ranks' time
+    waiting); kept per run so that never needs a second paid run to see."""
+    rows = [r for r in rows if len(r) > 10]
+    if not rows:
+        return None
+    checked = sorted(int(r[5]) for r in rows)
+    waits = [float(r[10].strip().rstrip("s")) for r in rows]
+    return {"ranks": len(rows), "checked_total": sum(checked), "checked_min": checked[0],
+            "checked_median": checked[len(checked) // 2], "checked_max": checked[-1],
+            "unknown_type": sum(int(r[2]) for r in rows), "errors": sum(int(r[1]) for r in rows),
+            "steal_msgs_sent": sum(int(r[8]) for r in rows), "work_items_stolen": sum(int(r[9]) for r in rows),
+            "wait_s_total": round(sum(waits), 3), "wait_s_max": round(max(waits), 3)}
+
+
 def io500_validity(text: str, resdir: str, stonewall: int, capacity: dict | None) -> dict:
     """Whether IO500 called its result valid, why not, and what that means
     here. A short (quick) run is invalid by design -- stonewall under 300 s,
@@ -908,8 +928,9 @@ def io500_validity(text: str, resdir: str, stonewall: int, capacity: dict | None
         with open(os.path.join(resdir, "find.csv")) as f:
             rows = [l.split(",") for l in f.read().splitlines()[2:] if l.strip()]
         found = sum(int(r[3]) for r in rows if len(r) > 3)
+        find_ranks = find_rank_stats(rows)
     except (OSError, ValueError):
-        pass
+        find_ranks = None
     diagnosis = []
     if any("Write phase needed" in r or "below stonewall" in r for r in unexpected):
         # which write phase ran out: IO500 marks its [RESULT] line [INVALID]
@@ -932,7 +953,7 @@ def io500_validity(text: str, resdir: str, stonewall: int, capacity: dict | None
                          "that failed?) or their size/ctime did not match")
     score_line = next((l for l in text.splitlines() if l.startswith("[SCORE ]")), "")
     return {"valid": bool(score_line) and "INVALID" not in score_line, "reasons": reasons,
-            "unexpected": unexpected, "find_found": found, "diagnosis": diagnosis}
+            "unexpected": unexpected, "find_found": found, "find_ranks": find_ranks, "diagnosis": diagnosis}
 
 
 def load_rates(path: str | None) -> dict:
@@ -2154,6 +2175,12 @@ def main() -> int:
         v = report["validity"]
         print(f"== IO500 says the result is {'VALID' if v['valid'] else 'INVALID'}"
               + (f"; find matched {v['find_found']} files" if v["find_found"] is not None else ""), flush=True)
+        fr, ft = v.get("find_ranks"), (phases.get("find") or {}).get("time_s")
+        if fr and ft:
+            print(f"== find: {fr['ranks']} ranks checked {fr['checked_min']}..{fr['checked_max']} entries each "
+                  f"(median {fr['checked_median']}), waited for work {fr['wait_s_total']:.1f} of "
+                  f"{fr['ranks'] * ft:.1f} rank-seconds ({100 * fr['wait_s_total'] / (fr['ranks'] * ft):.0f}%), "
+                  f"{fr['unknown_type']} entries listed without a type", flush=True)
         for r in v["unexpected"]:
             print(f"   invalid: {r}", flush=True)
         for d in v["diagnosis"]:
