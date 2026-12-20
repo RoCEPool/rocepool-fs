@@ -270,6 +270,18 @@ void rp_resp_free(rp_resp_t *r) {
     r->raw = NULL;
 }
 
+/* A request that was not delivered is sent again on a new connection,
+ * silently -- which hid why every read failed with ROCE_OFI_HMEM=1 on EFA
+ * (gh-50633549392): the retries used up the host's TCP ports and all that
+ * was printed was "connect: Cannot assign requested address". The first
+ * few say why. */
+static void rp_say_not_delivered(const char *addr) {
+    static _Atomic int said;
+    if (atomic_fetch_add(&said, 1) < 6)
+        fprintf(stderr, "rocepool: %s request not delivered, sent again on a new connection: %s\n", addr,
+                roce_last_error());
+}
+
 /* Retry rule (same as the Python client): only a request that provably
  * never left this host (ROCE_ERR_NOT_DELIVERED) is re-sent, on a fresh
  * connection; anything after the SEND was posted is reported.
@@ -338,7 +350,7 @@ again:;
         int s = roce_client_request(c, buf, head_len, rs, nsegs, &reply, rp_timeout_ms);
         if (s != 0) {
             roce_client_close(c);
-            if (s == ROCE_ERR_NOT_DELIVERED) continue;
+            if (s == ROCE_ERR_NOT_DELIVERED) { rp_say_not_delivered(p->addr); continue; }
             fprintf(stderr, "rocepool: %s op %u key %.80s: %s\n", p->addr, op, key, roce_last_error());
             break;
         }
@@ -595,7 +607,7 @@ int rp_rdma_read(rp_peer_t *p, const rp_read_t *reads, int n) {
         int s = roce_client_rdma_read(c, reads, n, rp_timeout_ms);
         if (s != 0) {
             roce_client_close(c);
-            if (s == ROCE_ERR_NOT_DELIVERED) continue;
+            if (s == ROCE_ERR_NOT_DELIVERED) { rp_say_not_delivered(p->addr); continue; }
             return -EIO;
         }
         peer_checkin(p, c, g);
@@ -652,7 +664,7 @@ int rp_ost_read_direct_mem(rp_peer_t *p, const rp_lease_t *l, uint64_t off, size
         }
         if (s != 0) {
             roce_client_close(c);
-            if (s == ROCE_ERR_NOT_DELIVERED) continue;
+            if (s == ROCE_ERR_NOT_DELIVERED) { rp_say_not_delivered(p->addr); continue; }
             break;
         }
         peer_checkin(p, c, g);

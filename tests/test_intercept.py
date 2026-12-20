@@ -604,8 +604,8 @@ for i in range(6000):
         assert out.returncode == 0, out.stdout + out.stderr
         cls.expect = sum(1 for i in range(6000) if "01" in "file.mdtest.%d.%d" % (i % 4, i))
 
-    def pfind(self, *extra):
-        env = dict(self.penv, ROCEPOOL_READDIR_FIRST="4096", ROCEPOOL_READDIR_PAGE="16384")
+    def pfind(self, *extra, **more_env):
+        env = dict(self.penv, ROCEPOOL_READDIR_FIRST="4096", ROCEPOOL_READDIR_PAGE="16384", **more_env)
         out = subprocess.run([_MPIRUN, "-n", "4", _PFIND, self.prefix + "/find", "-newer", self.ts, "-size", "3901c",
                               "-name", "*01*", "-C", "-P", "-q", "10000", "-M", "100", *extra],
                              capture_output=True, text=True, env=env, timeout=600)
@@ -624,6 +624,48 @@ for i in range(6000):
         split = self.pfind("-H", "1")
         self.assertEqual(self.matched(plain), (self.expect, total), plain)
         self.assertEqual(self.matched(split), (self.expect, total), split)
+
+    def test_untyped_entries_are_checked_as_read_without_asking_the_mdts(self):
+        """Entries listed with their type make pfind queue a stat for each
+        matching name and hand those to the ranks that ask for work, which
+        then ask the MDTs -- and the directory itself is not split while
+        stats are queued (2 x hpc6id.32xlarge, gh-50481251970: ranks waited
+        for work 67% of find's time). ROCEPOOL_READDIR_DTYPE=unknown: each
+        entry is checked as it is read, from the attributes its listing
+        carried."""
+        total = 6000 + 3 * 300
+        lookups = lambda: sum(s.get("by_op", {}).get("1", 0) for s in self.dfs("mdtstats"))  # noqa: E731
+        direct = {"ROCEPOOL_DIRECT_LOOKUP": "0"}  # lookups by RPC, so the MDTs count them
+        n0 = lookups()
+        typed = self.pfind("-H", "1", ROCEPOOL_READDIR_DTYPE="real", **direct)
+        n1 = lookups()
+        untyped = self.pfind("-H", "1", ROCEPOOL_READDIR_DTYPE="unknown", **direct)
+        n2 = lookups()
+        self.assertEqual(self.matched(typed), (self.expect, total), typed)
+        self.assertEqual(self.matched(untyped), (self.expect, total), untyped)
+        self.assertIn(f"unknown dirents: {total + 5}", untyped)   # every entry, the 5 directories too
+        # untyped: nothing per file (a few per rank, opening directories);
+        # typed asks only for the stats another rank took over, which at
+        # this size is none or few -- on site it was 1.5 M
+        self.assertLess(n2 - n1, 60)
+        self.assertLessEqual(n2 - n1, max(n1 - n0, 8) * 4)
+
+    def test_untyped_listing_still_tells_files_from_directories(self):
+        penv, self.penv = self.penv, dict(self.penv, ROCEPOOL_READDIR_DTYPE="unknown")
+        self.addCleanup(setattr, self, "penv", penv)
+        out = self.py(f"""
+import os
+P = {self.prefix!r}
+with os.scandir(P + "/find") as it:
+    print(sorted((e.name, e.is_dir(), e.is_file()) for e in it))
+with os.scandir(P + "/find/easy/r0") as it:
+    es = list(it)
+print(len(es), all(e.is_file() and e.stat().st_size == 0 for e in es))
+with os.scandir(P + "/find/hard") as it:
+    print(sum(e.stat().st_size for e in it))
+""")
+        self.assertEqual(out.split("\n")[:3],
+                         ["[('easy', True, False), ('hard', True, False)]", "300 True", str(6000 * 3901)])
 
 
 @unittest.skipUnless(shutil.which("gcc") and os.path.exists(os.path.join(ROOT, ".bench_cache", "ior_src", "src", "ior"))

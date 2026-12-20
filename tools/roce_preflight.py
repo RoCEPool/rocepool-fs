@@ -239,8 +239,19 @@ class Preflight:
         efa = [i for i in info if i["kind"] == "efa"]
         if efa and not [i for i in info if i["kind"] != "efa"]:
             self.kind, self.dev = "efa", efa[0]["name"]
-            self.add("device", PASS, f"{len(efa)} AWS EFA device(s): {', '.join(i['name'] for i in efa)} -- "
-                     "the ofi (libfabric) transport backend", devices=info)
+            qps = {}
+            if self.sys == "/":
+                try:
+                    import sys as _sys
+                    _sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                    from tools.procstat import efa_qp_by_device
+                    qps = efa_qp_by_device()
+                except Exception:  # noqa: BLE001 -- a fact for the report, never the check's failure
+                    qps = {}
+            names = ", ".join(i["name"] + (f" ({qps[i['name']]} queue pairs)" if i["name"] in qps else "") for i in efa)
+            self.add("device", PASS, f"{len(efa)} AWS EFA device(s): {names} -- the ofi (libfabric) transport backend"
+                     + ("" if qps else "; queue pairs per device unknown (ibv_devinfo)"), devices=info,
+                     efa_qp_by_device=qps)
             return
         bc = [i for i in info if i["broadcom"]]
         self.add("device", PASS, f"{len(devs)} RDMA device(s): " + ", ".join(

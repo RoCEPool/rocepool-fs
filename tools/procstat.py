@@ -210,6 +210,63 @@ def efa_max_qp() -> int | None:
     return min(qps) if qps else None
 
 
+def efa_qp_by_device() -> dict:
+    """max_qp of each EFA device of this host (ibv_devinfo -v), by name"""
+    import subprocess
+    out = {}
+    for d in efa_devices():
+        try:
+            r = subprocess.run(["ibv_devinfo", "-v", "-d", d], capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        q = max_qp_of(r.stdout)
+        if q:
+            out[d] = q
+    return out
+
+
+def default_server_eps(cores: int) -> int:
+    """endpoints of one OFI server on `cores` (ofi_transport.c: one per 4 cores, 2..16)"""
+    return 2 if cores < 8 else (16 if cores > 64 else cores // 4)
+
+
+QP_SPARE = 16        # the tools' own endpoints on a host (sync, checks, a calibration)
+SERVER_EPS_FLOOR = 4
+
+
+def qp_plan(max_qp: int | None, servers_per_rail: int, server_eps: int, ranks: int, client_eps: int) -> dict:
+    """What fits in one EFA device's queue pairs on a host. Every OFI
+    endpoint takes one, for all the host's processes together: each server on
+    that rail has server_eps, each rank client_eps on every rail. A server
+    that finds fewer left serves with those, and the next process gets none
+    at all -- on 2 x hpc6id.32xlarge (gh-50476519402) the transport checks'
+    servers, 16 endpoints each on 64 vCPU, took every queue pair of the first
+    device and the next one failed with "fi_enable: Cannot allocate memory".
+    So the counts are settled before anything starts: the servers' endpoints
+    come down first (to SERVER_EPS_FLOOR, 2 on hosts that had fewer), then the
+    ranks' (to 1). Returns server_eps, client_eps, need, fits (None: max_qp
+    unknown, nothing changed) and what was changed."""
+    need = lambda se, ce: servers_per_rail * se + ranks * ce + QP_SPARE  # noqa: E731
+    plan = {"max_qp": max_qp, "servers_per_rail": servers_per_rail, "ranks": ranks, "server_eps": server_eps,
+            "client_eps": client_eps, "need": need(server_eps, client_eps), "fits": None, "changed": []}
+    if not max_qp:
+        return plan
+    se, ce = server_eps, client_eps
+    floor = min(SERVER_EPS_FLOOR, server_eps)
+    if need(se, ce) > max_qp and servers_per_rail:
+        se = max(floor, min(se, (max_qp - QP_SPARE - ranks * ce) // servers_per_rail))
+    while need(se, ce) > max_qp and ce > 1:
+        ce -= 1
+        if servers_per_rail:
+            se = max(floor, min(server_eps, (max_qp - QP_SPARE - ranks * ce) // servers_per_rail))
+    if se != server_eps:
+        plan["changed"].append(f"server endpoints {server_eps} -> {se}")
+    if ce != client_eps:
+        plan["changed"].append(f"endpoints per rank {client_eps} -> {ce}")
+    plan.update(server_eps=se, client_eps=ce, need=need(se, ce), fits=need(se, ce) <= max_qp)
+    return plan
+
+
 def efa_mr_limits() -> dict:
     """What an EFA device lets a host register (ibv_devinfo -v: max_mr,
     max_mr_size), the smallest of the host's devices. 2+4 on i3en.12xlarge
@@ -283,6 +340,7 @@ def facts(ip: str | None) -> dict:
     out["huge_pages"] = huge_pages()
     out["leftover_procs"] = leftover_procs()
     out["efa_max_qp"] = efa_max_qp()
+    out["efa_qp_by_device"] = efa_qp_by_device()
     mr = efa_mr_limits()
     out["efa_max_mr"], out["efa_max_mr_size"] = mr.get("max_mr"), mr.get("max_mr_size")
     out["efa_devices"] = len(efa_devices())
