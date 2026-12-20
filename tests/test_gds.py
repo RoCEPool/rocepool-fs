@@ -211,6 +211,64 @@ class GDSTests(unittest.TestCase):
         self.assertMoved(st, 3 * len(data))
 
 
+
+class RunCutShortTests(unittest.TestCase):
+    """gh-50615943030: two GPU hosts, the step cut off by the run's time
+    limit after 13 minutes with nothing written -- every case is now on disk
+    as it ends, the open question (does the NIC write into GPU memory with
+    FI_HMEM) is asked before the long scans, and a stuck case is killed."""
+
+    def run_gds(self, report, *extra, env=None, until=None):
+        import signal
+        cmd = [sys.executable, "-u", os.path.join(ROOT, "tools", "bench_gds.py"), "--emulate", "--size-mib", "64",
+               "--iters", "1", "--osts", "2", "--report", report, *extra]
+        p = subprocess.Popen(cmd, env=dict(os.environ, **(env or {})), stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        lines = []
+        for line in p.stdout:
+            lines.append(line)
+            if until and until in line:
+                os.killpg(p.pid, signal.SIGKILL)   # the hosts powering off
+                break
+        p.wait()
+        return lines
+
+    def tearDown(self):
+        subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, %r)\n"
+                        "from tools.topology import Topology\nTopology.current().down()" % ROOT],
+                       capture_output=True)
+
+    def test_killed_midway_keeps_the_cases_it_finished(self):
+        import json
+        import tempfile
+        rep = os.path.join(tempfile.mkdtemp(), "gds.json")
+        self.run_gds(rep, "--accel", until='"case": "bounced"')
+        import time
+        time.sleep(0.5)
+        with open(rep) as f:
+            r = json.load(f)
+        self.assertEqual(r["status"], "PARTIAL")
+        self.assertIn("direct", [c["case"] for c in r["bench"]["results"]])
+        from tools.bench_gds import summarize
+        self.assertIn("direct", summarize(r)[1])   # still judged as far as it goes
+
+    def test_hmem_attempt_comes_before_the_scans_and_does_not_stop_them(self):
+        import json
+        import tempfile
+        rep = os.path.join(tempfile.mkdtemp(), "gds.json")
+        lines = self.run_gds(rep, "--accel", env={"ROCE_BACKEND": "ofi", "ROCEPOOL_BACKEND": "ofi",
+                                                  "ROCE_OFI_PROVIDER": "tcp", "ROCEPOOL_GDS_TRY_HMEM": "1"})
+        order = [json.loads(l)["case"] for l in lines if l.startswith('{"case"')]
+        order = [c for c in order if c != "provider_hmem"]
+        self.assertEqual(order, ["direct", "bounced", "direct_hmem", "accel_direct", "accel_bounced"], "".join(lines)[-1500:])
+        with open(rep) as f:
+            r = json.load(f)
+        h = [c for c in r["bench"]["results"] if c["case"] == "direct_hmem"][0]
+        self.assertIn("error", h)              # libfabric's tcp provider has no FI_HMEM: said, not fatal
+        self.assertNotEqual(r["status"], "FAIL")
+        self.assertTrue(all("error" not in a for a in r["bench"]["accel"]), r["bench"]["accel"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

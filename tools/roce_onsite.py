@@ -46,6 +46,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1010,16 +1011,38 @@ def gds_step(args, env: dict, topo_file: str, step) -> None:
     into GPU memory (tools/bench_gds.py, rocepool's libcufile.so.0)."""
     begin("gds", "GPUs and GPUDirect Storage streaming into GPU memory")
     out = os.path.join(ROOT, "onsite_gds.json")
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "bench_gds.py"), "--report", out,
-                        "--size-mib", "1024" if args.bench in ("quick", "gds") else "4096"]
-                       + (["--accel"] if args.bench == "gds" else []),
-                       capture_output=True, text=True, env=dict(env, ROCEPOOL_TOPOLOGY=topo_file), timeout=7200)
+    # every case's line is shown as it ends (and bench_gds.py rewrites its
+    # report after each): gh-50615943030 was cut off by its time limit in
+    # this step with nothing to show for 13 minutes on two GPU hosts.
+    # ROCEPOOL_GDS_ACCEL=0: without roce/native/accel's scans (minutes each).
+    accel = args.bench == "gds" and os.environ.get("ROCEPOOL_GDS_ACCEL", "1") != "0"
+    try:
+        os.unlink(out)
+    except OSError:
+        pass
+    p = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "tools", "bench_gds.py"), "--report", out,
+                          "--size-mib", "1024" if args.bench in ("quick", "gds") else "4096"]
+                         + (["--accel"] if accel else []),
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         env=dict(env, ROCEPOOL_TOPOLOGY=topo_file))
+    killer = threading.Timer(7200, p.kill)
+    killer.start()
+    lines = []
+    for line in p.stdout:
+        lines.append(line)
+        print("   gds: " + line.rstrip()[:900], flush=True)
+    p.wait()
+    killer.cancel()
     try:
         with open(out) as f:
             rep = json.load(f)
     except (OSError, ValueError):
-        step("gds", WARN, f"GPU check produced no report: {(r.stdout + r.stderr)[-1200:]}")
+        step("gds", WARN, f"GPU check produced no report: {''.join(lines)[-1200:]}")
         return
+    if rep.get("status") == "PARTIAL":  # it died midway: what it measured until then, judged as far as it goes
+        from tools.bench_gds import summarize
+        st, line = summarize(rep)
+        rep["status"], rep["summary"] = (WARN if st == PASS else st), "stopped midway; " + line
     peers_gpus = {}
     for peer, _ in (parse_peers(args.peers) if args.peers else ([(args.peer, "")] if args.peer else [])):
         try:  # the tree is at this path on cluster hosts, at --remote-dir on a two-host peer

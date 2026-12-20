@@ -155,9 +155,9 @@ def accel_scan(topo, env: dict, lib: str, mib: int, tmp: str, label: str, extra:
     cmd = [sys.executable, "scan.py", "/rocepool-gds/bench.bin", "--lib", lib, "--hardware",
            f"{gpu}-{os.environ.get('ROCEPOOL_INSTANCE_TYPE', 'host')}-rocepool-{label}".replace(" ", "_"),
            "--mib", str(mib - mib % 16), "--passes", "3", "--rounds", "5", "--soak", "30" if emulate else "100",
-           "--timeout", "1800", "--out", res]
+           "--timeout", "900", "--out", res]
     r = subprocess.run(topo.launch["A"].cmd(["sh", "-c", f"cd {ACCEL} && exec " + " ".join(cmd)]),
-                       env=dict(env, **extra), capture_output=True, text=True, timeout=7200)
+                       env=dict(env, **extra), capture_output=True, text=True, timeout=1500)
     found = glob.glob(os.path.join(res, "*", "*", "summary.json"))
     if not found:  # what the failing measurement itself said is the last line of the run's raw.jsonl
         raw = glob.glob(os.path.join(res, "*", "*", "raw.jsonl"))
@@ -189,7 +189,10 @@ def parse_probe(out: str) -> dict:
     return res
 
 
-def bench(args, inv: dict) -> dict:
+CASE_TIMEOUT_S = 600   # one reading case; a hung one is killed and reported, the rest still run
+
+
+def bench(args, inv: dict, save=lambda out: None) -> dict:
     from tools.bench_ior import start_dist_servers
     from tools.topology import Topology
     topo = Topology.current()
@@ -228,7 +231,14 @@ def bench(args, inv: dict) -> dict:
                                       env=dict(cenv, LD_PRELOAD=icp, GDS_DEVICE=str(g), **extra),
                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) for g in gpus]
             t0 = time.monotonic()
-            outs = [p.communicate(timeout=3600)[0] for p in procs]
+            outs, hung = [], False
+            for p in procs:
+                try:
+                    outs.append(p.communicate(timeout=max(1.0, CASE_TIMEOUT_S - (time.monotonic() - t0)))[0])
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                    hung = True
+                    outs.append((p.communicate()[0] or "") + f"\nkilled: no result after {CASE_TIMEOUT_S} s")
             wall = time.monotonic() - t0
             rows = [parse_probe(o) for o in outs]
             # the first lines are the cause, the last ones the state it ended in: both
@@ -239,37 +249,53 @@ def bench(args, inv: dict) -> dict:
                    "gbps": round(sum(r.get("bytes", 0) for r in rows) / wall / 1e9, 3) if not bad else 0.0,
                    "direct_bytes": sum(r.get("direct_bytes", 0) for r in rows),
                    "bounced_bytes": sum(r.get("bounced_bytes", 0) for r in rows)}
-            if bad:
-                row["error"] = bad[0]
+            if bad or hung:
+                row["error"] = bad[0] if bad else f"no result after {CASE_TIMEOUT_S} s"
             out["results"].append(row)
             print(json.dumps({k: v for k, v in row.items() if k != "per_gpu"}), flush=True)
+            save(out)  # every case is on disk as it ends: a run cut short keeps what it measured
 
-        one("direct", {}, [0])
-        one("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}, [0])
-        if args.accel:  # the same file through roce/native/accel: synchronous calls against its engine
-            lib = os.path.join(os.path.dirname(cufile_dir), "librocepool_cufile.so")
-            out["accel"] = [accel_scan(topo, dict(cenv, LD_PRELOAD=icp), lib, min(args.size_mib, 512), tmp, label, extra,
-                                       inv, args.emulate)
-                            for label, extra in (("direct", {}), ("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}))]
-        # libfabric (EFA): an endpoint takes GPU memory only when opened with
-        # FI_HMEM (ROCE_OFI_HMEM=1), which nothing sets, so "direct" above
-        # goes through host memory there, every byte (gh-50297082070). Tried
-        # here, LAST and for the reading process only: the one attempt so far
-        # (gh-50315217840) left every case after it failing to connect
-        # ("Cannot assign requested address"), its own first error lost.
-        # First what the provider itself says it offers.
-        if env.get("ROCE_BACKEND") == "ofi" and not args.emulate:
+        # Order: what a run cut short must not lose comes first. libfabric
+        # (EFA) takes GPU memory only on an endpoint opened with FI_HMEM
+        # (ROCE_OFI_HMEM=1), which nothing sets, so "direct" goes through
+        # host memory there, every byte (gh-50297082070) -- whether the
+        # provider offers it at all is asked first (seconds), the attempt
+        # itself follows the two plain cases, and accel's scans (minutes
+        # each) come last: gh-50615943030 spent its whole 18 minutes in them
+        # before the attempt and was cut off with nothing written. The
+        # attempt is for the reading process only; the one before
+        # (gh-50315217840) left every later case failing to connect
+        # ("Cannot assign requested address"), so a scan after it may fail
+        # too -- its error then says so.
+        # ROCEPOOL_GDS_TRY_HMEM=1: also on the emulated device (tests: libfabric tcp has no FI_HMEM)
+        ofi = env.get("ROCE_BACKEND") == "ofi" and (not args.emulate or os.environ.get("ROCEPOOL_GDS_TRY_HMEM") == "1")
+        if ofi:
             prov = env.get("ROCE_OFI_PROVIDER", "efa")
             fi = shutil.which("fi_info") or next((p for p in glob.glob("/opt/amazon/efa/bin/fi_info")), None)
             if fi:
-                q = subprocess.run([fi, "-p", prov, "-t", "FI_EP_RDM", "-c", "FI_HMEM"], capture_output=True, text=True)
-                out["provider_hmem"] = {"cmd": f"fi_info -p {prov} -t FI_EP_RDM -c FI_HMEM", "rc": q.returncode,
-                                        "output": (q.stdout + q.stderr)[:1500]}
-                print(json.dumps({"case": "provider_hmem", "rc": q.returncode, "output": (q.stdout + q.stderr)[:300]}), flush=True)
+                try:
+                    q = subprocess.run([fi, "-p", prov, "-t", "FI_EP_RDM", "-c", "FI_HMEM"], capture_output=True,
+                                       text=True, timeout=60)
+                    rc, txt = q.returncode, (q.stdout + q.stderr)
+                except subprocess.TimeoutExpired:
+                    rc, txt = -1, "no answer in 60 s"
+                out["provider_hmem"] = {"cmd": f"fi_info -p {prov} -t FI_EP_RDM -c FI_HMEM", "rc": rc, "output": txt[:1500]}
+                print(json.dumps({"case": "provider_hmem", "rc": rc, "output": txt[:300]}), flush=True)
+                save(out)
+        one("direct", {}, [0])
+        one("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}, [0])
+        hmem_direct = False
+        if ofi:
             one("direct_hmem", {"ROCE_OFI_HMEM": "1"}, [0])
-            if args.accel and out["results"][-1].get("direct_bytes") and "error" not in out["results"][-1]:
+            hmem_direct = bool(out["results"][-1].get("direct_bytes")) and "error" not in out["results"][-1]
+        if args.accel:  # the same file through roce/native/accel: synchronous calls against its engine
+            lib = os.path.join(os.path.dirname(cufile_dir), "librocepool_cufile.so")
+            out["accel"] = []
+            for label, extra in ((("direct_hmem", {"ROCE_OFI_HMEM": "1"}),) if hmem_direct else (("direct", {}),)) + \
+                    (("bounced", {"ROCEPOOL_GDS_BOUNCE": "1"}),):
                 out["accel"].append(accel_scan(topo, dict(cenv, LD_PRELOAD=icp), lib, min(args.size_mib, 512), tmp,
-                                               "direct_hmem", {"ROCE_OFI_HMEM": "1"}, inv, args.emulate))
+                                               label, extra, inv, args.emulate))
+                save(out)
         if ngpu > 1:
             one("direct_all_gpus", {}, list(range(ngpu)))
     finally:
@@ -335,8 +361,14 @@ def main() -> int:
         print(json.dumps(inv, indent=2))
         return 0
     rep: dict = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), "inventory": inv, "emulated": args.emulate}
+    def save(out: dict) -> None:   # the report as far as the run has got, replaced whole
+        part = dict(rep, bench=out, status="PARTIAL", summary=f"{len(out.get('results', []))} case(s) so far")
+        with open(args.report + ".tmp", "w") as f:
+            json.dump(part, f, indent=2)
+        os.replace(args.report + ".tmp", args.report)
+
     if inv["gpus"] or args.emulate:
-        rep["bench"] = bench(args, inv)
+        rep["bench"] = bench(args, inv, save)
     rep["status"], rep["summary"] = summarize(rep)
     with open(args.report, "w") as f:
         json.dump(rep, f, indent=2)
