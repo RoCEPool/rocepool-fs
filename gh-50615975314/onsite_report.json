@@ -1,0 +1,413 @@
+{
+  "started": "2026-12-20 11:21:34",
+  "steps": {
+    "preflight": {
+      "status": "PASS",
+      "detail": "rdmap0s26 port None (None) ip 172.31.25.182; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 64 deep idle states (exit latency > 20 us) (until reboot)']",
+      "preflight": {
+        "verdict": "PASS",
+        "ip": "172.31.25.182",
+        "device": "rdmap0s26",
+        "kind": "efa",
+        "backend": "ofi",
+        "port": null,
+        "netdev": null,
+        "checks": [
+          {
+            "check": "kernel",
+            "status": "PASS",
+            "detail": "7.0.0-1021-aws: fork() is safe with registered memory"
+          },
+          {
+            "check": "memlock",
+            "status": "PASS",
+            "detail": "locked-memory limit 126974 MiB >= 2560 MiB needed",
+            "needed_bytes": 2684354560
+          },
+          {
+            "check": "power",
+            "status": "PASS",
+            "detail": "governor n/a, no deep idle states enabled"
+          },
+          {
+            "check": "device",
+            "status": "PASS",
+            "detail": "2 AWS EFA device(s): rdmap0s26 (256 queue pairs), rdmap0s27 (256 queue pairs) -- the ofi (libfabric) transport backend",
+            "devices": [
+              {
+                "name": "rdmap0s26",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              },
+              {
+                "name": "rdmap0s27",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              }
+            ],
+            "efa_qp_by_device": {
+              "rdmap0s26": 256,
+              "rdmap0s27": 256
+            }
+          },
+          {
+            "check": "ip",
+            "status": "PASS",
+            "detail": "172.31.25.182: the bootstrap/control address (data goes over rdmap0s26)"
+          },
+          {
+            "check": "libfabric",
+            "status": "PASS",
+            "detail": "libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)"
+          },
+          {
+            "check": "rdma_read",
+            "status": "PASS",
+            "detail": "hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU"
+          },
+          {
+            "check": "lossless",
+            "status": "PASS",
+            "detail": "EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure"
+          },
+          {
+            "check": "tuning",
+            "status": "PASS",
+            "detail": "64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)"
+          }
+        ],
+        "env": {
+          "ROCE_BACKEND": "ofi",
+          "ROCE_OFI_PROVIDER": "efa",
+          "ROCE_POLL_SPIN_US": "0"
+        },
+        "fixes_applied": [
+          "disabled 64 deep idle states (exit latency > 20 us) (until reboot)"
+        ]
+      }
+    },
+    "peers": {
+      "status": "PASS",
+      "detail": "local: ip-172-31-25-182 172.31.25.182; root@172.31.18.111: ip-172-31-18-111 172.31.18.111",
+      "peers": {
+        "local": {
+          "hostname": "ip-172-31-25-182",
+          "ip": "172.31.25.182"
+        },
+        "root@172.31.18.111": {
+          "uid": "0",
+          "hostname": "ip-172-31-18-111",
+          "addresses": [
+            "127.0.0.1",
+            "172.31.18.111",
+            "172.31.31.255"
+          ],
+          "roce_ip": "172.31.18.111"
+        }
+      }
+    },
+    "build": {
+      "status": "PASS",
+      "detail": "[build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)"
+    },
+    "transport": {
+      "status": "PASS",
+      "detail": "pooling, stale-connection recovery, drain, SRQ back-pressure, bounded registration, native OST/MDT parity + CAS atomicity over 172.31.25.182 (57.4s)"
+    },
+    "spin": {
+      "status": "PASS",
+      "detail": "ROCE_POLL_SPIN_US=0 (measured: 0 us: 1 thr 35294/s p50 28 us, 8 thr 85990/s; 20 us: 1 thr 35718/s p50 28 us, 8 thr 84666/s; 50 us: 1 thr 35868/s p50 28 us, 8 thr 86061/s; 100 us: 1 thr 35710/s p50 28 us, 8 thr 85746/s; 200 us: 1 thr 35550/s p50 28 us, 8 thr 84460/s; 400 us: 1 thr 35580/s p50 28 us, 8 thr 84013/s)",
+      "calibration": {
+        "table": {
+          "0": {
+            "1": {
+              "ops_per_s": 35293.5,
+              "p50_us": 27.9,
+              "p99_us": 35.8,
+              "rpcs": 71587
+            },
+            "8": {
+              "ops_per_s": 85989.5,
+              "p50_us": 43.9,
+              "p99_us": 1492.5,
+              "rpcs": 179979
+            }
+          },
+          "20": {
+            "1": {
+              "ops_per_s": 35717.5,
+              "p50_us": 27.6,
+              "p99_us": 35.4,
+              "rpcs": 72435
+            },
+            "8": {
+              "ops_per_s": 84666.0,
+              "p50_us": 44.8,
+              "p99_us": 1525.0,
+              "rpcs": 177332
+            }
+          },
+          "50": {
+            "1": {
+              "ops_per_s": 35867.5,
+              "p50_us": 27.5,
+              "p99_us": 35.7,
+              "rpcs": 72735
+            },
+            "8": {
+              "ops_per_s": 86061.0,
+              "p50_us": 44.1,
+              "p99_us": 1514.1,
+              "rpcs": 180122
+            }
+          },
+          "100": {
+            "1": {
+              "ops_per_s": 35710.5,
+              "p50_us": 27.6,
+              "p99_us": 36.0,
+              "rpcs": 72421
+            },
+            "8": {
+              "ops_per_s": 85746.5,
+              "p50_us": 44.2,
+              "p99_us": 1468.3,
+              "rpcs": 179493
+            }
+          },
+          "200": {
+            "1": {
+              "ops_per_s": 35549.5,
+              "p50_us": 27.6,
+              "p99_us": 36.4,
+              "rpcs": 72099
+            },
+            "8": {
+              "ops_per_s": 84460.0,
+              "p50_us": 45.0,
+              "p99_us": 1484.2,
+              "rpcs": 176920
+            }
+          },
+          "400": {
+            "1": {
+              "ops_per_s": 35579.5,
+              "p50_us": 27.6,
+              "p99_us": 36.8,
+              "rpcs": 72159
+            },
+            "8": {
+              "ops_per_s": 84013.0,
+              "p50_us": 45.2,
+              "p99_us": 1557.7,
+              "rpcs": 176026
+            }
+          }
+        },
+        "score": {
+          "0": 55089.65799721396,
+          "20": 54991.434378455706,
+          "50": 55558.91393376944,
+          "100": 55335.79662614427,
+          "200": 54795.17104636138,
+          "400": 54673.03296415885
+        },
+        "chosen": 0
+      }
+    },
+    "peer": {
+      "status": "PASS",
+      "detail": "root@172.31.18.111: rdmap0s26 172.31.18.111; env {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; failing: none",
+      "preflight": {
+        "verdict": "PASS",
+        "ip": "172.31.18.111",
+        "device": "rdmap0s26",
+        "kind": "efa",
+        "backend": "ofi",
+        "port": null,
+        "netdev": null,
+        "checks": [
+          {
+            "check": "kernel",
+            "status": "PASS",
+            "detail": "7.0.0-1021-aws: fork() is safe with registered memory"
+          },
+          {
+            "check": "memlock",
+            "status": "PASS",
+            "detail": "locked-memory limit 126974 MiB >= 2560 MiB needed",
+            "needed_bytes": 2684354560
+          },
+          {
+            "check": "power",
+            "status": "PASS",
+            "detail": "governor n/a, no deep idle states enabled"
+          },
+          {
+            "check": "device",
+            "status": "PASS",
+            "detail": "2 AWS EFA device(s): rdmap0s26 (256 queue pairs), rdmap0s27 (256 queue pairs) -- the ofi (libfabric) transport backend",
+            "devices": [
+              {
+                "name": "rdmap0s26",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              },
+              {
+                "name": "rdmap0s27",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              }
+            ],
+            "efa_qp_by_device": {
+              "rdmap0s26": 256,
+              "rdmap0s27": 256
+            }
+          },
+          {
+            "check": "ip",
+            "status": "PASS",
+            "detail": "172.31.18.111: the bootstrap/control address (data goes over rdmap0s26)"
+          },
+          {
+            "check": "libfabric",
+            "status": "PASS",
+            "detail": "libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)"
+          },
+          {
+            "check": "rdma_read",
+            "status": "PASS",
+            "detail": "hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU"
+          },
+          {
+            "check": "lossless",
+            "status": "PASS",
+            "detail": "EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure"
+          },
+          {
+            "check": "tuning",
+            "status": "PASS",
+            "detail": "64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)"
+          }
+        ],
+        "env": {
+          "ROCE_BACKEND": "ofi",
+          "ROCE_OFI_PROVIDER": "efa",
+          "ROCE_POLL_SPIN_US": "20"
+        },
+        "fixes_applied": [
+          "disabled 64 deep idle states (exit latency > 20 us) (until reboot)"
+        ]
+      }
+    },
+    "peer-build": {
+      "status": "PASS",
+      "detail": "e> for the SPDK backend)\n[build] built /tmp/rocepool_onsite/roce/native/libroce_transport.so\n[build] built /tmp/rocepool_onsite/roce/native/rocepool-fuse (native FUSE client)\n[build] built /tmp/rocepool_onsite/roce/native/rocepool-agent (per-node MDT agent)\n[build] built /tmp/rocepool_onsite/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench\n[build] built /tmp/rocepool_onsite/roce/native/librocepool_intercept.so (LD_PRELOAD interception client)\n[build] built /tmp/rocepool_onsite/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)"
+    },
+    "functional": {
+      "status": "PASS",
+      "detail": "[PASS] smoke [PASS] pool [PASS] mpi [PASS] hpc [PASS] stream",
+      "report_file": "onsite_crossover.json"
+    },
+    "cluster-prep": {
+      "status": "PASS",
+      "detail": "root@172.31.18.111: copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight PASS (rdmap0s26 172.31.18.111)",
+      "peers": {
+        "root@172.31.18.111": {
+          "status": "PASS",
+          "detail": "copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight PASS (rdmap0s26 172.31.18.111)"
+        }
+      }
+    },
+    "nvme-preflight": {
+      "status": "PASS",
+      "detail": "local: tier file:/nvmedata/rocepool_ost_{n}.tier:11106 (O_DIRECT write 3338 MiB/s); P2P memory none\nroot@172.31.18.111: tier file:/nvmedata/rocepool_ost_{n}.tier:11106 (O_DIRECT write 3380 MiB/s); P2P memory none",
+      "hosts": {
+        "local": {
+          "tier": "file:/nvmedata/rocepool_ost_{n}.tier:11106",
+          "p2pmem": null,
+          "notes": [],
+          "tier_dir": "/nvmedata",
+          "tier_mount": {
+            "device": "/dev/md0",
+            "namespace": "nvme1n1",
+            "mountpoint": "/nvmedata",
+            "fstype": "xfs",
+            "free_bytes": 14906294370304,
+            "via": [
+              "nvme1n1",
+              "nvme2n1",
+              "nvme3n1",
+              "nvme4n1"
+            ]
+          },
+          "tier_write": {
+            "mib_s": 3337.6,
+            "seconds": 0.31
+          }
+        },
+        "root@172.31.18.111": {
+          "tier": "file:/nvmedata/rocepool_ost_{n}.tier:11106",
+          "p2pmem": null,
+          "notes": [],
+          "tier_dir": "/nvmedata",
+          "tier_mount": {
+            "device": "/dev/md0",
+            "namespace": "nvme1n1",
+            "mountpoint": "/nvmedata",
+            "fstype": "xfs",
+            "free_bytes": 14906294370304,
+            "via": [
+              "nvme1n1",
+              "nvme2n1",
+              "nvme3n1",
+              "nvme4n1"
+            ]
+          },
+          "tier_write": {
+            "mib_s": 3379.6,
+            "seconds": 0.3
+          }
+        }
+      }
+    },
+    "config-1-now": {
+      "status": "PASS",
+      "detail": "score 93.13, bw 10.76 GiB/s, md 806.3 kIOPS\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_1_now.json"
+    },
+    "config-2-untyped": {
+      "status": "PASS",
+      "detail": "score 94.71, bw 11.06 GiB/s, md 811.1 kIOPS\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_2_untyped.json"
+    },
+    "config-3-now": {
+      "status": "PASS",
+      "detail": "score 94.40, bw 11.07 GiB/s, md 805.3 kIOPS\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_3_now.json"
+    },
+    "config-4-untyped": {
+      "status": "PASS",
+      "detail": "score 97.43, bw 11.06 GiB/s, md 858.1 kIOPS\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_4_untyped.json"
+    },
+    "configs": {
+      "status": "PASS",
+      "detail": "     now (2 run(s)): score 93.765 | vs base: \n untyped (2 run(s)): score 96.067 | vs base: ",
+      "report_file": "onsite_configs.json"
+    }
+  },
+  "verdict": "PASS"
+}
