@@ -1,0 +1,712 @@
+{
+  "started": "2026-12-23 21:05:22",
+  "steps": {
+    "preflight": {
+      "status": "PASS",
+      "detail": "rdmap0s26 port None (None) ip 172.31.22.97; env: {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; fixes: ['disabled 64 deep idle states (exit latency > 20 us) (until reboot)']",
+      "preflight": {
+        "verdict": "PASS",
+        "ip": "172.31.22.97",
+        "device": "rdmap0s26",
+        "kind": "efa",
+        "backend": "ofi",
+        "port": null,
+        "netdev": null,
+        "checks": [
+          {
+            "check": "kernel",
+            "status": "PASS",
+            "detail": "7.0.0-1021-aws: fork() is safe with registered memory"
+          },
+          {
+            "check": "memlock",
+            "status": "PASS",
+            "detail": "locked-memory limit 126974 MiB >= 2560 MiB needed",
+            "needed_bytes": 2684354560
+          },
+          {
+            "check": "power",
+            "status": "PASS",
+            "detail": "governor n/a, no deep idle states enabled"
+          },
+          {
+            "check": "device",
+            "status": "PASS",
+            "detail": "2 AWS EFA device(s): rdmap0s26 (256 queue pairs), rdmap0s27 (256 queue pairs) -- the ofi (libfabric) transport backend",
+            "devices": [
+              {
+                "name": "rdmap0s26",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              },
+              {
+                "name": "rdmap0s27",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              }
+            ],
+            "efa_qp_by_device": {
+              "rdmap0s26": 256,
+              "rdmap0s27": 256
+            }
+          },
+          {
+            "check": "ip",
+            "status": "PASS",
+            "detail": "172.31.22.97: the bootstrap/control address (data goes over rdmap0s26)"
+          },
+          {
+            "check": "libfabric",
+            "status": "PASS",
+            "detail": "libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)"
+          },
+          {
+            "check": "rdma_read",
+            "status": "PASS",
+            "detail": "hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU"
+          },
+          {
+            "check": "lossless",
+            "status": "PASS",
+            "detail": "EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure"
+          },
+          {
+            "check": "tuning",
+            "status": "PASS",
+            "detail": "64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)"
+          }
+        ],
+        "env": {
+          "ROCE_BACKEND": "ofi",
+          "ROCE_OFI_PROVIDER": "efa",
+          "ROCE_POLL_SPIN_US": "0",
+          "ROCE_OFI_SMALL_KIB": "64",
+          "ROCE_OFI_SMALL_REPLY_KIB": "64"
+        },
+        "fixes_applied": [
+          "disabled 64 deep idle states (exit latency > 20 us) (until reboot)"
+        ]
+      }
+    },
+    "peers": {
+      "status": "PASS",
+      "detail": "local: ip-172-31-22-97 172.31.22.97; root@172.31.24.220: ip-172-31-24-220 172.31.24.220",
+      "peers": {
+        "local": {
+          "hostname": "ip-172-31-22-97",
+          "ip": "172.31.22.97"
+        },
+        "root@172.31.24.220": {
+          "uid": "0",
+          "hostname": "ip-172-31-24-220",
+          "addresses": [
+            "127.0.0.1",
+            "172.31.24.220",
+            "172.31.31.255"
+          ],
+          "roce_ip": "172.31.24.220"
+        }
+      }
+    },
+    "build": {
+      "status": "PASS",
+      "detail": "[build] transport backend: ofi / [build] using libfabric at /opt/amazon/efa / [build] OST tier: kernel backend only (set SPDK_DIR=<built spdk tree> for the SPDK backend) / [build] built /root/rocepool/roce/native/libroce_transport.so / [build] built /root/rocepool/roce/native/rocepool-fuse (native FUSE client) / [build] built /root/rocepool/roce/native/rocepool-agent (per-node MDT agent) / [build] built /root/rocepool/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench / [build] built /root/rocepool/roce/native/librocepool_intercept.so (LD_PRELOAD interception client) / [build] built /root/rocepool/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)"
+    },
+    "transport": {
+      "status": "PASS",
+      "detail": "pooling, stale-connection recovery, drain, SRQ back-pressure, bounded registration, native OST/MDT parity + CAS atomicity over 172.31.22.97 (57.1s)"
+    },
+    "spin": {
+      "status": "PASS",
+      "detail": "ROCE_POLL_SPIN_US=0 (measured: 0 us: 1 thr 35279/s p50 28 us, 8 thr 84664/s; 20 us: 1 thr 35676/s p50 28 us, 8 thr 83576/s; 50 us: 1 thr 35756/s p50 28 us, 8 thr 85244/s; 100 us: 1 thr 35700/s p50 28 us, 8 thr 86598/s; 200 us: 1 thr 35539/s p50 28 us, 8 thr 85157/s; 400 us: 1 thr 35590/s p50 28 us, 8 thr 84424/s)",
+      "calibration": {
+        "table": {
+          "0": {
+            "1": {
+              "ops_per_s": 35279.0,
+              "p50_us": 28.0,
+              "p99_us": 36.0,
+              "rpcs": 71558
+            },
+            "8": {
+              "ops_per_s": 84664.0,
+              "p50_us": 44.7,
+              "p99_us": 1549.6,
+              "rpcs": 177328
+            }
+          },
+          "20": {
+            "1": {
+              "ops_per_s": 35676.5,
+              "p50_us": 27.6,
+              "p99_us": 35.7,
+              "rpcs": 72353
+            },
+            "8": {
+              "ops_per_s": 83575.5,
+              "p50_us": 45.3,
+              "p99_us": 1477.9,
+              "rpcs": 175151
+            }
+          },
+          "50": {
+            "1": {
+              "ops_per_s": 35756.0,
+              "p50_us": 27.5,
+              "p99_us": 35.7,
+              "rpcs": 72512
+            },
+            "8": {
+              "ops_per_s": 85243.5,
+              "p50_us": 44.5,
+              "p99_us": 1543.8,
+              "rpcs": 178487
+            }
+          },
+          "100": {
+            "1": {
+              "ops_per_s": 35700.5,
+              "p50_us": 27.6,
+              "p99_us": 35.8,
+              "rpcs": 72401
+            },
+            "8": {
+              "ops_per_s": 86597.5,
+              "p50_us": 43.7,
+              "p99_us": 1600.3,
+              "rpcs": 181195
+            }
+          },
+          "200": {
+            "1": {
+              "ops_per_s": 35539.0,
+              "p50_us": 27.7,
+              "p99_us": 36.4,
+              "rpcs": 72078
+            },
+            "8": {
+              "ops_per_s": 85157.0,
+              "p50_us": 44.6,
+              "p99_us": 1610.0,
+              "rpcs": 178314
+            }
+          },
+          "400": {
+            "1": {
+              "ops_per_s": 35590.5,
+              "p50_us": 27.6,
+              "p99_us": 36.9,
+              "rpcs": 72181
+            },
+            "8": {
+              "ops_per_s": 84424.5,
+              "p50_us": 45.0,
+              "p99_us": 1548.0,
+              "rpcs": 176849
+            }
+          }
+        },
+        "score": {
+          "0": 54652.184366226385,
+          "20": 54604.773836634464,
+          "50": 55208.39235116342,
+          "100": 55601.924865511624,
+          "200": 55012.67692995861,
+          "400": 54815.236634078305
+        },
+        "chosen": 0
+      }
+    },
+    "small-frame": {
+      "status": "PASS",
+      "detail": "one message up to 64 KiB (requests, x1.0 over 64) / 64 KiB (replies, x1.0) for EFA generation efa1; measured: 16 KiB: put 24576 B 54200/s, get 24576 B 79168/s, put 47008 B 39722/s, get 47008 B 54090/s; 32 KiB: put 24576 B 73406/s, get 24576 B 78082/s, put 47008 B 38656/s, get 47008 B 53554/s; 64 KiB: put 24576 B 73434/s, get 24576 B 78448/s, put 47008 B 46088/s, get 47008 B 53196/s; --fix-profile keeps it",
+      "calibration": {
+        "table": {
+          "16": {
+            "put_24576": {
+              "ops_per_s": 54199.5,
+              "p50_us": 66.5,
+              "p99_us": 110.9,
+              "rpcs": 112399
+            },
+            "get_24576": {
+              "ops_per_s": 79168.0,
+              "p50_us": 47.7,
+              "p99_us": 74.1,
+              "rpcs": 162336
+            },
+            "put_47008": {
+              "ops_per_s": 39722.5,
+              "p50_us": 96.6,
+              "p99_us": 154.0,
+              "rpcs": 83445
+            },
+            "get_47008": {
+              "ops_per_s": 54090.5,
+              "p50_us": 69.2,
+              "p99_us": 122.8,
+              "rpcs": 112181
+            }
+          },
+          "32": {
+            "put_24576": {
+              "ops_per_s": 73406.0,
+              "p50_us": 50.4,
+              "p99_us": 84.6,
+              "rpcs": 150812
+            },
+            "get_24576": {
+              "ops_per_s": 78081.5,
+              "p50_us": 48.4,
+              "p99_us": 75.1,
+              "rpcs": 160163
+            },
+            "put_47008": {
+              "ops_per_s": 38655.5,
+              "p50_us": 99.4,
+              "p99_us": 157.4,
+              "rpcs": 81311
+            },
+            "get_47008": {
+              "ops_per_s": 53554.0,
+              "p50_us": 69.7,
+              "p99_us": 126.0,
+              "rpcs": 111108
+            }
+          },
+          "64": {
+            "put_24576": {
+              "ops_per_s": 73433.5,
+              "p50_us": 50.4,
+              "p99_us": 84.4,
+              "rpcs": 150867
+            },
+            "get_24576": {
+              "ops_per_s": 78448.0,
+              "p50_us": 48.1,
+              "p99_us": 75.2,
+              "rpcs": 160896
+            },
+            "put_47008": {
+              "ops_per_s": 46088.0,
+              "p50_us": 75.7,
+              "p99_us": 189.6,
+              "rpcs": 96176
+            },
+            "get_47008": {
+              "ops_per_s": 53196.0,
+              "p50_us": 70.5,
+              "p99_us": 124.1,
+              "rpcs": 110392
+            }
+          }
+        },
+        "rounds": [
+          {
+            "16": {
+              "put_24576": {
+                "ops_per_s": 54199.5,
+                "p50_us": 66.5,
+                "p99_us": 110.9,
+                "rpcs": 112399
+              },
+              "get_24576": {
+                "ops_per_s": 79168.0,
+                "p50_us": 47.7,
+                "p99_us": 74.1,
+                "rpcs": 162336
+              },
+              "put_47008": {
+                "ops_per_s": 39722.5,
+                "p50_us": 96.6,
+                "p99_us": 154.0,
+                "rpcs": 83445
+              },
+              "get_47008": {
+                "ops_per_s": 54090.5,
+                "p50_us": 69.2,
+                "p99_us": 122.8,
+                "rpcs": 112181
+              }
+            },
+            "32": {
+              "put_24576": {
+                "ops_per_s": 73406.0,
+                "p50_us": 50.4,
+                "p99_us": 84.6,
+                "rpcs": 150812
+              },
+              "get_24576": {
+                "ops_per_s": 78081.5,
+                "p50_us": 48.4,
+                "p99_us": 75.1,
+                "rpcs": 160163
+              },
+              "put_47008": {
+                "ops_per_s": 38655.5,
+                "p50_us": 99.4,
+                "p99_us": 157.4,
+                "rpcs": 81311
+              },
+              "get_47008": {
+                "ops_per_s": 53554.0,
+                "p50_us": 69.7,
+                "p99_us": 126.0,
+                "rpcs": 111108
+              }
+            },
+            "64": {
+              "put_24576": {
+                "ops_per_s": 73433.5,
+                "p50_us": 50.4,
+                "p99_us": 84.4,
+                "rpcs": 150867
+              },
+              "get_24576": {
+                "ops_per_s": 78448.0,
+                "p50_us": 48.1,
+                "p99_us": 75.2,
+                "rpcs": 160896
+              },
+              "put_47008": {
+                "ops_per_s": 46088.0,
+                "p50_us": 75.7,
+                "p99_us": 189.6,
+                "rpcs": 96176
+              },
+              "get_47008": {
+                "ops_per_s": 53196.0,
+                "p50_us": 70.5,
+                "p99_us": 124.1,
+                "rpcs": 110392
+              }
+            }
+          },
+          {
+            "16": {
+              "put_24576": {
+                "ops_per_s": 54322.5,
+                "p50_us": 66.7,
+                "p99_us": 110.2,
+                "rpcs": 112645
+              },
+              "get_24576": {
+                "ops_per_s": 77775.0,
+                "p50_us": 48.5,
+                "p99_us": 75.9,
+                "rpcs": 159550
+              },
+              "put_47008": {
+                "ops_per_s": 38237.0,
+                "p50_us": 100.5,
+                "p99_us": 160.4,
+                "rpcs": 80474
+              },
+              "get_47008": {
+                "ops_per_s": 52547.5,
+                "p50_us": 71.1,
+                "p99_us": 128.4,
+                "rpcs": 109095
+              }
+            },
+            "32": {
+              "put_24576": {
+                "ops_per_s": 73714.0,
+                "p50_us": 50.3,
+                "p99_us": 84.4,
+                "rpcs": 151428
+              },
+              "get_24576": {
+                "ops_per_s": 76961.0,
+                "p50_us": 48.9,
+                "p99_us": 76.4,
+                "rpcs": 157922
+              },
+              "put_47008": {
+                "ops_per_s": 37771.5,
+                "p50_us": 101.8,
+                "p99_us": 162.1,
+                "rpcs": 79543
+              },
+              "get_47008": {
+                "ops_per_s": 52656.0,
+                "p50_us": 71.1,
+                "p99_us": 126.9,
+                "rpcs": 109312
+              }
+            },
+            "64": {
+              "put_24576": {
+                "ops_per_s": 73879.5,
+                "p50_us": 50.1,
+                "p99_us": 84.2,
+                "rpcs": 151759
+              },
+              "get_24576": {
+                "ops_per_s": 78472.0,
+                "p50_us": 48.1,
+                "p99_us": 74.8,
+                "rpcs": 160944
+              },
+              "put_47008": {
+                "ops_per_s": 45875.0,
+                "p50_us": 76.3,
+                "p99_us": 187.2,
+                "rpcs": 95750
+              },
+              "get_47008": {
+                "ops_per_s": 52994.0,
+                "p50_us": 70.8,
+                "p99_us": 123.9,
+                "rpcs": 109988
+              }
+            }
+          }
+        ],
+        "chosen": {
+          "request": 64,
+          "reply": 64
+        },
+        "score": {
+          "request": {
+            "16": 45987.658024917895,
+            "32": 53017.48697697465,
+            "64": 58196.324426152256
+          },
+          "reply": {
+            "16": 64683.7628412997,
+            "32": 64162.0170304081,
+            "64": 64543.23590476047
+          }
+        },
+        "gain_over_default": {
+          "request": 1.0,
+          "reply": 1.0
+        },
+        "sizes": [
+          24576,
+          47008
+        ],
+        "threads": 4
+      },
+      "efa_generation": "efa1",
+      "when": "2026-12-23 21:07:28",
+      "instance_type": "hpc6id.32xlarge",
+      "run": null
+    },
+    "peer": {
+      "status": "PASS",
+      "detail": "root@172.31.24.220: rdmap0s26 172.31.24.220; env {'ROCE_BACKEND': 'ofi', 'ROCE_OFI_PROVIDER': 'efa', 'ROCE_POLL_SPIN_US': '20'}; failing: none",
+      "preflight": {
+        "verdict": "PASS",
+        "ip": "172.31.24.220",
+        "device": "rdmap0s26",
+        "kind": "efa",
+        "backend": "ofi",
+        "port": null,
+        "netdev": null,
+        "checks": [
+          {
+            "check": "kernel",
+            "status": "PASS",
+            "detail": "7.0.0-1021-aws: fork() is safe with registered memory"
+          },
+          {
+            "check": "memlock",
+            "status": "PASS",
+            "detail": "locked-memory limit 126974 MiB >= 2560 MiB needed",
+            "needed_bytes": 2684354560
+          },
+          {
+            "check": "power",
+            "status": "PASS",
+            "detail": "governor n/a, no deep idle states enabled"
+          },
+          {
+            "check": "device",
+            "status": "PASS",
+            "detail": "2 AWS EFA device(s): rdmap0s26 (256 queue pairs), rdmap0s27 (256 queue pairs) -- the ofi (libfabric) transport backend",
+            "devices": [
+              {
+                "name": "rdmap0s26",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              },
+              {
+                "name": "rdmap0s27",
+                "vendor": "0x1d0f",
+                "pci_driver": "efa",
+                "fw_ver": "",
+                "broadcom": false,
+                "kind": "efa"
+              }
+            ],
+            "efa_qp_by_device": {
+              "rdmap0s26": 256,
+              "rdmap0s27": 256
+            }
+          },
+          {
+            "check": "ip",
+            "status": "PASS",
+            "detail": "172.31.24.220: the bootstrap/control address (data goes over rdmap0s26)"
+          },
+          {
+            "check": "libfabric",
+            "status": "PASS",
+            "detail": "libfabric's efa provider is up (fi_info -p efa -t FI_EP_RDM)"
+          },
+          {
+            "check": "rdma_read",
+            "status": "PASS",
+            "detail": "hpc6id.32xlarge: EFA does RDMA read in hardware -- one-sided reads cost the server no CPU"
+          },
+          {
+            "check": "lossless",
+            "status": "PASS",
+            "detail": "EFA's SRD transport is reliable over AWS's lossy fabric: no PFC/DSCP to configure"
+          },
+          {
+            "check": "tuning",
+            "status": "PASS",
+            "detail": "64 CPUs: completion busy-poll 20 us before sleeping (ROCE_POLL_SPIN_US=20; tools/roce_onsite.py then measures the best value on this NIC)"
+          }
+        ],
+        "env": {
+          "ROCE_BACKEND": "ofi",
+          "ROCE_OFI_PROVIDER": "efa",
+          "ROCE_POLL_SPIN_US": "20"
+        },
+        "fixes_applied": [
+          "disabled 64 deep idle states (exit latency > 20 us) (until reboot)"
+        ]
+      }
+    },
+    "peer-build": {
+      "status": "PASS",
+      "detail": "e> for the SPDK backend)\n[build] built /tmp/rocepool_onsite/roce/native/libroce_transport.so\n[build] built /tmp/rocepool_onsite/roce/native/rocepool-fuse (native FUSE client)\n[build] built /tmp/rocepool_onsite/roce/native/rocepool-agent (per-node MDT agent)\n[build] built /tmp/rocepool_onsite/roce/native/librocepool_kv.so (native KV client API) and rocepool-kv-bench\n[build] built /tmp/rocepool_onsite/roce/native/librocepool_intercept.so (LD_PRELOAD interception client)\n[build] built /tmp/rocepool_onsite/roce/native/librocepool_cufile.so and cufile/libcufile.so.0 (GPUDirect Storage, cuFile API)"
+    },
+    "functional": {
+      "status": "PASS",
+      "detail": "[PASS] smoke [PASS] pool [PASS] mpi [PASS] hpc [PASS] stream",
+      "report_file": "onsite_crossover.json"
+    },
+    "cluster-prep": {
+      "status": "PASS",
+      "detail": "root@172.31.24.220: copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight PASS (rdmap0s26 172.31.24.220)",
+      "peers": {
+        "root@172.31.24.220": {
+          "status": "PASS",
+          "detail": "copied to /root/rocepool (+ .bench_cache/mpich, .bench_cache/io500_src/io500, .bench_cache/io500_src/bin); preflight PASS (rdmap0s26 172.31.24.220)"
+        }
+      }
+    },
+    "nvme-preflight": {
+      "status": "PASS",
+      "detail": "local: tier file:/nvmedata/rocepool_ost_{n}.tier:11106 (O_DIRECT write 3366 MiB/s); P2P memory none\nroot@172.31.24.220: tier file:/nvmedata/rocepool_ost_{n}.tier:11106 (O_DIRECT write 3295 MiB/s); P2P memory none",
+      "hosts": {
+        "local": {
+          "tier": "file:/nvmedata/rocepool_ost_{n}.tier:11106",
+          "p2pmem": null,
+          "notes": [],
+          "tier_dir": "/nvmedata",
+          "tier_mount": {
+            "device": "/dev/md0",
+            "namespace": "nvme1n1",
+            "mountpoint": "/nvmedata",
+            "fstype": "xfs",
+            "free_bytes": 14906294370304,
+            "via": [
+              "nvme1n1",
+              "nvme2n1",
+              "nvme3n1",
+              "nvme4n1"
+            ]
+          },
+          "tier_write": {
+            "mib_s": 3365.9,
+            "seconds": 0.3
+          }
+        },
+        "root@172.31.24.220": {
+          "tier": "file:/nvmedata/rocepool_ost_{n}.tier:11106",
+          "p2pmem": null,
+          "notes": [],
+          "tier_dir": "/nvmedata",
+          "tier_mount": {
+            "device": "/dev/md0",
+            "namespace": "nvme1n1",
+            "mountpoint": "/nvmedata",
+            "fstype": "xfs",
+            "free_bytes": 14906294370304,
+            "via": [
+              "nvme1n1",
+              "nvme2n1",
+              "nvme3n1",
+              "nvme4n1"
+            ]
+          },
+          "tier_write": {
+            "mib_s": 3295.3,
+            "seconds": 0.31
+          }
+        }
+      }
+    },
+    "config-1-untyped": {
+      "status": "PASS",
+      "detail": "ior-easy-write 9.098, mdtest-easy-write 774.69, ior-hard-write 4.703, mdtest-hard-write 210.169, find 22332.601, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_1_untyped.json"
+    },
+    "config-2-hpool": {
+      "status": "PASS",
+      "detail": "ior-easy-write 8.994, mdtest-easy-write 753.625, ior-hard-write 4.733, mdtest-hard-write 289.182, find 19150.706, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_2_hpool.json"
+    },
+    "config-3-asyncb": {
+      "status": "PASS",
+      "detail": "ior-easy-write 9.112, mdtest-easy-write 750.751, ior-hard-write 6.791, mdtest-hard-write 285.406, find 16093.699, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_3_asyncb.json"
+    },
+    "config-4-hpoola": {
+      "status": "PASS",
+      "detail": "ior-easy-write 8.997, mdtest-easy-write 752.336, ior-hard-write 6.373, mdtest-hard-write 286.728, find 19441.717, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_4_hpoola.json"
+    },
+    "config-5-untyped": {
+      "status": "PASS",
+      "detail": "ior-easy-write 9.097, mdtest-easy-write 782.28, ior-hard-write 5.131, mdtest-hard-write 192.75, find 20605.907, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_5_untyped.json"
+    },
+    "config-6-hpool": {
+      "status": "PASS",
+      "detail": "ior-easy-write 9.032, mdtest-easy-write 766.013, ior-hard-write 4.618, mdtest-hard-write 251.944, find 16521.558, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_6_hpool.json"
+    },
+    "config-7-asyncb": {
+      "status": "PASS",
+      "detail": "ior-easy-write 9.084, mdtest-easy-write 786.337, ior-hard-write 6.742, mdtest-hard-write 196.847, find 25452.952, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_7_asyncb.json"
+    },
+    "config-8-hpoola": {
+      "status": "PASS",
+      "detail": "ior-easy-write 9.01, mdtest-easy-write 754.614, ior-hard-write 6.585, mdtest-hard-write 285.518, find 15237.24, ior-easy-read 0.0, mdtest-easy-stat 0.0, ior-hard-read 0.0, mdtest-hard-stat 0.0, mdtest-easy-delete 0.0, mdtest-hard-read 0.0, mdtest-hard-delete 0.0\nhuge pages free per host, before -> after: [7041, 7041] -> [5097, 5313]",
+      "report_file": "onsite_config_8_hpoola.json"
+    },
+    "configs": {
+      "status": "PASS",
+      "detail": " untyped (2 run(s)): ior-easy-write 9.098, mdtest-easy-write 778.485, ior-hard-write 4.917, mdtest-hard-write 201.459, find 21469.254 | vs base: \n   hpool (2 run(s)): ior-easy-write 9.013, mdtest-easy-write 759.819, ior-hard-write 4.675, mdtest-hard-write 270.563, find 17836.132 | vs base: \n  asyncb (2 run(s)): ior-easy-write 9.098, mdtest-easy-write 768.544, ior-hard-write 6.767, mdtest-hard-write 241.127, find 20773.325 | vs base: \n  hpoola (2 run(s)): ior-easy-write 9.003, mdtest-easy-write 753.475, ior-hard-write 6.479, mdtest-hard-write 286.123, find 17339.479 | vs base: ",
+      "report_file": "onsite_configs.json"
+    }
+  },
+  "verdict": "PASS"
+}
