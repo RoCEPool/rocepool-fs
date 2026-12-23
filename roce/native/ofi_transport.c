@@ -357,7 +357,12 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) {
     if (fab) hints->fabric_attr->name = strdup(fab);
     struct fi_info *list = NULL;
     const char *node = (src_ip && ip_provider(prov)) ? src_ip : NULL;
-    int rc = fi_getinfo(OFI_API, node, NULL, node ? FI_SOURCE : 0, hints, &list);
+    /* device memory as a dma-buf: efa takes FI_MR_DMABUF only from an
+     * application that asked for API 1.20 or later (efa_mr_regattr: "Flags
+     * not supported" otherwise -- g6e.8xlarge, gh-51283926801) */
+    uint32_t api = OFI_API;
+    if (want_hmem && FI_VERSION_GE(fi_version(), FI_VERSION(1, 20))) api = FI_VERSION(1, 20);
+    int rc = fi_getinfo(api, node, NULL, node ? FI_SOURCE : 0, hints, &list);
     fi_freeinfo(hints);
     if (rc || !list) {
         set_error("fi_getinfo(provider %s%s%s%s%s, RDM, MSG+RMA): %s -- is libfabric's %s provider usable here?", prov,
@@ -476,10 +481,19 @@ static int mr_reg_dev(struct ofi_dom *d, const struct roce_mem *m, struct fid_mr
     attr.device.cuda = m->cuda_device;
     uint64_t flags = 0;
 #ifdef FI_MR_DMABUF
-    struct fi_mr_dmabuf dmabuf = {.fd = m->dmabuf_fd, .offset = m->dmabuf_off, .len = m->len, .base_addr = m->addr};
+    /* base_addr is where the dma-buf starts, the region is at base + offset */
+    struct fi_mr_dmabuf dmabuf = {.fd = m->dmabuf_fd, .offset = m->dmabuf_off, .len = m->len,
+                                  .base_addr = (char *)m->addr - m->dmabuf_off};
     if (m->dmabuf_fd >= 0) { attr.dmabuf = &dmabuf; flags |= FI_MR_DMABUF; }
 #endif
     int rc = fi_mr_regattr(d->domain, &attr, flags, mr);
+    if (rc && flags) {   /* the provider does not take dma-bufs: by address (needs its own way to pin, e.g. nvidia-peermem) */
+        int rc2;
+        attr.mr_iov = &iov;
+        if (!(rc2 = fi_mr_regattr(d->domain, &attr, 0, mr))) rc = 0;
+        else fprintf(stderr, "ofi: device memory as dma-buf: %s (%d); by address: %s (%d)\n",
+                     fi_strerror(-rc), rc, fi_strerror(-rc2), rc2);
+    }
     if (rc) { set_fi_error("fi_mr_regattr (device memory; ROCE_OFI_HMEM=1 needed)", rc); return -1; }
     *desc = fi_mr_desc(*mr);
     *key = fi_mr_key(*mr);
