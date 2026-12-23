@@ -30,6 +30,7 @@ system. Operations run when called; each is one task per partition.
 | `sp.read_csv(name, [[files], ...], columns, delim, trailing_delimiter)` | one list of files per partition |
 | `sp.generate(name, sql, splits)` | `sql` in `splits` tasks (`{split}`, `{nsplits}`), a Parquet file each |
 | `df.repartition(P, hash_by="cols")` / `(P, by="expr")` | the shuffle into P partitions; `max_fanout=1024`, see below |
+| `df.coalesce(P)` | the same files in at most P partitions (neighbours joined); nothing read or written |
 | `df.broadcast()` | read whole by every task (the small side of a join) |
 | `sp.partition_sql(sql, *dfs, name=, fmt=)` | `sql` per partition; `{0}`, `{1}` = partition i of each DataFrame (same P), or the whole of a broadcast one. Results: a DataFrame |
 | `df.map_partitions(sql, name=, fmt="parquet" or "lines")` | `partition_sql` over one DataFrame |

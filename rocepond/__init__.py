@@ -121,6 +121,23 @@ class DataFrame:
         Session._repartition)."""
         return self.session._repartition(self, npartitions, hash_by, by, name, compression, max_fanout)
 
+    def coalesce(self, npartitions: int) -> "DataFrame":
+        """The same files in at most `npartitions` partitions (neighbouring
+        partitions joined, sizes within one of each other); nothing is read or
+        written. For a stage whose task per partition is small beside what a
+        task costs (its own files opened, its result written): a task per
+        worker over 64 files instead of 64 tasks."""
+        if npartitions < 1:
+            raise ValueError("coalesce(npartitions >= 1)")
+        if self.fmt != "parquet" or not all(p.files for p in self.parts):
+            raise ValueError(f"{self.name}: coalesce joins partitions that are Parquet files")
+        n = min(npartitions, len(self.parts))
+        parts = []
+        for k in range(n):
+            lo, hi = k * len(self.parts) // n, (k + 1) * len(self.parts) // n
+            parts.append(Partition(files=[f for p in self.parts[lo:hi] for f in p.files]))
+        return DataFrame(self.session, self.name, parts, self.is_broadcast, self.fmt, self.whole_files)
+
     def map_partitions(self, sql: str, name: str | None = None, fmt: str = "parquet") -> "DataFrame":
         """`sql` over every partition ({0}); result i is one file. fmt:
         "parquet", or "lines": the first column, one value per line."""
