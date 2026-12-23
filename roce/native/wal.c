@@ -457,7 +457,16 @@ static void *flusher_main(void *arg) {
     size_t mine_cap = 0;
     pthread_mutex_lock(&w->lk);
     for (;;) {
-        while (!w->stop && !(w->want && !w->err && can_commit(w))) pthread_cond_wait(&w->fcv, &w->lk);
+        while (!w->stop && !(w->want && !w->err && can_commit(w))) {
+            if (!w->len || w->want) { pthread_cond_wait(&w->fcv, &w->lk); continue; }
+            /* records nobody asked to have committed yet (wal_kick_lazy):
+             * not left in memory for longer than this */
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_nsec += 200 * 1000000L;
+            if (ts.tv_nsec >= 1000000000L) { ts.tv_sec++; ts.tv_nsec -= 1000000000L; }
+            if (pthread_cond_timedwait(&w->fcv, &w->lk, &ts) == ETIMEDOUT && w->len) w->want = 1;
+        }
         if (w->stop) break;
         commit_one(w, &mine, &mine_cap);
     }
@@ -709,6 +718,24 @@ void wal_kick(wal_t *w) {
     pthread_mutex_lock(&w->lk);
     w->want = 1;
     if (can_commit(w)) pthread_cond_signal(&w->fcv);
+    pthread_mutex_unlock(&w->lk);
+}
+
+/* A record whose writer was told "not durable yet" and will ask for a
+ * barrier (an OST's RQF_ASYNC write: durable at the client's fsync / close)
+ * does not need a commit of its own. wal_kick started one for every such
+ * write, so the log -- and with it the tier's fdatasync -- ran back to back
+ * exactly as for synchronous writes (2 x hpc6id.32xlarge, gh-50615975314:
+ * 4.3 ms a commit, the log syncing 75% of ior-hard-write). Here a commit
+ * starts once `bytes` of records wait (ROCEPOOL_OST_ASYNC_COMMIT_KIB); the
+ * flusher also commits whatever is left a moment after the last one, and a
+ * barrier (wal_wait) commits at once. */
+void wal_kick_lazy(wal_t *w, size_t bytes) {
+    pthread_mutex_lock(&w->lk);
+    if (w->len >= bytes) {
+        w->want = 1;
+        if (can_commit(w)) pthread_cond_signal(&w->fcv);
+    }
     pthread_mutex_unlock(&w->lk);
 }
 

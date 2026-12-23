@@ -2163,6 +2163,12 @@ typedef struct {
     pthread_mutex_t lock;
     md_entry **slots;
     size_t nslots, count;
+    /* the bucket's entries in wire form for positional listings (op 13; see
+     * bk_listing): built by the first page that needs this bucket, dropped
+     * by the bucket's next change. Under the bucket's lock. */
+    uint8_t *ps_buf;
+    size_t *ps_off;   /* ps_n + 1 record offsets into ps_buf */
+    size_t ps_n;
 } md_bucket;
 
 /* A paged listing's sorted snapshot of a directory: records in wire form
@@ -2609,6 +2615,60 @@ static rd_snap *rd_snap_build(mdt_store *m, md_dir *d) {
     free(names);
     free(noff);
     return s;
+}
+
+/* A positional listing (op 13) no longer sorts the directory. It used the
+ * name-sorted snapshot above, built whole by the first page: for
+ * mdtest-hard's one directory -- 4.1 M entries per MDT on 2 x hpc6id.32xlarge
+ * (gh-50615975314) -- that is a single thread copying and qsorting them by
+ * name (1.8 us an entry at 600 k on a development host, more at 4 M), once
+ * per thread that asked before it was attached, while every rank of IO500's
+ * find waited for its first entry: find's time followed that directory's
+ * size (12.6 M entries 15.4 s, 16.5 M 19.0 s) whatever the ranks did.
+ *
+ * Positions need an order that stands while the directory is unchanged,
+ * not name order: index i is the i-th entry counting through the 64
+ * buckets, each in its table's order. A bucket's records are put in wire
+ * form by the first page that reaches it (under the bucket's lock, so one
+ * builder, and 1/64 of the directory at a time) and dropped by its next
+ * change; readers of different ranges build different buckets on different
+ * threads. Lock held: the bucket's. 0, or -1 out of memory. */
+static int bk_listing(mdt_store *m, md_bucket *b) {
+    if (b->ps_off) return 0;
+    size_t n = 0, cap = b->count ? b->count : 1, bytes = 0, bcap = cap * 72 + 64;
+    uint8_t *buf = malloc(bcap);
+    size_t *off = malloc((cap + 1) * sizeof(*off));
+    if (!buf || !off) { free(buf); free(off); return -1; }
+    for (size_t i = 0; i < b->nslots; i++)
+        for (md_entry *e = b->slots[i]; e; e = e->next) {
+            size_t need = 2 + e->name_len + entry_len(e);
+            if (bytes + need > bcap || n == cap) {
+                if (bytes + need > bcap) bcap = (bcap + need) * 2;
+                if (n == cap) cap *= 2;
+                uint8_t *nb = realloc(buf, bcap);
+                if (nb) buf = nb;
+                size_t *no = realloc(off, (cap + 1) * sizeof(*off));
+                if (no) off = no;
+                if (!nb || !no) { free(buf); free(off); return -1; }
+            }
+            uint8_t *v = buf + bytes;
+            off[n++] = bytes;
+            v[0] = (uint8_t)(e->name_len & 0xff);
+            v[1] = (uint8_t)(e->name_len >> 8);
+            memcpy(v + 2, e->name, e->name_len);
+            entry_write(v + 2 + e->name_len, e);
+            bytes += need;
+        }
+    off[n] = bytes;
+    b->ps_buf = buf; b->ps_off = off; b->ps_n = n;
+    atomic_fetch_add(&m->rd_copied, n);
+    atomic_fetch_add(&m->rd_snaps, 1);
+    return 0;
+}
+
+/* the bucket changed (lock held): its listing is no longer its entries */
+static inline void bk_listing_drop(md_bucket *b) {
+    if (b->ps_off) { free(b->ps_buf); free(b->ps_off); b->ps_buf = NULL; b->ps_off = NULL; b->ps_n = 0; }
 }
 
 /* index of the first record whose name sorts after the cursor */
@@ -3162,17 +3222,15 @@ static uint8_t *mdt_handle(mdt_store *m, const frame_t *f, size_t *out_len) {
         break;
     }
     case 13: {  /* readdir by position (request: u8 13, u32 LE max reply bytes,
-                 * u64 LE index): the records of the listing's snapshot from
-                 * that index on, in the same name order as 5. Reply: u64 LE
-                 * the snapshot's entry count, then 5's page (u32 LE count,
-                 * top bit = more follow, records). Several readers can each
-                 * take a range of one directory -- IO500 find's
+                 * u64 LE index): the directory's entries from that index on,
+                 * in an order that stands while the directory is unchanged
+                 * (bucket by bucket: bk_listing; not name order). Reply:
+                 * u64 LE the directory's entry count, then 5's page (u32 LE
+                 * count, top bit = more follow, records). Several readers
+                 * can each take a range of one directory -- IO500 find's
                  * single-directory split (pfind -H 1) seeks every reader to
-                 * its own index -- so every page is served from the
-                 * directory's current snapshot while the directory is
-                 * unchanged (its version), and the last page does not drop
-                 * it (another reader's range may still be ahead of it); a
-                 * change, or the next first page of 5, replaces it. */
+                 * its own index -- and each builds only the buckets of its
+                 * range. */
         if (f->val_len < 13) { out = frame_error(f, "MDT_INTERNAL", "short readdir_at", out_len); break; }
         size_t budget = rd_u32le(f->val + 1);
         uint64_t at = rd_u64le(f->val + 5);
@@ -3183,33 +3241,46 @@ static uint8_t *mdt_handle(mdt_store *m, const frame_t *f, size_t *out_len) {
             if (v) { wr_u64le(v, 0); wr_u32le(v + 8, 0); }
             break;
         }
-        uint64_t ver = atomic_load(&d->ver);
-        pthread_mutex_lock(&d->snap_lk);
-        rd_snap *sn = d->snap;
-        if (sn && sn->ver != ver) sn = NULL;   /* the directory changed since */
-        if (sn) sn->refs++;
-        pthread_mutex_unlock(&d->snap_lk);
-        if (!sn) {
-            sn = rd_snap_build(m, d);
-            if (!sn) { out = frame_error(f, "MDT_INTERNAL", "out of memory", out_len); break; }
-            sn->ver = ver;
-            sn->refs = 1;
-            rd_snap_attach(d, sn);
+        /* where index `at` is: counting through the buckets (see bk_listing) */
+        uint64_t total = 0, before = 0;
+        int b0 = MD_BUCKETS;
+        for (int bi = 0; bi < MD_BUCKETS; bi++) {
+            pthread_mutex_lock(&d->b[bi].lock);
+            size_t c = d->b[bi].count;
+            pthread_mutex_unlock(&d->b[bi].lock);
+            if (b0 == MD_BUCKETS && at < total + c) { b0 = bi; before = total; }
+            total += c;
         }
-        size_t i0 = at < sn->n ? (size_t)at : sn->n, i1 = i0;
-        size_t tot = 12;
-        for (; i1 < sn->n; i1++) {
-            size_t add = sn->off[i1 + 1] - sn->off[i1];
-            if (i1 > i0 && tot + add > budget) break;
-            tot += add;
+        uint8_t *tmp = malloc(budget + 12 + 65536 + 64);   /* a first record is taken whatever its size */
+        if (!tmp) { out = frame_error(f, "MDT_INTERNAL", "out of memory", out_len); break; }
+        size_t tot = 12, cnt = 0;
+        int more = 0, oom = 0;
+        uint64_t j = b0 < MD_BUCKETS ? at - before : 0;
+        for (int bi = b0; bi < MD_BUCKETS && !more && !oom; bi++, j = 0) {
+            md_bucket *b = &d->b[bi];
+            uint64_t t0 = mono_ns();
+            pthread_mutex_lock(&b->lock);
+            uint64_t t1 = mono_ns();
+            if (bk_listing(m, b)) oom = 1;
+            else for (size_t i = j < b->ps_n ? (size_t)j : b->ps_n; i < b->ps_n; i++) {
+                size_t add = b->ps_off[i + 1] - b->ps_off[i];
+                if (cnt && tot + add > budget) { more = 1; break; }
+                memcpy(tmp + tot, b->ps_buf + b->ps_off[i], add);
+                tot += add;
+                cnt++;
+            }
+            pthread_mutex_unlock(&b->lock);
+            atomic_fetch_add(&m->lock_wait_ns, t1 - t0);
+            atomic_fetch_add(&m->lock_hold_ns, mono_ns() - t1);
         }
+        if (oom) { free(tmp); out = frame_error(f, "MDT_INTERNAL", "out of memory", out_len); break; }
         uint8_t *v = frame_alloc(OP_MDT_OK, f, tot, &out, out_len);
         if (v) {
-            wr_u64le(v, sn->n);
-            wr_u32le(v + 8, (uint32_t)(i1 - i0) | (i1 < sn->n ? 0x80000000u : 0));
-            memcpy(v + 12, sn->buf + sn->off[i0], sn->off[i1] - sn->off[i0]);
+            wr_u64le(v, total);
+            wr_u32le(v + 8, (uint32_t)cnt | (more ? 0x80000000u : 0));
+            memcpy(v + 12, tmp + 12, tot - 12);
         }
-        rd_snap_unref(d, sn);
+        free(tmp);
         break;
     }
     case 12: {  /* the slot table: u64 LE addr, u64 LE nslots, u32 LE rkey (NO_TABLE if none) */
@@ -3229,8 +3300,10 @@ static uint8_t *mdt_handle(mdt_store *m, const frame_t *f, size_t *out_len) {
         out = frame_error(f, "UNSUPPORTED_OP", msg, out_len);
     }
     }
-    if (!skip && pd && md_is_change(op))
+    if (!skip && pd && md_is_change(op)) {
         atomic_fetch_add_explicit(&pd->ver, 1, memory_order_release);
+        if (bk) bk_listing_drop(bk);
+    }
     if (!skip && bk && md_is_change(op)) {
         /* keep the one-sided table in step while the bucket is still ours */
         md_entry *e = op == 4 || op == 41 ? NULL : *md_find(bk, name, name_len, nh);
@@ -3360,6 +3433,7 @@ static int mdt_ckpt_rec(void *store, const uint8_t *r, size_t len) {
     int bad = md_fields_read(e, q, q + MD_CK_FIXED, ilen) ? 1 : 0;  /* copied twice: the later copy */
     e->lsn = lsn;
     md_slot_sync(m, path, pl, e);
+    bk_listing_drop(bk);
     pthread_mutex_unlock(&bk->lock);
     atomic_fetch_add_explicit(&pd->ver, 1, memory_order_release);
     return bad;
@@ -5302,11 +5376,13 @@ static uint8_t *native_handler(const uint8_t *req, size_t req_len, size_t *resp_
         slab_release_queue(tl_wal_lsn);
         ost_store *s = n->ost;
         if (s->wal && (f.flags & RQF_ASYNC) && out && tl_wal_lsn && tl_wal_lsn != UINT64_MAX &&
-            (out[4] == OP_WRITE_AT_OK || out[4] == OP_PUT_OK)) {
+            (out[4] == OP_WRITE_AT_OK || out[4] == OP_PUT_OK || out[4] == OP_BATCH_OK)) {  /* a batch: its last record */
             uint8_t *tx = ost_tx_append(out, resp_len, s->epoch, tl_wal_lsn);
             if (tx) {  /* else: a plain reply, once durable, as before */
                 out = tx;
-                wal_kick(s->wal);
+                static long lazy = -1;   /* ROCEPOOL_OST_ASYNC_COMMIT_KIB: log bytes waiting before an async write starts a commit; 0 (default): every write does */
+                if (lazy < 0) { const char *v = getenv("ROCEPOOL_OST_ASYNC_COMMIT_KIB"); lazy = v && *v ? atol(v) * 1024 : 0; if (lazy < 0) lazy = 0; }
+                if (lazy) wal_kick_lazy(s->wal, (size_t)lazy); else wal_kick(s->wal);
                 tl_wal_lsn = 0;
                 atomic_fetch_add(&s->async_writes, 1);
             }

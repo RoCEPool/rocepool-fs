@@ -147,6 +147,27 @@ def efa_devices() -> list[str]:
         return []
 
 
+def efa_generation(base: str = "/sys/class/infiniband") -> str | None:
+    """Which EFA the host has, from its PCI device id (vendor 1d0f: efa0,
+    efa1, efa2, ...): the generations differ in what the NIC does itself
+    (reading remote memory in hardware, message sizes), which is what a
+    measured transport setting is good for -- tools/efa_profiles.json keeps
+    them by this name. The lowest when a host has several; None without EFA."""
+    gens = []
+    try:
+        devs = sorted(d for d in os.listdir(base)
+                      if os.path.basename(os.path.realpath(os.path.join(base, d, "device", "driver"))) == "efa")
+    except OSError:
+        return None
+    for d in devs:
+        try:
+            with open(os.path.join(base, d, "device", "device")) as f:
+                gens.append(f.read().strip().lower().removeprefix("0x"))
+        except OSError:
+            continue
+    return min(gens) if gens else None
+
+
 def huge_pages(path: str = "/proc/meminfo") -> dict:
     """HugePages_{Total,Free,Rsvd,Surp} and their size (KiB): libfabric's EFA
     buffers come from them, and a process faulting one in with none left
@@ -341,6 +362,7 @@ def facts(ip: str | None) -> dict:
     out["leftover_procs"] = leftover_procs()
     out["efa_max_qp"] = efa_max_qp()
     out["efa_qp_by_device"] = efa_qp_by_device()
+    out["efa_generation"] = efa_generation()
     mr = efa_mr_limits()
     out["efa_max_mr"], out["efa_max_mr_size"] = mr.get("max_mr"), mr.get("max_mr_size")
     out["efa_devices"] = len(efa_devices())

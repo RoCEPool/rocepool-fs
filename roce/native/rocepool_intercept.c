@@ -286,6 +286,9 @@ typedef struct {
     uint64_t page_at[MAX_PEERS];    /* MDT-local index of page[k][0] */
     struct dirent64 cur64;
     struct dirent cur;
+    uint32_t path_h;      /* strhash state after "path/": an entry's inode continues it */
+    int path_h_ok;
+    int unprimed;         /* pages whose entries are not in the attribute cache yet (dir_prime_lazy) */
     attr_t cur_a;         /* the attributes that came with the entry in cur, */
     uint64_t cur_gen;     /* good while the attribute cache has not changed */
     int cur_ok;
@@ -418,13 +421,16 @@ static int seterr(int rc) {  /* -errno -> -1 + errno */
     return -1;
 }
 
-static void fill_stat(struct stat *st, const char *path, const attr_t *a) {
+static void fill_stat_ino(struct stat *st, ino_t ino, const attr_t *a) {
     memset(st, 0, sizeof(*st));
-    st->st_ino = *path ? (ino_t)strhash(path) + 2 : 1;
+    st->st_ino = ino;
     st->st_mode = a->is_dir ? (S_IFDIR | 0755) : (S_IFREG | 0644);
     st->st_nlink = a->is_dir ? 2 : 1;
-    st->st_uid = getuid();
-    st->st_gid = getgid();
+    static uid_t uid = (uid_t)-1;   /* a system call each, per stat: once (find stats every entry it lists) */
+    static gid_t gid = (gid_t)-1;
+    if (uid == (uid_t)-1) { uid = getuid(); gid = getgid(); }
+    st->st_uid = uid;
+    st->st_gid = gid;
     st->st_size = a->is_dir ? 4096 : (off_t)a->size;
     st->st_blksize = 4096;
     st->st_blocks = (blkcnt_t)((a->size + 511) / 512);
@@ -433,6 +439,9 @@ static void fill_stat(struct stat *st, const char *path, const attr_t *a) {
     st->st_atim = st->st_mtim;
     st->st_ctim.tv_sec = (time_t)a->ctime;
     st->st_ctim.tv_nsec = (long)((a->ctime - (double)(time_t)a->ctime) * 1e9);
+}
+static void fill_stat(struct stat *st, const char *path, const attr_t *a) {
+    fill_stat_ino(st, *path ? (ino_t)strhash(path) + 2 : 1, a);
 }
 
 /* ---------------------------------------------------------------- open/close */
@@ -926,8 +935,11 @@ int fcntl64(int fd, int cmd, ...) {   /* what _FILE_OFFSET_BITS=64 programs (Pyt
 }
 
 /* ---------------------------------------------------------------- stat */
+static int dir_prime_missed(const char *rel);
 static int do_stat_path(const char *rel, struct stat *st) {
     attr_t a;
+    int neg = 0;
+    if (g_dir_hi && !ac_get(rel, &a, &neg) && !neg) dir_prime_missed(rel);
     int rc = fs_stat(rel, &a);
     if (g_log > 1) fprintf(stderr, "rocepool_intercept[%d]: stat %s -> %d\n", (int)getpid(), rel, rc);
     if (rc) return seterr(rc);
@@ -1277,13 +1289,47 @@ static void dir_drop(odir_t *d) {
 }
 
 /* prime the attribute cache for the stats that usually follow a readdir */
-static void dir_prime(const odir_t *d, const dirent_t *e, size_t n) {
+static int dtype_unknown(void);
+static void dir_prime_now(const odir_t *d, const dirent_t *e, size_t n);
+/* A page's entries go into the attribute cache so that a stat by path
+ * after the readdir needs no request. A reader that is told no types
+ * (ROCEPOOL_READDIR_DTYPE=unknown) stats each entry through the stream
+ * itself -- fstatat(dirfd, name), answered by dir_cur_stat -- and never
+ * looks there: for it the entries are put in only when a stat by path
+ * misses (dir_prime_missed), which saves a path format, a hash and a cache
+ * insert per entry listed (IO500 find: every entry of the file system). */
+static void dir_prime(odir_t *d, const dirent_t *e, size_t n) {
+    if (dtype_unknown()) { d->unprimed = 1; return; }
+    dir_prime_now(d, e, n);
+}
+
+static void dir_prime_now(const odir_t *d, const dirent_t *e, size_t n) {
     for (size_t i = 0; i < n; i++) {
         char child[PATH_MAX];
         int w = *d->path ? snprintf(child, sizeof(child), "%s/%s", d->path, e[i].name)
                          : snprintf(child, sizeof(child), "%s", e[i].name);
         if (w > 0 && (size_t)w < sizeof(child)) ac_put(child, &e[i].a);
     }
+}
+
+/* a stat by path found nothing cached: if a stream of its directory holds
+ * pages not put in the cache yet, put them in (1 = did) */
+static int dir_prime_missed(const char *rel) {
+    if (!g_dir_hi) return 0;
+    const char *slash = strrchr(rel, '/');
+    size_t dl = slash ? (size_t)(slash - rel) : 0;
+    int did = 0;
+    pthread_mutex_lock(&g_dir_lk);
+    for (int i = 0; i < g_dir_hi; i++) {
+        odir_t *d = g_dirs[i];
+        if (!d || !d->unprimed || strlen(d->path) != dl || memcmp(d->path, rel, dl)) continue;
+        if (d->paged) { for (int k = 0; k < d->nmdt; k++) dir_prime_now(d, d->page[k], d->page_n[k]); }
+        else dir_prime_now(d, d->ents, d->n);
+        d->unprimed = 0;
+        did = 1;
+    }
+    pthread_mutex_unlock(&g_dir_lk);
+    return did;
 }
 
 static int cmp_dent_name(const void *a, const void *b) {
@@ -1433,29 +1479,34 @@ static int dtype_unknown(void) {
 static int dir_cur_stat(int dirfd, const char *name, struct stat *st) {
     if (dirfd < 0 || !name || !g_dir_hi) return 0;
     int hit = 0;
-    char child[PATH_MAX];
+    ino_t ino = 0;
     attr_t a;
     pthread_mutex_lock(&g_dir_lk);
     for (int i = 0; i < g_dir_hi; i++) {
         odir_t *d = g_dirs[i];
         if (!d || d->fd != dirfd) continue;
         if (d->cur_ok && d->cur_gen == ac_gen() && !strcmp(name, d->cur.d_name)) {
-            int w = *d->path ? snprintf(child, sizeof(child), "%s/%s", d->path, name)
-                             : snprintf(child, sizeof(child), "%s", name);
-            if (w > 0 && (size_t)w < sizeof(child)) { a = d->cur_a; hit = 1; }
+            a = d->cur_a; ino = d->cur.d_ino; hit = 1;
         }
         break;
     }
     pthread_mutex_unlock(&g_dir_lk);
-    if (hit) fill_stat(st, child, &a);
+    if (hit) fill_stat_ino(st, ino, &a);
     return hit;
 }
 
 static void fill_dirent(odir_t *d, const dirent_t *e, long off) {
-    char child[PATH_MAX];
-    int w = *d->path ? snprintf(child, sizeof(child), "%s/%s", d->path, e->name) : snprintf(child, sizeof(child), "%s", e->name);
-    ino_t ino = w > 0 && (size_t)w < sizeof(child) ? (ino_t)strhash(child) + 2 : 2;
-    size_t nl = strlen(e->name);
+    if (!d->path_h_ok) {   /* strhash("path/name") = this, continued over the name */
+        uint32_t h = 2166136261u;
+        for (const char *c = d->path; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        if (*d->path) h = (h ^ (uint8_t)'/') * 16777619u;
+        d->path_h = h;
+        d->path_h_ok = 1;
+    }
+    uint32_t h = d->path_h;
+    size_t nl = 0;
+    for (const char *c = e->name; *c; c++, nl++) h = (h ^ (uint8_t)*c) * 16777619u;
+    ino_t ino = (ino_t)h + 2;
     if (nl >= sizeof(d->cur64.d_name)) nl = sizeof(d->cur64.d_name) - 1;
     d->cur64.d_ino = ino;
     d->cur64.d_off = (off64_t)off;
@@ -1510,11 +1561,13 @@ static const dirent_t *dir_next(odir_t *d, long *off) {
             int more = 0;
             int rc = mdt_readdir_at(d->path, k, j, dir_page_bytes(), &v, &n, &tot, &more);
             if (rc) { seterr(rc); return NULL; }
+            pthread_mutex_lock(&g_dir_lk);   /* dir_prime_missed may be reading the page from another thread */
             for (size_t i = 0; i < d->page_n[k]; i++) free(d->page[k][i].name);
             free(d->page[k]);
             d->page[k] = v;
             d->page_n[k] = n;
             d->page_at[k] = j;
+            pthread_mutex_unlock(&g_dir_lk);
             if (!n) { d->g = d->base[k + 1]; continue; }  /* that MDT has fewer entries now */
             dir_prime(d, v, n);
         }
