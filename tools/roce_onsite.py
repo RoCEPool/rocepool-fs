@@ -211,6 +211,170 @@ def calibrate_bulk_spin(ip: str, env: dict, kv_bench: str, port: int = 21450, se
     return {"table": table, "score": score, "chosen": chosen}
 
 
+SMALL_FRAME_CANDIDATES = (16, 32, 64)      # ROCE_OFI_SMALL_KIB
+SMALL_FRAME_DEFAULT = 64
+# value sizes between the candidates, where they differ: 24 KiB (one message
+# at 32 and 64, a pulled payload at 16) and IOR-hard's 47008-byte piece (one
+# message at 64 only). Sizes under 16 KiB and over 64 KiB go the same way
+# with every candidate.
+SMALL_FRAME_SIZES = (24 * 1024, 47008)
+EFA_PROFILES = os.path.join(ROOT, "tools", "efa_profiles.json")
+
+
+def calibrate_small_frame(ip: str, env: dict, kv_bench: str, port: int = 21480, secs: float = 2.0,
+                          candidates=SMALL_FRAME_CANDIDATES, sizes=SMALL_FRAME_SIZES, threads: int = 4,
+                          rounds: int = 2, runner=None) -> dict:
+    """Up to which size a request (ROCE_OFI_SMALL_KIB) and a reply
+    (ROCE_OFI_SMALL_REPLY_KIB) go as one copied message (ofi_transport.c
+    small_req / small_rep): above it a put's payload is pulled from the
+    client's registered buffer, a get's reply is sent from the server's
+    pool buffer. Which is faster for the sizes in between is the NIC's and
+    the provider's doing -- the message protocol and the way the data moves,
+    not the storage -- so it is measured: a native OST and
+    rocepool-kv-bench, `threads` threads of puts and of gets at each of
+    `sizes`, per candidate (server and client both run with it).
+
+    The two are different mechanisms and are chosen apart: requests by the
+    puts' geometric mean, replies by the gets'. Every candidate is measured
+    `rounds` times in turn, and one replaces the default (64, what every run
+    so far used) only if it was at least 3% faster in every round; of several
+    such, the fastest on average."""
+    def run_one(kib):
+        e = dict(env, ROCE_OFI_SMALL_KIB=str(kib), ROCE_OFI_SMALL_REPLY_KIB=str(kib))
+        srv = subprocess.Popen([sys.executable, "-c", SPIN_SERVER, ROOT, f"{ip}:{port}"], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=e)
+        try:
+            line = srv.stdout.readline()
+            if not line.startswith("READY"):
+                return {"error": (line + srv.stderr.read())[-300:]}
+            addr = line.split()[1]
+            res = {}
+            for size in sizes:
+                for mode in ("put", "get"):
+                    r = subprocess.run([kv_bench, addr, str(threads), str(secs), str(size), mode], capture_output=True,
+                                       text=True, env=e, timeout=120)
+                    m = next((l for l in r.stdout.splitlines() if l.startswith("RESULT ")), None)
+                    if not m:
+                        return {"error": (r.stdout + r.stderr)[-300:]}
+                    res[f"{mode}_{size}"] = json.loads(m[len("RESULT "):])
+            return res
+        finally:
+            srv.stdin.close()
+            try:
+                srv.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                srv.kill()
+    runner = runner or run_one
+    # every candidate `rounds` times, in turn: one 2 s sample each flipped
+    # the replies' choice between runs of the same build on the same host
+    tables = [{k: runner(k) for k in candidates} for _ in range(rounds)]
+    table = tables[0]
+    if any("error" in r for t in tables for r in t.values()) or SMALL_FRAME_DEFAULT not in table:
+        bad = next((r for t in tables for r in t.values() if "error" in r), {"error": "no default candidate"})
+        return {"table": table, "rounds": tables, "chosen": None, "error": bad["error"]}
+
+    def gmean(r, mode):
+        vals = [v["ops_per_s"] for n, v in r.items() if n.startswith(mode + "_")]
+        prod = 1.0
+        for v in vals:
+            prod *= max(v, 1e-9)
+        return prod ** (1.0 / max(1, len(vals)))
+
+    def pick(mode):
+        per_round = [{k: gmean(r, mode) for k, r in t.items()} for t in tables]
+        score = {k: sum(pr[k] for pr in per_round) / len(per_round) for k in candidates}
+        # a candidate replaces the default only if it beat it by 3% in every round
+        better = [k for k in candidates if k != SMALL_FRAME_DEFAULT
+                  and all(pr[k] >= 1.03 * pr[SMALL_FRAME_DEFAULT] for pr in per_round)]
+        chosen = max(better, key=lambda k: (score[k], k)) if better else SMALL_FRAME_DEFAULT
+        return chosen, score, round(score[chosen] / score[SMALL_FRAME_DEFAULT], 4)
+    req, req_score, req_gain = pick("put")
+    rep, rep_score, rep_gain = pick("get")
+    return {"table": table, "rounds": tables, "chosen": {"request": req, "reply": rep},
+            "score": {"request": req_score, "reply": rep_score},
+            "gain_over_default": {"request": req_gain, "reply": rep_gain}, "sizes": list(sizes), "threads": threads}
+
+
+def efa_profile(generation: str | None, path: str = EFA_PROFILES) -> dict:
+    """the settings kept for this EFA generation (tools/efa_profiles.json:
+    measured once on that hardware, then used without measuring again)"""
+    if not generation:
+        return {}
+    try:
+        with open(path) as f:
+            return dict(json.load(f).get("generations", {}).get(generation, {}))
+    except (OSError, ValueError):
+        return {}
+
+
+def fix_efa_profile(report_path: str, path: str = EFA_PROFILES) -> str:
+    """Keeps what an on-site run measured for its EFA generation in
+    tools/efa_profiles.json (--fix-profile REPORT): the next run on that
+    generation uses it without measuring. Returns what was done."""
+    with open(report_path) as f:
+        st = json.load(f)["steps"].get("small-frame", {})
+    gen, cal = st.get("efa_generation"), st.get("calibration") or {}
+    if not gen or cal.get("chosen") is None:
+        return "nothing to keep: the report has no measured small-frame size for an EFA generation"
+    try:
+        with open(path) as f:
+            prof = json.load(f)
+    except (OSError, ValueError):
+        prof = {}
+    prof.setdefault("generations", {})[gen] = {
+        "ROCE_OFI_SMALL_KIB": cal["chosen"]["request"], "ROCE_OFI_SMALL_REPLY_KIB": cal["chosen"]["reply"],
+        "score": {w: {str(k): round(v, 1) for k, v in sc.items()} for w, sc in cal["score"].items()},
+        "sizes": cal.get("sizes"), "threads": cal.get("threads"), "instance_type": st.get("instance_type"),
+        "measured": st.get("when"), "run": os.environ.get("GITHUB_RUN_ID") or st.get("run")}
+    with open(path, "w") as f:
+        json.dump(prof, f, indent=2, sort_keys=True)
+        f.write("\n")
+    return (f"{gen}: ROCE_OFI_SMALL_KIB={cal['chosen']['request']} ROCE_OFI_SMALL_REPLY_KIB={cal['chosen']['reply']} "
+            f"kept in {os.path.relpath(path, ROOT)}")
+
+
+def small_frame_step(ip: str, env: dict, pf: dict, kv_bench: str, env_file: str, step, generation: str | None,
+                     profile: dict | None = None, calibrate=calibrate_small_frame) -> None:
+    """3c: ROCE_OFI_SMALL_KIB / ROCE_OFI_SMALL_REPLY_KIB for this host's EFA
+    -- the kept values for its generation, else (or with
+    ROCEPOOL_SMALL_FRAME_SCAN=1) measured here -- written to roce_env.sh and
+    passed to every host of the run."""
+    profile = efa_profile(generation) if profile is None else profile
+    facts = {"efa_generation": generation, "when": time.strftime("%Y-%m-%d %H:%M:%S"),
+             "instance_type": os.environ.get("ROCEPOOL_INSTANCE_TYPE"), "run": os.environ.get("GITHUB_RUN_ID")}
+
+    def use(req, rep):
+        for k, v in (("ROCE_OFI_SMALL_KIB", req), ("ROCE_OFI_SMALL_REPLY_KIB", rep)):
+            pf["env"][k] = env[k] = str(v)
+        write_env(env_file, pf["env"])
+    if env.get("ROCE_OFI_SMALL_KIB"):
+        step("small-frame", PASS, f"ROCE_OFI_SMALL_KIB={env['ROCE_OFI_SMALL_KIB']} (set by the caller)", **facts)
+        return
+    if profile.get("ROCE_OFI_SMALL_KIB") and os.environ.get("ROCEPOOL_SMALL_FRAME_SCAN") != "1":
+        req = profile["ROCE_OFI_SMALL_KIB"]
+        rep = profile.get("ROCE_OFI_SMALL_REPLY_KIB", req)
+        use(req, rep)
+        step("small-frame", PASS, f"one message up to {req} KiB (requests) / {rep} KiB (replies): kept for EFA "
+             f"generation {generation} (measured {profile.get('measured')} on {profile.get('instance_type')})",
+             profile=profile, **facts)
+        return
+    begin("small-frame", "measuring the one-message size limit on this NIC: "
+          f"{', '.join(map(str, SMALL_FRAME_CANDIDATES))} KiB (about a minute)")
+    cal = calibrate(ip, env, kv_bench)
+    if cal["chosen"] is None:
+        step("small-frame", WARN, f"measurement failed, keeping {SMALL_FRAME_DEFAULT} KiB: "
+             f"{cal.get('error') or list(cal['table'].values())[0]}", calibration=cal, **facts)
+        return
+    req, rep = cal["chosen"]["request"], cal["chosen"]["reply"]
+    use(req, rep)
+    rows = "; ".join(f"{k} KiB: " + ", ".join(f"{n.replace('_', ' ')} B {v['ops_per_s']:.0f}/s" for n, v in r.items())
+                     for k, r in cal["table"].items() if "error" not in r)
+    g = cal["gain_over_default"]
+    step("small-frame", PASS, f"one message up to {req} KiB (requests, x{g['request']} over {SMALL_FRAME_DEFAULT}) / "
+         f"{rep} KiB (replies, x{g['reply']}) for EFA generation {generation or 'unknown'}; measured: {rows}; "
+         f"--fix-profile keeps it", calibration=cal, **facts)
+
+
 def calibrate_spin(ip: str, env: dict, kv_bench: str, port: int = 21400, secs: float = 2.0,
                    candidates=SPIN_CANDIDATES, runner=None) -> dict:
     """How long a thread should busy-poll its completion queue before
@@ -677,10 +841,17 @@ CONFIGS = {
 # did; "untyped" is "now" with find's change alone
 for _cfg in CONFIGS.values():
     _cfg[1].setdefault("ROCEPOOL_READDIR_DTYPE", "real")
+    _cfg[1].setdefault("ROCE_OFI_SMALL_KIB", "64")   # as every run so far; sf16/sf32 below change only these
+    _cfg[1].setdefault("ROCE_OFI_SMALL_REPLY_KIB", "64")
 CONFIGS["untyped"] = ("now + entries listed without a type: pfind checks each as it reads it and splits "
                       "directories among its ranks (find)",
                       {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024",
-                       "ROCEPOOL_READDIR_DTYPE": "unknown"}, [])
+                       "ROCEPOOL_READDIR_DTYPE": "unknown", "ROCE_OFI_SMALL_KIB": "64", "ROCE_OFI_SMALL_REPLY_KIB": "64"}, [])
+# the one-message size limit, on IO500 itself: what the small-frame step
+# measured with puts and gets, checked against whole phases
+for _kib in (16, 32):
+    CONFIGS[f"sf{_kib}"] = (f"untyped + requests and replies up to {_kib} KiB as one message (ROCE_OFI_SMALL_KIB; 64 "
+                            f"otherwise)", dict(CONFIGS["untyped"][1], ROCE_OFI_SMALL_KIB=str(_kib), ROCE_OFI_SMALL_REPLY_KIB=str(_kib)), [])
 
 
 # IO500 phases a targeted configs run may be limited to ("NAMES@md"): the
@@ -1376,6 +1547,8 @@ def main() -> int:
                          "client-only + storage-only nodes on the same hosts); "
                          "configs: one IO500 per named configuration in ROCEPOOL_CONFIGS (CONFIGS: base, dc, async, "
                          "dcasync, log4, nopipe, agent), every phase against base")
+    ap.add_argument("--fix-profile", metavar="REPORT", help="keep what that on-site report measured for its EFA "
+                    "generation in tools/efa_profiles.json, and exit")
     ap.add_argument("--lib", help="use this already-built library instead of building (skips step 2)")
     ap.add_argument("--force", action="store_true", help="continue past FAIL results")
     ap.add_argument("--soft-roce", action="store_true",
@@ -1385,6 +1558,9 @@ def main() -> int:
     ap.add_argument("--configfs-root", default="/sys/kernel/config", help=argparse.SUPPRESS)
     ap.add_argument("--peer-build", default="bash roce/native/build.sh", help=argparse.SUPPRESS)
     args = ap.parse_args()
+    if args.fix_profile:
+        print(fix_efa_profile(args.fix_profile))
+        return 0
     # the servers, clients and test scenarios hold a socket per connection
     # and libfabric/verbs descriptors: a 1024-file soft limit (ssh's
     # default) ran out on site; raise it to the hard limit for us and our
@@ -1488,6 +1664,10 @@ def main() -> int:
             rows = "; ".join(f"{s} us: 1 thr {r[1]['ops_per_s']:.0f}/s p50 {r[1]['p50_us']:.0f} us, "
                              f"8 thr {r[8]['ops_per_s']:.0f}/s" for s, r in cal["table"].items() if "error" not in r)
             step("spin", PASS, f"ROCE_POLL_SPIN_US={spin} (measured: {rows})", calibration=cal)
+        if os.environ.get("ROCE_BACKEND", "") == "ofi" or "ofi" in pf["env"].get("ROCE_BACKEND", ""):
+            # 3c. up to which size a request or reply is one copied message
+            from tools.procstat import efa_generation
+            small_frame_step(ip, env, pf, kv_bench, env_file, step, efa_generation())
         # ROCEPOOL_BULK_SPIN_CALIBRATE=1 only: a few threads of 1 MiB puts on
         # one host chose 2 ms, which under IOR's 32 ranks a host made writes
         # slower (CPU 80% busy, run 40309495341)

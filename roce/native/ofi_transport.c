@@ -125,6 +125,37 @@ static uint32_t env_u32(const char *name, uint32_t dflt) {
     long v = (e && *e) ? strtol(e, NULL, 10) : 0;
     return v > 0 ? (uint32_t)v : dflt;
 }
+
+/* Up to which size a request or a reply travels as one message, copied
+ * into (and out of) a small frame, rather than from a registered buffer: a
+ * larger request's payload is pulled by the server (an RMA read: no copy,
+ * one more exchange), a larger reply is sent from its pool buffer and
+ * tracked until it completes. ROCE_OFI_SMALL_KIB = 16, 32 or 64 for both
+ * (64 is the default and the size of the frames themselves, SMALL_FRAME:
+ * receivers take any of them, so processes with different values work
+ * together); ROCE_OFI_SMALL_REPLY_KIB for replies alone -- the two are
+ * different mechanisms and need not cross over at the same size.
+ *
+ * Where they cross over is the NIC's and the provider's doing, not the
+ * storage's: EFA carries a message above its ~8.9 KiB MTU as several
+ * packets under one of its own protocols, and reads remote memory in
+ * hardware only on some generations. So it is measured on site
+ * (tools/roce_onsite.py calibrate_small_frame) and kept per EFA generation
+ * (tools/efa_profiles.json). */
+static size_t small_kib(const char *name, size_t dflt) {
+    uint32_t k = env_u32(name, 0);
+    return (k == 16 || k == 32 || k == 64) ? (size_t)k * 1024 : dflt;
+}
+static size_t small_req(void) {
+    static size_t v;
+    if (!v) v = small_kib("ROCE_OFI_SMALL_KIB", SMALL_FRAME);
+    return v;
+}
+static size_t small_rep(void) {
+    static size_t v;
+    if (!v) v = small_kib("ROCE_OFI_SMALL_REPLY_KIB", small_req());
+    return v;
+}
 static uint64_t now_ns(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -776,7 +807,7 @@ static __thread struct worker *tl_defer_ok;  /* this thread's worker: it can hol
 static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int timeout_ms);
 void *roce_reply_alloc(size_t len) {
     struct bufpool *p = tl_reply_pool;
-    if (p && len > SMALL_FRAME - REP_HDR && len + HEADROOM <= p->frame) {
+    if (p && len > small_rep() - REP_HDR && len + HEADROOM <= p->frame) {
         struct rbuf *b = worker_pool_get(tl_defer_ok, p, 30000);
         if (b) return b->addr + HEADROOM;
     }
@@ -1421,7 +1452,7 @@ static int needs_bulk(const struct roce_conn *c, size_t head_len, const roce_seg
         if (!segs[i].mem) registered = 0;
         else if (segs[i].mem->dev) device = 1;
     }
-    size_t total = head_len + body, cap = SMALL_FRAME - REQ_HDR;
+    size_t total = head_len + body, cap = small_req() - REQ_HDR;
     (void)c;
     if (device) return 0;  /* registered segments or an error, never a copy */
     return !(total <= cap || (registered && head_len <= cap));
@@ -1438,7 +1469,7 @@ static int build_request(struct roce_conn *c, struct ofi_ep *e, uint64_t reply_t
         if (!segs[i].mem) registered = 0;
         else if (segs[i].mem->dev) device = 1;
     }
-    size_t total = head_len + body, cap = SMALL_FRAME - REQ_HDR;
+    size_t total = head_len + body, cap = small_req() - REQ_HDR;
     if (total > c->max_frame) { set_error("request_len %zu exceeds max_frame_bytes %zu", total, c->max_frame); return -1; }
     if (device && (!registered || head_len > cap)) {
         set_error("device memory segments must all be registered, with a head that fits inline");
@@ -1528,7 +1559,7 @@ static int shared_request(struct roce_conn *c, const void *head, size_t head_len
         if (do_recv(e, rb->addr, c->pool->frame, rb->desc, &rx, OP_RX)) { rc = -1; break; }
     }
     tl_bulk_wait = 0;
-    if (!rc) tl_last_reply_large = rx.len > SMALL_FRAME;
+    if (!rc) tl_last_reply_large = rx.len > small_rep();
     if (rc) {
         /* the send and the receive may still be in flight: get the buffers
          * back before they are reused, or retire the endpoint */
@@ -1561,7 +1592,7 @@ static int own_send(struct roce_conn *c, const void *head, size_t head_len, cons
     for (int i = 0; i < nsegs; i++)
         if (segs[i].mem && segs[i].mem->dev) { set_error("device memory needs a shared-pool connection"); return ROCE_ERR_NOT_DELIVERED; }
     struct req_hdr h = {.magic = REQ_MAGIC, .reply_to = c->own_reply_to, .tag = tag, .total_len = (uint32_t)total};
-    if (total <= SMALL_FRAME - REQ_HDR) {
+    if (total <= small_req() - REQ_HDR) {
         uint8_t *inl = e->small + REQ_HDR;
         memcpy(inl, head, head_len);
         size_t o = head_len;
@@ -2008,7 +2039,7 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
     struct bufpool *bp = NULL;
     /* a small reply is copied into the ring whatever holds it: no need to
      * look it up in every registered pool (a lock per pool, per reply) */
-    int small = rlen + REP_HDR <= SMALL_FRAME && tl_tx;
+    int small = rlen + REP_HDR <= small_rep() && tl_tx;
     struct rbuf *pb = resp && !small ? pool_find_any(resp, &bp) : NULL;
     int pooled = pb && resp - pb->addr >= (ptrdiff_t)REP_HDR;
     if (small) {
@@ -2031,7 +2062,7 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
     if (pooled) {
         start = resp - REP_HDR;
         desc = pb->desc;
-    } else if (rlen + REP_HDR <= SMALL_FRAME) {
+    } else if (rlen + REP_HDR <= small_rep()) {
         start = tl_small ? tl_small : e->small;
         desc = tl_small ? tl_small_desc : e->small_desc;
         if (rlen) memcpy(start + REP_HDR, resp, rlen);
@@ -2043,7 +2074,7 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
         memcpy(start + REP_HDR, resp, rlen);
     }
     memcpy(start, &h, REP_HDR);
-    if (rlen + REP_HDR > SMALL_FRAME && (pooled || own) && tl_nbig < w->s->big_tx && !pool_low(w->pool)) {
+    if (rlen + REP_HDR > small_rep() && (pooled || own) && tl_nbig < w->s->big_tx && !pool_low(w->pool)) {
         struct bigtx *b = calloc(1, sizeof(*b));
         if (b && !do_send(e, start, REP_HDR + rlen, desc, to, &b->op)) {
             b->own = own;
@@ -2106,7 +2137,7 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
 
 int roce_server_defer_reply(roce_reply_ready_fn ready, void *obj, uint64_t token, size_t reply_len) {
     if (!tl_defer_ok || !tl_tx) return -1;
-    if (reply_len + REP_HDR > SMALL_FRAME &&
+    if (reply_len + REP_HDR > small_rep() &&
         (reply_len > tl_defer_ok->s->max_frame || tl_dq_big >= tl_defer_ok->s->defer_big ||
          pool_low(tl_defer_ok->pool))) return -1;   /* a capped pool nearly empty: read it now, hold nothing */
     if (tl_dq_n >= DEFER_MAX) { __atomic_add_fetch(&tl_defer_ok->st_defer_full, 1, __ATOMIC_RELAXED); return -1; }
@@ -2267,7 +2298,7 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
         send_reply(w, to, h.tag, 1, NULL, 0);
         return;
     }
-    if (hold && rlen + REP_HDR > SMALL_FRAME && rlen <= w->s->max_frame && tl_dq_n < DEFER_MAX &&
+    if (hold && rlen + REP_HDR > small_rep() && rlen <= w->s->max_frame && tl_dq_n < DEFER_MAX &&
         tl_dq_big < w->s->defer_big) {
         struct deferred *d = malloc(sizeof(*d));
         if (d) {  /* the reply stays in the handler's buffer until it is sent */
@@ -2279,7 +2310,7 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
             return;
         }
     }
-    if (hold && rlen + REP_HDR <= SMALL_FRAME && tl_dq_n < DEFER_MAX) {
+    if (hold && rlen + REP_HDR <= small_rep() && tl_dq_n < DEFER_MAX) {
         struct deferred *d = malloc(sizeof(*d) + rlen);
         if (d) {
             *d = (struct deferred){.to = to, .tag = h.tag, .token = tl_defer_token, .ready = hold, .fill = fill,
