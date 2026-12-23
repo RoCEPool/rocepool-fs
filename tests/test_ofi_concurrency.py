@@ -383,3 +383,85 @@ class OfiLargeTierReadTests(unittest.TestCase):
         # 36 megabytes read 40 ms each: one after another >= 1.4 s on the one thread
         self.assertGreater(waited["seconds"], 1.4)
         self.assertLess(held["seconds"], waited["seconds"] / 2)
+
+
+HANDLER_CLIENT = r'''
+import json, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+from roce.protocol import Frame, Op
+ost, size = sys.argv[2], int(sys.argv[3])
+bad = []
+def work(t):
+    e = RemoteEngine(ost, RoCETransport())
+    for i in range(3):
+        v = bytes([t * 16 + i]) * size
+        e.put(f"h{t}.{i}", v)
+        if e.get(f"h{t}.{i}") != v:
+            bad.append((t, i))
+t0 = time.time()
+ts = [threading.Thread(target=work, args=(t,)) for t in range(8)]
+[x.start() for x in ts]; [x.join() for x in ts]
+st = json.loads(RoCETransport().send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
+print("RESULT " + json.dumps({"bad": bad, "seconds": round(time.time() - t0, 2), "inflight_max": st["inflight_max"],
+                              "offloaded": st["transport"]["offloaded"], "handler_threads": st["transport"]["handler_threads"]}))
+'''
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class OfiHandlerThreadsTests(unittest.TestCase):
+    """A server handled as many requests at once as it has endpoints (queue
+    pairs: few on EFA, one thread each). With ROCE_OFI_HANDLER_THREADS the
+    handlers of requests whose payload was pulled run on the server's own
+    threads: one endpoint, 8 clients, writes that take 100 ms each."""
+
+    def run_puts(self, port, size, **extra):
+        sys.path.insert(0, ROOT)
+        from roce.native.build_lib import ensure_softverbs_lib
+        was = os.environ.get("ROCEPOOL_BACKEND")
+        os.environ["ROCEPOOL_BACKEND"] = "ofi"
+        try:
+            lib = ensure_softverbs_lib()
+        finally:
+            if was is None:
+                os.environ.pop("ROCEPOOL_BACKEND")
+            else:
+                os.environ["ROCEPOOL_BACKEND"] = was
+        env = dict(os.environ, ROCE_TRANSPORT_LIB=lib, PYTHONPATH=ROOT, ROCE_OFI_PROVIDER="tcp", ROCE_OFI_SERVER_EPS="1",
+                   ROCE_OFI_PULL_PIPELINE="12", ROCEPOOL_TEST_OST_WRITE_DELAY_MS="100", **extra)
+        env.pop("ROCE_OFI_SERVER_THREADS", None)
+        srv = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "tests", "fakes", "native_cluster.py"), ROOT,
+                                str(port), "1", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        try:
+            _, _, ost = srv.stdout.readline().split()
+            r = subprocess.run([sys.executable, "-c", HANDLER_CLIENT, ROOT, ost, str(size)],
+                               env=dict(env, ROCE_OFI_CLIENT_EPS="8"), capture_output=True, text=True, timeout=300)
+        finally:
+            srv.stdin.close()
+            srv.wait(timeout=20)
+        line = next((l for l in r.stdout.splitlines() if l.startswith("RESULT ")), None)
+        self.assertIsNotNone(line, r.stdout + r.stderr)
+        d = json.loads(line[7:])
+        self.assertEqual(d["bad"], [], d)
+        return d
+
+    def test_without_them_one_at_a_time(self):
+        d = self.run_puts(23800, 300_000, ROCE_OFI_HANDLER_THREADS="0")
+        self.assertEqual((d["inflight_max"], d["offloaded"]), (1, 0))
+        self.assertGreater(d["seconds"], 2.2)          # 24 writes x 100 ms, one after the other
+
+    def test_pulled_requests_are_handled_side_by_side(self):
+        d = self.run_puts(23810, 300_000, ROCE_OFI_HANDLER_THREADS="8")
+        self.assertEqual(d["handler_threads"], 8)
+        self.assertGreaterEqual(d["offloaded"], 24)    # every PUT (its payload is pulled)
+        self.assertGreaterEqual(d["inflight_max"], 6)
+        self.assertLess(d["seconds"], 1.2)             # 3 rounds of 100 ms, not 24
+
+    def test_small_requests_stay_with_the_endpoint_thread(self):
+        d = self.run_puts(23820, 1000, ROCE_OFI_HANDLER_THREADS="8")
+        self.assertEqual((d["offloaded"], d["inflight_max"]), (0, 1))
+
+    def test_with_the_progress_thread(self):
+        d = self.run_puts(23830, 300_000, ROCE_OFI_HANDLER_THREADS="8", ROCE_OFI_PROGRESS_THREAD="1")
+        self.assertGreaterEqual(d["inflight_max"], 6)

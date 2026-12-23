@@ -843,6 +843,7 @@ for _cfg in CONFIGS.values():
     _cfg[1].setdefault("ROCEPOOL_READDIR_DTYPE", "real")
     _cfg[1].setdefault("ROCE_OFI_SMALL_KIB", "64")   # as every run so far; sf16/sf32 below change only these
     _cfg[1].setdefault("ROCE_OFI_SMALL_REPLY_KIB", "64")
+    _cfg[1].setdefault("ROCE_OFI_HANDLER_THREADS", "0")
 CONFIGS["untyped"] = ("now + entries listed without a type: pfind checks each as it reads it and splits "
                       "directories among its ranks (find)",
                       {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024",
@@ -855,6 +856,13 @@ CONFIGS["asyncb"] = ("untyped + ior-hard's batched pieces durable at fsync / clo
                      dict(CONFIGS["untyped"][1], ROCEPOOL_OST_ASYNC="1"), [])
 CONFIGS["asyncl"] = ("asyncb + 4 frames in flight per OST (ROCEPOOL_WRITE_BATCH_LANES=4)",
                      dict(CONFIGS["asyncb"][1], ROCEPOOL_WRITE_BATCH_LANES="4"), [])
+# the servers' handler threads: requests whose payload was pulled (stripe
+# writes, frames of ior-hard's pieces) are handled beside the endpoints'
+# threads -- 12 endpoints on i3en.12xlarge were 12 requests at a time
+CONFIGS["hpool"] = ("untyped + 16 handler threads per server (ROCE_OFI_HANDLER_THREADS=16)",
+                    dict(CONFIGS["untyped"][1], ROCE_OFI_HANDLER_THREADS="16"), [])
+CONFIGS["hpoola"] = ("hpool + asyncb (pieces durable at fsync / close)",
+                     dict(CONFIGS["hpool"][1], ROCEPOOL_OST_ASYNC="1"), [])
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):

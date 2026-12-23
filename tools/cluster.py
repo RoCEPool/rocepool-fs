@@ -132,7 +132,8 @@ class Node:
         force = {n.strip() for n in (env or {}).get("ROCEPOOL_FORCE_ENV", "").split(",") if n.strip()}
         passthru = " ".join(f"{k}={shlex.quote(v)}" for k, v in (env or {}).items()
                             if k.startswith("ROCEPOOL") or k in ("ROCE_TRANSPORT_LIB", "ROCE_MAX_FRAME_BYTES", "ROCE_OFI_RAIL", "ROCE_OFI_RAILS",
-                                                               "ROCE_OFI_SMALL_KIB", "ROCE_OFI_SMALL_REPLY_KIB")
+                                                               "ROCE_OFI_SMALL_KIB", "ROCE_OFI_SMALL_REPLY_KIB",
+                                                               "ROCE_OFI_HANDLER_THREADS", "ROCE_OFI_PROGRESS_THREAD")
                             or k in force)
         cmd = (f"cd {shlex.quote(ROOT)} && {{ [ -f roce_env.sh ] && . ./roce_env.sh; true; }} && "
                f"exec env {passthru} PYTHONPATH={shlex.quote(ROOT)} {' '.join(shlex.quote(a) for a in argv)}")
