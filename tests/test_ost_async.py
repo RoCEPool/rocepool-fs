@@ -121,6 +121,35 @@ class OstAsyncTests(unittest.TestCase):
         self.srv.start()
         self.check(4, 60)
 
+    def test_small_pieces_go_batched_and_early_replied(self):
+        """the two together (they excluded each other): a frame of pieces is
+        replied to once its records are appended, and the close's barrier
+        makes all of them durable"""
+        self.py('import os, sys; os.makedirs(sys.argv[1] + "/d")')
+        frames = lambda: sum(_stats(self.lib, a).get("by_op", {}).get("40", 0) for a in self.srv.osts.split(","))  # noqa: E731
+        f0, before = frames(), self.ost_stats()
+        self.ranks(4, 60)
+        st = self.ost_stats()
+        nframes = frames() - f0
+        self.assertGreater(nframes, 0)
+        self.assertLess(nframes, 4 * 60 / 2)                                   # far fewer frames than pieces
+        early = st["async_writes"] - before["async_writes"]                   # every frame, and a lone piece's own write
+        self.assertGreaterEqual(early, nframes)
+        self.assertLess(early, nframes + 4 * 4)
+        self.srv.kill()
+        self.srv.start()
+        self.check(4, 60)
+
+    def test_frames_in_flight_per_ost(self):
+        self.py('import os, sys; os.makedirs(sys.argv[1] + "/d")')
+        env, self.env = self.env, lambda on=True: dict(env(on), ROCEPOOL_WRITE_BATCH_LANES="4", ROCEPOOL_WRITE_BATCH_KIB="128",
+                                                       ROCEPOOL_DIRTY_CAP_MIB="4")
+        self.addCleanup(setattr, self, "env", env)
+        self.ranks(4, 120)
+        self.srv.kill()
+        self.srv.start()
+        self.check(4, 120)
+
     def test_close_without_fsync_is_durable_too(self):
         self.py('import os, sys; os.makedirs(sys.argv[1] + "/d")')
         errs = self.ranks(3, 40, sync=False)

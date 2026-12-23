@@ -5376,11 +5376,13 @@ static uint8_t *native_handler(const uint8_t *req, size_t req_len, size_t *resp_
         slab_release_queue(tl_wal_lsn);
         ost_store *s = n->ost;
         if (s->wal && (f.flags & RQF_ASYNC) && out && tl_wal_lsn && tl_wal_lsn != UINT64_MAX &&
-            (out[4] == OP_WRITE_AT_OK || out[4] == OP_PUT_OK)) {
+            (out[4] == OP_WRITE_AT_OK || out[4] == OP_PUT_OK || out[4] == OP_BATCH_OK)) {  /* a batch: its last record */
             uint8_t *tx = ost_tx_append(out, resp_len, s->epoch, tl_wal_lsn);
             if (tx) {  /* else: a plain reply, once durable, as before */
                 out = tx;
-                wal_kick(s->wal);
+                static long lazy = -1;   /* ROCEPOOL_OST_ASYNC_COMMIT_KIB: log bytes waiting before an async write starts a commit; 0 (default): every write does */
+                if (lazy < 0) { const char *v = getenv("ROCEPOOL_OST_ASYNC_COMMIT_KIB"); lazy = v && *v ? atol(v) * 1024 : 0; if (lazy < 0) lazy = 0; }
+                if (lazy) wal_kick_lazy(s->wal, (size_t)lazy); else wal_kick(s->wal);
                 tl_wal_lsn = 0;
                 atomic_fetch_add(&s->async_writes, 1);
             }

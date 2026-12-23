@@ -1855,7 +1855,7 @@ def main() -> int:
                    **({"ROCE_OFI_CLIENT_EPS": str(args.client_eps)} if args.client_eps > 0 else {}),
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",
                                            "ROCE_BUFPOOL_MAX", "ROCE_TRANSPORT_LIB", "ROCEPOOL_MDT_ASYNC",
-                                           "ROCEPOOL_OST_ASYNC", "ROCEPOOL_WRITE_BATCH_KIB") if k in env}}
+                                           "ROCEPOOL_OST_ASYNC", "ROCEPOOL_WRITE_BATCH_KIB", "ROCEPOOL_WRITE_BATCH_LANES") if k in env}}
         icp_genv = [a for k, v in icp_env.items() for a in ("-genv", k, v)]
 
         bind_args = []

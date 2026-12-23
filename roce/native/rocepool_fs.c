@@ -1578,18 +1578,21 @@ typedef struct {
     rp_batch_t *b;
     int ok_missing;
     size_t limit;  /* bytes per frame; 0: half a frame */
+    size_t from, to;  /* the items of b this task sends (to 0: all of them) */
+    int async;     /* stripe writes: durable at fsync / close (RQF_ASYNC), as stripe_write_task's */
 } batch_task_t;
 
 static void batch_task(void *arg) {
     batch_task_t *t = arg;
     /* A huge file's truncate/unlink can list more stripes than fit in one
      * frame: send the items in chunks of at most half a frame each. */
-    size_t limit = t->limit && t->limit < rp_frame_bytes / 2 ? t->limit : rp_frame_bytes / 2, off = 4;
+    size_t limit = t->limit && t->limit < rp_frame_bytes / 2 ? t->limit : rp_frame_bytes / 2;
+    size_t off = t->to ? t->from : 4, end = t->to ? t->to : t->b->len;
     int rc = 0;
-    while (off < t->b->len && !rc) {
+    while (off < end && !rc) {
         rp_batch_t c;
         rp_batch_init(&c);
-        while (off < t->b->len) {
+        while (off < end) {
             uint32_t kl, vl;
             memcpy(&kl, t->b->buf + off + 1, 4);
             memcpy(&vl, t->b->buf + off + 5, 4);
@@ -1605,9 +1608,12 @@ static void batch_task(void *arg) {
             off += item;
         }
         rp_resp_t r;
+        if (t->async) rp_next_flags = RP_RQF_ASYNC;
         rc = rp_batch_send(&g_osts[t->ost], &c, &r);
+        rp_next_flags = 0;
         rp_batch_free(&c);
         if (rc) break;
+        if (t->async && rp_last_tx_lsn) ot_note(t->ost, rp_last_tx_epoch, rp_last_tx_lsn);
         size_t pos = 0;
         uint8_t op;
         const uint8_t *v;
@@ -1626,13 +1632,44 @@ static void batch_task(void *arg) {
 static int run_batches_lim(rp_batch_t *per_ost, int ok_missing, size_t limit);
 static int run_batches(rp_batch_t *per_ost, int ok_missing) { return run_batches_lim(per_ost, ok_missing, 0); }
 
-static int run_batches_lim(rp_batch_t *per_ost, int ok_missing, size_t limit) {
-    batch_task_t *tasks = calloc((size_t)cfg.nost, sizeof(*tasks));
-    void **args = xmalloc((size_t)cfg.nost * sizeof(void *));
+/* ROCEPOOL_WRITE_BATCH_LANES: frames of small stripe writes a flush has in
+ * flight per OST (default 1: one after the other, as #133 measured). A
+ * rank's flush holds several frames' worth per OST -- 16 MiB dirty over 4
+ * OSTs is 4 frames each -- and waited for each one's reply before sending
+ * the next: on 2 x hpc6id.32xlarge (gh-50615975314) a frame took ~15 ms
+ * (queue 1.9, pull 3.7, handler 2.9, the commit after it ~6). */
+static int g_write_batch_lanes = 1;
+
+static int run_batches_opt(rp_batch_t *per_ost, int ok_missing, size_t limit, int lanes, int async) {
+    /* every OST's items cut into at most `lanes` runs of whole frames */
+    size_t cap = (size_t)cfg.nost * (size_t)(lanes > 1 ? lanes : 1);
+    batch_task_t *tasks = calloc(cap, sizeof(*tasks));
+    void **args = xmalloc(cap * sizeof(void *));
     int n = 0;
     group_t g;
-    for (int i = 0; i < cfg.nost; i++)
-        if (per_ost[i].n) { tasks[n] = (batch_task_t){&g, i, &per_ost[i], ok_missing, limit}; args[n] = &tasks[n]; n++; }
+    for (int i = 0; i < cfg.nost; i++) {
+        rp_batch_t *b = &per_ost[i];
+        if (!b->n) continue;
+        if (lanes <= 1 || !limit || b->len <= limit + 4) {
+            tasks[n] = (batch_task_t){&g, i, b, ok_missing, limit, 0, 0, async};
+            args[n] = &tasks[n]; n++;
+            continue;
+        }
+        size_t share = (b->len - 4 + (size_t)lanes - 1) / (size_t)lanes;
+        if (share < limit) share = limit;
+        size_t off = 4, from = 4;
+        while (off < b->len) {
+            uint32_t kl, vl;
+            memcpy(&kl, b->buf + off + 1, 4);
+            memcpy(&vl, b->buf + off + 5, 4);
+            off += 9 + (size_t)kl + vl;
+            if (off - from >= share || off >= b->len) {
+                tasks[n] = (batch_task_t){&g, i, b, ok_missing, limit, from, off, async};
+                args[n] = &tasks[n]; n++;
+                from = off;
+            }
+        }
+    }
     int rc = 0;
     if (n) {
         group_init(&g, n);
@@ -1641,6 +1678,10 @@ static int run_batches_lim(rp_batch_t *per_ost, int ok_missing, size_t limit) {
     free(tasks);
     free(args);
     return rc;
+}
+
+static int run_batches_lim(rp_batch_t *per_ost, int ok_missing, size_t limit) {
+    return run_batches_opt(per_ost, ok_missing, limit, 1, 0);
 }
 
 static uint64_t inline_hint(const attr_t *a) {
@@ -1911,7 +1952,7 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
      * CPU, nearly all of it per request, not per byte (gh-47729897524).
      * Whole stripes and large pieces stay requests of their own (read in
      * place by the OST, no copy into a frame). */
-    if (g_write_batch_kib && !g_ost_async && ntask > 1) {
+    if (g_write_batch_kib && ntask > 1) {
         rp_batch_t *per = calloc((size_t)cfg.nost, sizeof(*per));
         size_t w = 0, nb = 0;
         for (size_t i = 0; per && i < ntask; i++) {
@@ -1938,7 +1979,7 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
         }
         if (per) {
             if (nb) {
-                rc = run_batches_lim(per, 0, (size_t)g_write_batch_kib << 10);
+                rc = run_batches_opt(per, 0, (size_t)g_write_batch_kib << 10, g_write_batch_lanes, g_ost_async);
                 atomic_fetch_add(&g_write_batched, nb);
             }
             for (int i = 0; i < cfg.nost; i++) if (per[i].buf) rp_batch_free(&per[i]);
@@ -3145,6 +3186,8 @@ int rpfs_init(void) {
     if (sra && *sra) g_stride_ra = atoi(sra);
     const char *wbk = getenv("ROCEPOOL_WRITE_BATCH_KIB");
     if (wbk && *wbk) g_write_batch_kib = atoi(wbk) > 0 ? atoi(wbk) : 0;
+    const char *wbl = getenv("ROCEPOOL_WRITE_BATCH_LANES");
+    if (wbl && *wbl) g_write_batch_lanes = atoi(wbl) >= 1 && atoi(wbl) <= 16 ? atoi(wbl) : 1;
     const char *wbe = getenv("ROCEPOOL_WRITE_BEHIND");
     if (wbe && *wbe) g_write_behind = atoi(wbe) != 0;
     const char *ds = getenv("ROCEPOOL_DIR_STRIPE");

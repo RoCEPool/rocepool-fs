@@ -68,6 +68,7 @@ int wal_ready(wal_t *w, uint64_t lsn);
  * thread takes the next request meanwhile, and one commit covers the
  * records of every request it took */
 void wal_kick(wal_t *w);
+void wal_kick_lazy(wal_t *w, size_t bytes);  /* a commit once that many bytes of records wait */
 
 /* every record of the log at path, in order; cb returns nonzero to stop.
  * Returns the number of records, or -errno; a torn tail is cut off. */

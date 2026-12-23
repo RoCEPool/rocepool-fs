@@ -847,6 +847,14 @@ CONFIGS["untyped"] = ("now + entries listed without a type: pfind checks each as
                       "directories among its ranks (find)",
                       {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024",
                        "ROCEPOOL_READDIR_DTYPE": "unknown", "ROCE_OFI_SMALL_KIB": "64", "ROCE_OFI_SMALL_REPLY_KIB": "64"}, [])
+# ior-hard-write: the frames of small pieces replied to before their commit
+# (durable at the rank's fsync / close: IOR runs ior-hard with -e), and
+# several of a flush's frames in flight per OST
+CONFIGS["asyncb"] = ("untyped + ior-hard's batched pieces durable at fsync / close, not frame by frame "
+                     "(ROCEPOOL_OST_ASYNC=1 with ROCEPOOL_WRITE_BATCH_KIB)",
+                     dict(CONFIGS["untyped"][1], ROCEPOOL_OST_ASYNC="1"), [])
+CONFIGS["asyncl"] = ("asyncb + 4 frames in flight per OST (ROCEPOOL_WRITE_BATCH_LANES=4)",
+                     dict(CONFIGS["asyncb"][1], ROCEPOOL_WRITE_BATCH_LANES="4"), [])
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):
