@@ -93,6 +93,38 @@ class ValidityTests(unittest.TestCase):
         self.assertTrue(any("ran out of data" in d and "192.168.10.150:19951" in d for d in v["diagnosis"]), v)
         self.assertTrue(any("find matched no file" in d for d in v["diagnosis"]), v)
 
+    def test_find_ranks_share_is_kept(self):
+        """who read how much and who waited: what showed find's one-rank
+        directories on site, kept with every run"""
+        from tools.io500_run import find_rank_stats
+        rows = [["0", "0", "0", "5", "3646889", "3646889", "10", "20", "30", "40", " 0.470s", "1"],
+                ["1", "0", "0", "7", "836045", "836045", "1", "2", "3", "400", " 11.591s", "1"],
+                ["2", "0", "0", "0", "49750", "49750", "1", "2", "3", "60", " 10.000s", "0"]]
+        st = find_rank_stats(rows)
+        self.assertEqual((st["ranks"], st["checked_min"], st["checked_median"], st["checked_max"]),
+                         (3, 49750, 836045, 3646889))
+        self.assertEqual((st["wait_s_total"], st["wait_s_max"], st["work_items_stolen"], st["steal_msgs_sent"]),
+                         (22.061, 11.591, 500, 36))
+        self.assertIsNone(find_rank_stats([]))
+        v = io500_validity("", self.res(7, 5), 60, None)
+        self.assertIn("find_ranks", v)
+
+    def test_mpi_steal_probe_reports_what_a_request_for_work_costs(self):
+        """pfind's message pattern between idle ranks, under the run's own
+        mpiexec: gh-50615975314's 64 ranks spent ~13 ms per request"""
+        from tools.bench_ior import MPICH_PREFIX
+        from tools.io500_run import mpi_steal_probe
+        mpi_bin = os.path.join(MPICH_PREFIX, "bin")
+        if not os.path.exists(os.path.join(mpi_bin, "mpicc")):
+            self.skipTest("no MPICH built here")
+        sp = mpi_steal_probe(mpi_bin, [], 2, dict(os.environ), tempfile.gettempdir(), secs=0.5)
+        self.assertNotIn("why", sp, sp)
+        self.assertEqual(sp["ranks"], 2)
+        self.assertGreater(sp["exchanges_per_rank_s"], 100)
+        self.assertGreater(sp["steady_max_ms"], 0)
+        bad = mpi_steal_probe("/nonexistent/bin", [], 2, dict(os.environ), tempfile.gettempdir())
+        self.assertIn("did not run", bad["why"])
+
     def test_quick_run_reasons_are_expected(self):
         out = ("ERROR INVALID (src/main.c:394) PAUSING BETWEEN RUNS ACTIVATED\n"
                "ERROR INVALID (src/phase_dbg.c:15) stonewall-time 60s != 300s\n"
