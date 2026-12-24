@@ -1650,8 +1650,26 @@ def main() -> int:
         if report["durable"]["on"] and os.environ.get("ROCEPOOL_MDT_ASYNC", "1") != "0":
             env["ROCEPOOL_MDT_ASYNC"] = "1"
             report["durable"]["mdt_async"] = True
-            print("== MDT commit: Lustre-style (creates/unlinks replied first, kept by the clients until committed, "
-                  "replayed after a restart; data synced before its reply)", flush=True)
+            # ... and a small file created with its bytes (mdtest-hard's
+            # 3901) the same way: the client keeps the request, bytes
+            # included. Such a file is durable at fsync / sync / exit and
+            # within the client's half-second barrier, not at its close --
+            # the regime the creates have had since the SC26 run, and the
+            # one a file system with an asynchronous journal and client
+            # replay gives small files. ROCEPOOL_MDT_ASYNC_DATA=0: a file's
+            # bytes synced before the reply (the SC26 run's).
+            data_too = os.environ.get("ROCEPOOL_MDT_ASYNC_DATA", "1") != "0"
+            env["ROCEPOOL_MDT_ASYNC_DATA"] = "1" if data_too else "0"
+            report["durable"]["mdt_async_data"] = data_too
+            report["durable"]["mdt_commit"] = (
+                "creates and unlinks" + (", and small files created with their bytes," if data_too else "")
+                + " are acknowledged before their log record is durable; the client keeps each until the MDT reports it "
+                "committed (a barrier twice a second, at fsync / sync and at exit) and replays it after an MDT restart"
+                + ("" if data_too else "; a file's bytes are synced before their reply"))
+            print("== MDT commit: Lustre-style (creates/unlinks"
+                  + (" and small files with their bytes" if data_too else "")
+                  + " replied first, kept by the clients until committed, replayed after a restart"
+                  + ("" if data_too else "; data synced before its reply") + ")", flush=True)
         # stripe writes durable at fsync / close, not one by one: an OST
         # replies once the bytes are on its tier and the log record appended;
         # fsync, close and exit wait for a commit barrier on every OST written
@@ -1866,6 +1884,7 @@ def main() -> int:
                    **({"ROCE_OFI_CLIENT_EPS": str(args.client_eps)} if args.client_eps > 0 else {}),
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",
                                            "ROCE_BUFPOOL_MAX", "ROCE_TRANSPORT_LIB", "ROCEPOOL_MDT_ASYNC",
+                                           "ROCEPOOL_MDT_ASYNC_DATA",
                                            "ROCEPOOL_OST_ASYNC", "ROCEPOOL_WRITE_BATCH_KIB", "ROCEPOOL_WRITE_BATCH_LANES") if k in env}}
         icp_genv = [a for k, v in icp_env.items() for a in ("-genv", k, v)]
 

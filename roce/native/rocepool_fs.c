@@ -273,6 +273,7 @@ void rpfs_defer_stats(unsigned long long *combined, unsigned long long *plain, u
 /* every MDT request: plain, or (mdt_async) as described above. once: a
  * RECOVERING MDT gets this process's replays and the call returns -EAGAIN
  * instead of waiting the window out (the pinger: every MDT must hear in time) */
+static int g_mdt_async_data;
 static int mdt_rpc_x(peer_t *p, const char *key, const void *v1, size_t n1, const void *v2, size_t n2, resp_t *out,
                      int once);
 static int mdt_rpc(peer_t *p, const char *key, const void *v1, size_t n1, const void *v2, size_t n2, resp_t *out) {
@@ -286,7 +287,7 @@ static int mdt_rpc_x(peer_t *p, const char *key, const void *v1, size_t n1, cons
     struct mdt_track *t = &g_mt[p - g_mdts];
     double until = 0;
     for (;;) {
-        rp_next_flags = RP_RQF_ASYNC;
+        rp_next_flags = RP_RQF_ASYNC | (g_mdt_async_data ? RP_RQF_ASYNC_DATA : 0);
         int rc = rpc(p, OP_MDT, key, v1, n1, v2, n2, out);
         if (rc) return rc;
         if (out->op == RP_MDT_OK_TX && out->vlen >= 24) {
@@ -3359,6 +3360,13 @@ int rpfs_init(void) {
     if (dl && *dl) g_direct_lookup = strcmp(dl, "0") && strcmp(dl, "off");
     const char *ma = getenv("ROCEPOOL_MDT_ASYNC");
     if (ma && !strcmp(ma, "1")) cfg.mdt_async = 1;
+    /* ROCEPOOL_MDT_ASYNC_DATA=1 (with ROCEPOOL_MDT_ASYNC): a small file
+     * created with its bytes is acknowledged before its commit too; this
+     * process keeps the request and replays it after an MDT restart. Such
+     * a file is durable at fsync / sync / exit (and within the pinger's
+     * half second), not at its close. */
+    const char *mad = getenv("ROCEPOOL_MDT_ASYNC_DATA");
+    g_mdt_async_data = cfg.mdt_async && mad && !strcmp(mad, "1");
     const char *oa = getenv("ROCEPOOL_OST_ASYNC");
     if (oa && !strcmp(oa, "1")) g_ost_async = 1;
     for (int i = 0; i < MAX_PEERS; i++) pthread_mutex_init(&g_ot[i].lk, NULL);

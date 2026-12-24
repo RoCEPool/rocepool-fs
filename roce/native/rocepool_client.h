@@ -80,6 +80,7 @@ void rp_peer_close_idle(rp_peer_t *p);
  * (then cleared): RP_RQF_ASYNC, RP_RQF_REPLAY (rocepool_servers.c) */
 #define RP_RQF_ASYNC 1
 #define RP_RQF_REPLAY 2
+#define RP_RQF_ASYNC_DATA 8   /* with ASYNC, to an MDT: a create with its inline bytes may be replied to before its commit */
 #define RP_RQF_TAG 4    /* set by rp_rpc for a server pair: client id + sequence number lead the value */
 extern __thread uint8_t rp_next_flags;
 /* this thread's last reply that carried RPF_TX (an OST write replied to

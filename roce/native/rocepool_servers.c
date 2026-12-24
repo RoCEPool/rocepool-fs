@@ -5244,6 +5244,7 @@ static int defer_allowed(void) {
 #define RQF_TAG 4     /* a client id + sequence number lead the value (a server pair's request dedupe) */
 #define RQF_ASYNC 1   /* the client keeps a change until committed: create/unlink may be replied to first */
 #define RQF_REPLAY 2  /* a change the client kept, replayed after the MDT restarted */
+#define RQF_ASYNC_DATA 8  /* with RQF_ASYNC: a create with its inline bytes (15) may be replied to first too */
 #define MDT_OP_COMMIT 20  /* a barrier: replied to once everything appended so far is durable */
 
 /* an MDT_OK reply as OP_MDT_OK_TX: epoch, transno, committed, then its value */
@@ -5395,11 +5396,20 @@ static uint8_t *native_handler(const uint8_t *req, size_t req_len, size_t *resp_
     }
     if (md && md->wal && (f.flags & RQF_ASYNC) && out && out[4] == OP_MDT_OK) {
         /* the client keeps what it is told is not committed yet. A file's
-         * create or unlink is replied to now; anything else (data written
-         * into the entry, sizes, directories, the barrier) only once
+         * create or unlink is replied to now (and with RQF_ASYNC_DATA a
+         * create with its bytes); anything else (data written into an
+         * existing entry, sizes, directories, the barrier) only once
          * durable -- its reply says committed through its own transno */
         uint64_t lsn = tl_wal_lsn == UINT64_MAX ? 0 : tl_wal_lsn;
         int early = lsn && (mop == 2 || mop == 4) && f.val_len >= 2 && f.val[1] == 0;
+        /* a small file created with its bytes (mdtest-hard's 3901): the
+         * client keeps the whole request, bytes included, and replays it
+         * like a create -- durable at fsync / sync / exit and with the
+         * client's twice-a-second barrier, not at the close (as a file
+         * system with an asynchronous journal and client replay has it).
+         * 2 x hpc6id: these replies waited for a commit each, 285 kIOPS
+         * where the creates without bytes ran 750-800. */
+        if (lsn && mop == 15 && (f.flags & RQF_ASYNC_DATA)) early = 1;
         uint64_t committed = wal_durable(md->wal);
         if (early) {
             tl_wal_lsn = 0;
