@@ -1655,14 +1655,24 @@ def main() -> int:
         # stripe writes durable at fsync / close, not one by one: an OST
         # replies once the bytes are on its tier and the log record appended;
         # fsync, close and exit wait for a commit barrier on every OST written
-        # (an OST restart in between fails them with EIO). ior-hard-write runs
-        # IOR with -e (fsync at close). Opt-in (ROCEPOOL_OST_ASYNC=1): the
-        # IO500 path keeps the accepted SC26 run's every-write-synced OSTs --
-        # on, the stat/read/delete phases ran 4-8% slower locally.
-        if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "0") == "1":
+        # (an OST restart in between fails them with EIO). IO500's rule asks
+        # for exactly that point -- data persistent before the close is
+        # acknowledged, inside the phase's time (the barrier is IOR's fsync /
+        # close) -- and it is how the file systems on the list write (client
+        # or server write-back, flushed at close). 2 x hpc6id.32xlarge
+        # (gh-51437116082): ior-hard-write 4.70 / 5.13 -> 6.79 / 6.74 GiB/s.
+        # ROCEPOOL_OST_ASYNC=0: every write synced before its reply, as the
+        # accepted SC26 run did (configuration "untyped").
+        if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "1") != "0":
             env["ROCEPOOL_OST_ASYNC"] = "1"
             report["durable"]["ost_async"] = True
+            report["durable"]["ost_commit"] = ("stripe writes are acknowledged once on the OST's tier and in its log, and "
+                                               "made durable at fsync / close (a commit barrier on every OST written), "
+                                               "inside the phase's measured time")
             print("== OST commit: stripe writes durable at fsync/close (a commit barrier per OST written)", flush=True)
+        elif report["durable"]["on"]:
+            env["ROCEPOOL_OST_ASYNC"] = "0"
+            report["durable"]["ost_commit"] = "every stripe write synced before its reply (the SC26 run's)"
         # the MDTs' inline file bytes (mdtest-hard's 3901-byte files live in
         # the MDT): bounded, or millions of them outgrow the host -- 15% of
         # the smallest host's RAM over its MDTs; beyond it files go striped
@@ -1852,6 +1862,7 @@ def main() -> int:
                    "ROCEPOOL_OSTS": osts, "ROCEPOOL_ATTR_TTL": str(args.attr_ttl),
                    "ROCEPOOL_DEFER_CREATE": defer_create, "ROCEPOOL_READDIR_DTYPE": dtype, **agent_env,
                    "ROCEPOOL_IO_THREADS": str(args.intercept_io_threads),
+                   "ROCEPOOL_CLIENT_STATS": "1",   # each rank's wait counters (procstat reads them per phase)
                    **({"ROCE_OFI_CLIENT_EPS": str(args.client_eps)} if args.client_eps > 0 else {}),
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",
                                            "ROCE_BUFPOOL_MAX", "ROCE_TRANSPORT_LIB", "ROCEPOOL_MDT_ASYNC",
@@ -2263,6 +2274,15 @@ def main() -> int:
             report["node_facts_end"] = [{k: f.get(k) for k in ("huge_pages", "leftover_procs")}
                                         for f in node_facts(cluster)]
         report["analysis"] = io500_model.analyze(report, prof)
+        cw = report["client_wait"] = io500_model.client_waits(report)
+        for ph, c in cw.items():
+            k = c["small"] if c["small"]["requests"] >= c["bulk"]["requests"] else c["bulk"]
+            print(f"== client wait, {ph}: {c['requests']} requests of {c['ranks']} ranks, {k['post_us']} us to post + "
+                  f"{k['reply_us']} us to the reply ({c['server_us_per_request']} us of it inside the servers, "
+                  f"{c['outside_servers_us_per_request']} us outside them); {c['wait_loops_per_request']} wait turns, "
+                  f"{c['sleeps_per_request']} sleeps ({c['sleep_us_per_request']} us) a request; "
+                  f"{round(100 * (c['share_of_rank_time_in_requests'] or 0))}% of the ranks' time in requests",
+                  flush=True)
         try:
             sb = report["submission"] = submission_bundle(work, ini, report, servers, env)
             print(f"== submission bundle: {sb['tarball']} -- IO500 {sb['io500_version']}"

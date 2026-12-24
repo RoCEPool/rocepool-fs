@@ -171,6 +171,42 @@ static long now_us(void) {
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return ts.tv_sec * 1000000L + ts.tv_nsec / 1000L;
 }
+
+/* ------------------------------------------------ client-side wait counters
+ * Where a client's time per request goes, which no server counter shows: on
+ * 2 x hpc6id the MDTs accounted for ~25 us of a metadata operation's ~85 us
+ * and their threads were 20-30% busy; the ranks were 100% busy, most of it
+ * in the wait loop's system calls. ROCEPOOL_CLIENT_STATS=1: the counters
+ * live in /dev/shm/rocepool-client-<pid>.stats (uint64 each, in this order;
+ * tools/procstat.py reads them at every phase boundary):
+ *   magic, small requests, their ns from entry to the request posted, their
+ *   ns from there to the reply, bulk requests, the same two for them, wait
+ *   loop turns, sleeps in it (poll / fi_cq_sread / nanosleep over 2 us),
+ *   their ns, ns of busy polling before the first sleep */
+enum { CL_MAGIC, CL_SMALL, CL_SMALL_PREP, CL_SMALL_WAIT, CL_BULK, CL_BULK_PREP, CL_BULK_WAIT, CL_LOOPS, CL_SLEEPS,
+       CL_SLEEP_NS, CL_SPIN_NS, CL_N };
+#define CL_STATS_MAGIC 0x726f6365636c7331ull   /* "rocecls1" */
+static uint64_t cl_local[CL_N];
+static uint64_t *cl_stats = cl_local;
+static char cl_path[64];
+static pthread_once_t cl_once = PTHREAD_ONCE_INIT;
+static void cl_unlink(void) { if (cl_path[0] && cl_stats != cl_local) unlink(cl_path); }
+static void cl_child(void) { cl_stats = cl_local; cl_path[0] = 0; }  /* a fork: not the parent's counters */
+static void cl_init(void) {
+    const char *on = getenv("ROCEPOOL_CLIENT_STATS");
+    if (!on || strcmp(on, "1")) return;
+    snprintf(cl_path, sizeof(cl_path), "/dev/shm/rocepool-client-%d.stats", (int)getpid());
+    int fd = open(cl_path, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+    void *m = ftruncate(fd, sizeof(cl_local)) ? MAP_FAILED : mmap(NULL, sizeof(cl_local), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    if (m == MAP_FAILED) { unlink(cl_path); return; }
+    cl_stats = m;
+    cl_stats[CL_MAGIC] = CL_STATS_MAGIC;
+    atexit(cl_unlink);
+    pthread_atfork(NULL, NULL, cl_child);
+}
+static inline void cl_add(int k, uint64_t v) { __atomic_fetch_add(&cl_stats[k], v, __ATOMIC_RELAXED); }
 int roce_transport_reads_ordered(void) { return 0; }
 
 /* ------------------------------------------------------------ domains */
@@ -1071,7 +1107,12 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
     long sp = spin_us();
     if (tl_bulk_wait && bulk_spin_us() > sp) sp = bulk_spin_us();
     long until = now_us() + sp;
-    while (now_us() < until) { h = ep_drain(e); if (h) return h > 0 ? 1 : -1; }
+    uint64_t cl_s0 = tl_server_thread ? 0 : now_ns();
+    while (now_us() < until) {
+        h = ep_drain(e);
+        if (h) { if (cl_s0) cl_add(CL_SPIN_NS, now_ns() - cl_s0); return h > 0 ? 1 : -1; }
+    }
+    if (cl_s0) cl_add(CL_SPIN_NS, now_ns() - cl_s0);
     /* Yield only when this thread's waits have been short: a server
      * thread between metadata requests, a client waiting for a lookup.
      * A thread whose waits are long (bulk I/O: milliseconds) sleeps --
@@ -1091,6 +1132,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
         long left = end - now_ms();
         if (left <= 0) return 0;
         int chunk = left > 20 ? 20 : (int)left;
+        uint64_t cl_b0 = tl_server_thread ? 0 : now_ns();
         if (e->wait_fid) {
             struct fid *f = e->wait_fid;
             if (fi_trywait(e->d->fabric, &f, 1) == FI_SUCCESS) {
@@ -1100,7 +1142,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
         } else if (e->sread) {
             struct fi_cq_data_entry ent;
             ssize_t n = fi_cq_sread(e->cq, &ent, 1, NULL, chunk);
-            if (n == 1) { dispatch(e, &ent); return 1; }
+            if (n == 1) { if (cl_b0) cl_add(CL_LOOPS, 1); dispatch(e, &ent); return 1; }
         } else if (now_us() < yield_until) {
             /* No wait object (EFA): a nanosleep(50 us) is ~100 us on Linux
              * and nothing progresses meanwhile (manual progress), so every
@@ -1113,6 +1155,11 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
         } else {
             struct timespec ts = {0, 50000};
             nanosleep(&ts, NULL);
+        }
+        if (cl_b0) {
+            uint64_t d = now_ns() - cl_b0;
+            cl_add(CL_LOOPS, 1);
+            if (d > 2000) { cl_add(CL_SLEEPS, 1); cl_add(CL_SLEEP_NS, d); }
         }
         h = ep_drain(e);
         if (h) {
@@ -1521,6 +1568,8 @@ static void release_bulk(struct roce_conn *c, struct rbuf *b) {
 /* shared-pool request */
 static int shared_request(struct roce_conn *c, const void *head, size_t head_len, const roce_seg_t *segs, int nsegs,
                           roce_reply_t *reply, int timeout_ms) {
+    pthread_once(&cl_once, cl_init);
+    uint64_t cl_t0 = now_ns();
     if (sock_dead(c->sock)) { set_error("peer closed the connection (%s)", tl_dead_why); return ROCE_ERR_NOT_DELIVERED; }
     struct ofi_ep *e = ep_checkout(c->d);
     if (!e) return ROCE_ERR_NOT_DELIVERED;
@@ -1550,6 +1599,8 @@ static int shared_request(struct roce_conn *c, const void *head, size_t head_len
     struct op *both[2] = {&tx, &rx};
     int rc;
     tl_bulk_wait = ((struct req_hdr *)e->small)->nsrc > 0 || tl_last_reply_large;
+    int cl_bulk = tl_bulk_wait;
+    uint64_t cl_t1 = now_ns();
     for (;;) {
         rc = ep_wait_ops(e, both, 2, timeout_ms, c->sock);
         if (rc) break;
@@ -1559,6 +1610,12 @@ static int shared_request(struct roce_conn *c, const void *head, size_t head_len
         if (do_recv(e, rb->addr, c->pool->frame, rb->desc, &rx, OP_RX)) { rc = -1; break; }
     }
     tl_bulk_wait = 0;
+    if (!rc) {
+        uint64_t cl_t2 = now_ns();
+        cl_add(cl_bulk ? CL_BULK : CL_SMALL, 1);
+        cl_add(cl_bulk ? CL_BULK_PREP : CL_SMALL_PREP, cl_t1 - cl_t0);
+        cl_add(cl_bulk ? CL_BULK_WAIT : CL_SMALL_WAIT, cl_t2 - cl_t1);
+    }
     if (!rc) tl_last_reply_large = rx.len > small_rep();
     if (rc) {
         /* the send and the receive may still be in flight: get the buffers
@@ -1632,11 +1689,17 @@ static int own_rearm(struct roce_conn *c) {
 int roce_client_request(roce_conn_t *c, const void *head, size_t head_len, const roce_seg_t *segs, int nsegs,
                         roce_reply_t *reply, int timeout_ms) {
     if (!c->dedicated) return shared_request(c, head, head_len, segs, nsegs, reply, timeout_ms);
+    pthread_once(&cl_once, cl_init);
+    uint64_t cl_t0 = now_ns();
     uint64_t tag = ++c->own->next_tag;
     int rc = own_send(c, head, head_len, segs, nsegs, tag, timeout_ms);
     if (rc) return rc;
+    uint64_t cl_t1 = now_ns();
     size_t n;
     if (own_recv(c, tag, &n, timeout_ms)) return -1;
+    cl_add(CL_SMALL, 1);
+    cl_add(CL_SMALL_PREP, cl_t1 - cl_t0);
+    cl_add(CL_SMALL_WAIT, now_ns() - cl_t1);
     uint8_t *out = malloc(n ? n : 1);
     if (!out) { set_error("out of memory"); return -1; }
     memcpy(out, c->rbuf + REP_HDR, n);

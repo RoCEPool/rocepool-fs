@@ -161,6 +161,62 @@ def phase_deltas(report: dict) -> dict[str, dict]:
     return out
 
 
+def client_waits(report: dict) -> dict[str, dict]:
+    """Per phase, the ranks' own account of their requests (ROCEPOOL_CLIENT_STATS,
+    tools/procstat.py client_stats) next to the servers': how long a request
+    took to post, how long until its reply, how the wait was spent, and what
+    of it no server saw (queue + handler + send there) -- the wire, and both
+    sides noticing late. Empty without the counters."""
+    snaps = report.get("snapshots") or []
+    out = {}
+    for a, b in zip(snaps, snaps[1:]):
+        ph = a["phase"]
+        if ph not in BW_PHASES + MD_PHASES:
+            continue
+        # a rank's counters appear with its first request: none yet at the phase's start is zero
+        pa = {(p["node"], p["pid"]): p.get("client") or {} for p in a.get("procs") or []}
+        tot, ranks = {}, 0
+        for p in b.get("procs") or []:
+            ca, cb = pa.get((p["node"], p["pid"])), p.get("client")
+            if ca is None or not cb:
+                continue
+            ranks += 1
+            for k, v in cb.items():
+                tot[k] = tot.get(k, 0) + v - ca.get(k, 0)
+        if not ranks or not tot.get("small_reqs", 0) + tot.get("bulk_reqs", 0):
+            continue
+        srv = {}
+        for addr, sb in b["servers"].items():
+            sa = a["servers"].get(addr, {})
+            ta, tb = sa.get("transport") or {}, sb.get("transport") or {}
+            if "error" in sb or "error" in sa or not tb:
+                continue
+            e = srv.setdefault(sb["kind"], {"reqs": 0, "ns": 0})
+            e["reqs"] += tb.get("reqs", 0) - ta.get("reqs", 0)
+            e["ns"] += sum(tb.get(k, 0) - ta.get(k, 0) for k in ("queue_ns", "handler_ns", "send_ns"))
+        sreq = sum(e["reqs"] for e in srv.values())
+        server_us = sum(e["ns"] for e in srv.values()) / sreq / 1e3 if sreq else None
+        reqs = tot["small_reqs"] + tot["bulk_reqs"]
+        wall = b["t"] - a["t"]
+        us = lambda ns, n: round(ns / n / 1e3, 1) if n else None
+        wait_us = (tot["small_wait_ns"] + tot["bulk_wait_ns"]) / reqs / 1e3
+        out[ph] = {
+            "ranks": ranks, "wall_s": round(wall, 1), "requests": reqs,
+            "small": {"requests": tot["small_reqs"], "post_us": us(tot["small_prep_ns"], tot["small_reqs"]),
+                      "reply_us": us(tot["small_wait_ns"], tot["small_reqs"])},
+            "bulk": {"requests": tot["bulk_reqs"], "post_us": us(tot["bulk_prep_ns"], tot["bulk_reqs"]),
+                     "reply_us": us(tot["bulk_wait_ns"], tot["bulk_reqs"])},
+            "wait_loops_per_request": round(tot["wait_loops"] / reqs, 1),
+            "sleeps_per_request": round(tot["sleeps"] / reqs, 2),
+            "sleep_us_per_request": us(tot["sleep_ns"], reqs), "spin_us_per_request": us(tot["spin_ns"], reqs),
+            "server_us_per_request": round(server_us, 1) if server_us is not None else None,
+            "outside_servers_us_per_request": round(wait_us - server_us, 1) if server_us is not None else None,
+            "share_of_rank_time_in_requests": round((tot["small_prep_ns"] + tot["small_wait_ns"] + tot["bulk_prep_ns"]
+                                                     + tot["bulk_wait_ns"]) / 1e9 / (ranks * wall), 2) if wall > 0 else None,
+        }
+    return out
+
+
 def measure(report: dict) -> dict[str, dict]:
     """Per-op costs of each phase."""
     res = {}

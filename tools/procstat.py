@@ -97,11 +97,36 @@ def snapshot() -> list[dict]:
                     rss_kb = int(f.read().split()[1]) * (os.sysconf("SC_PAGE_SIZE") // 1024)
             except (OSError, ValueError, IndexError):
                 pass
-            out.append({"pid": int(pid), "role": role, "addr": addr, "mntns": mntns, "cpu": cpu, "rss_kb": rss_kb})
+            rec = {"pid": int(pid), "role": role, "addr": addr, "mntns": mntns, "cpu": cpu, "rss_kb": rss_kb}
+            cs = client_stats(int(pid)) if role == "io500" else None
+            if cs:
+                rec["client"] = cs
+            out.append(rec)
         except (OSError, ValueError):
             continue
     _fuse_stats([r for r in out if r["role"] == "fuse"])
     return out
+
+
+CLIENT_STATS_FIELDS = ("small_reqs", "small_prep_ns", "small_wait_ns", "bulk_reqs", "bulk_prep_ns", "bulk_wait_ns",
+                       "wait_loops", "sleeps", "sleep_ns", "spin_ns")
+CLIENT_STATS_MAGIC = 0x726f6365636c7331
+
+
+def client_stats(pid: int, base: str = "/dev/shm") -> dict | None:
+    """a client process's wait counters (ROCEPOOL_CLIENT_STATS=1,
+    ofi_transport.c): requests, the time from entry to the request posted
+    and from there to the reply, the wait loop's turns and sleeps"""
+    import struct
+    try:
+        raw = open(os.path.join(base, f"rocepool-client-{pid}.stats"), "rb").read()
+    except OSError:
+        return None
+    n = 1 + len(CLIENT_STATS_FIELDS)
+    if len(raw) < 8 * n:
+        return None
+    v = struct.unpack(f"<{n}Q", raw[:8 * n])
+    return dict(zip(CLIENT_STATS_FIELDS, v[1:])) if v[0] == CLIENT_STATS_MAGIC else None
 
 
 def _read_stats(path: str) -> dict | None:

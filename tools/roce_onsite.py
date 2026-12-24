@@ -820,7 +820,8 @@ CONFIGS = {
              {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "0"}, []),
     "batch": ("a flush's small strided pieces as one BATCH frame per OST (#133; ior-hard-write)",
               {"ROCEPOOL_DEFER_CREATE": "0", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024"}, []),
-    "now": ("main's defaults today: deferred create (#129) and batched strided pieces (#133)",
+    "now": ("main before stripe writes were durable at fsync/close by default: deferred create (#129) and batched "
+            "strided pieces (#133), every write synced",
             {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024"}, []),
     "dc": ("deferred create (create_write, #104)",
            {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0"}, []),
@@ -863,6 +864,17 @@ CONFIGS["hpool"] = ("untyped + 16 handler threads per server (ROCE_OFI_HANDLER_T
                     dict(CONFIGS["untyped"][1], ROCE_OFI_HANDLER_THREADS="16"), [])
 CONFIGS["hpoola"] = ("hpool + asyncb (pieces durable at fsync / close)",
                      dict(CONFIGS["hpool"][1], ROCEPOOL_OST_ASYNC="1"), [])
+# How long every thread busy-polls before it sleeps, on IO500 itself: the
+# calibration (64-byte gets of one process against one OST) read the same
+# rate at 0 and at 400 us on hpc6id and so chose 0, while the six metadata
+# phases all stand at 730-800 kIOPS there -- ~85 us a request of which the
+# MDTs account for ~25. The ranks' own counters (client_wait in the report)
+# say where the rest is; these say what the spin is worth.
+for _us in (50, 200):
+    CONFIGS[f"spin{_us}"] = (f"asyncb + every thread busy-polls {_us} us before sleeping (ROCE_POLL_SPIN_US={_us} "
+                             f"on every host)",
+                             dict(CONFIGS["asyncb"][1], ROCE_POLL_SPIN_US=str(_us), ROCEPOOL_FORCE_ENV="ROCE_POLL_SPIN_US"),
+                             [])
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):
