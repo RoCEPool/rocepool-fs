@@ -83,7 +83,7 @@ OP_WRITE_INLINE, OP_READ_INLINE, OP_FREEZE, OP_SPILL_COMMIT = 7, 8, 9, 10
 OP_SPILL_SET_SIZE = 14
 OP_CREATE_WRITE = 15
 OP_BATCH = 16
-BATCH_OPS = (OP_CREATE_WRITE, OP_WRITE_INLINE)
+BATCH_OPS = (OP_CREATE_WRITE, OP_WRITE_INLINE, OP_LOOKUP)   # lookups: a client fetching attributes ahead
 BATCH_MAX = 1024
 _OP_NAMES = {OP_LOOKUP: "lookup", OP_CREATE: "create", OP_SET_SIZE: "set_size", OP_UNLINK: "unlink",
              OP_READDIR: "readdir", OP_CHILD_COUNT: "child_count", OP_WRITE_INLINE: "write_inline",

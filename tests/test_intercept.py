@@ -790,3 +790,121 @@ print("ok")
 """
         _, st = self.run_logged(code, {"ROCEPOOL_STRIDE_RA": "0"})
         self.assertEqual(st["stride_ra_issued"], 0, st)
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class StatAheadTests(_Cluster):
+    """stat-ahead (rocepool_fs.c sa_miss): a thread asking for the attributes
+    of names ending in consecutive numbers gets the following ones looked up
+    together, one batch per MDT -- and always the attributes a lookup of its
+    own would have returned."""
+    port = 23510
+
+    def run_logged(self, code, env=None):
+        # lookups by RPC, as on EFA (here a lookup alone would be a one-sided read)
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300, cwd=self.tmp,
+                             env=dict(self.penv, ROCEPOOL_INTERCEPT_LOG="1", ROCEPOOL_DIRECT_LOOKUP="0", **(env or {})))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        st = [l for l in out.stderr.splitlines() if " stats " in l][-1]
+        return out.stdout.strip(), {k: int(v) for k, v in (w.split("=") for w in st.split()[2:] if "=" in w)}
+
+    def make(self, d, n):
+        self.py(f"""
+import os
+P = {self.prefix!r}
+os.mkdir(P + "/{d}")
+for i in range({n}):
+    with open(P + "/{d}/file.mdtest.3.%d" % i, "wb") as f: f.write(b"x" * (i % 7))
+""")
+
+    STAT = """
+import os, stat
+P = {p!r}
+bad = []
+for i in range({n}):
+    st = os.stat(P + "/{d}/file.mdtest.3.%d" % i)
+    if st.st_size != i % 7 or not stat.S_ISREG(st.st_mode): bad.append(i)
+print(bad)
+"""
+
+    def test_a_run_of_numbered_names_is_looked_up_in_batches(self):
+        self.make("seq", 1000)
+        out, on = self.run_logged(self.STAT.format(p=self.prefix, d="seq", n=1000))
+        self.assertEqual(out, "[]")
+        out, off = self.run_logged(self.STAT.format(p=self.prefix, d="seq", n=1000), env={"ROCEPOOL_STATAHEAD_MAX": "0"})
+        self.assertEqual(out, "[]")
+        self.assertEqual(off["statahead_batches"], 0)
+        self.assertGreaterEqual(off["mdt_rpcs"], 1000)                 # one lookup a file
+        self.assertLess(on["mdt_rpcs"], 60, on)                        # 2 MDTs, windows of 16..256 names
+        self.assertGreaterEqual(on["statahead_found"], 980)
+        self.assertLess(on["statahead_names"], 1000 + 2 * 256)         # what it asked for beyond the end
+
+    def test_the_end_of_the_series_and_names_that_are_not_there(self):
+        self.make("end", 40)
+        out, st = self.run_logged(f"""
+import errno, os
+P = {self.prefix!r}
+res = []
+for i in range(46):
+    try: res.append(os.stat(P + "/end/file.mdtest.3.%d" % i).st_size)
+    except OSError as e: res.append(-e.errno)
+# a name it guessed and did not find, created since: found (nothing was remembered about it)
+with open(P + "/end/file.mdtest.3.41", "wb") as f: f.write(b"abc")
+res.append(os.stat(P + "/end/file.mdtest.3.41").st_size)
+print(res == [i % 7 for i in range(40)] + [-errno.ENOENT] * 6 + [3])
+""")
+        self.assertEqual(out, "True")
+        self.assertGreater(st["statahead_batches"], 0)
+
+    def test_a_file_made_by_another_process_after_the_guess(self):
+        self.make("late", 20)
+        out, _ = self.run_logged(f"""
+import os, subprocess, sys
+P = {self.prefix!r}
+for i in range(20): os.stat(P + "/late/file.mdtest.3.%d" % i)      # the window reached past 19: 20.. were not there
+subprocess.run([sys.executable, "-c", "open(%r, 'wb').write(b'12345')" % (P + "/late/file.mdtest.3.20")], check=True)
+print(os.stat(P + "/late/file.mdtest.3.20").st_size)
+""")
+        self.assertEqual(out, "5")
+
+    def test_only_consecutive_numbers_start_it(self):
+        self.make("rnd", 300)
+        out, st = self.run_logged(f"""
+import os, random
+P = {self.prefix!r}
+order = list(range(300)); random.Random(3).shuffle(order)
+print(all(os.stat(P + "/rnd/file.mdtest.3.%d" % i).st_size == i % 7 for i in order))
+""")
+        self.assertEqual(out, "True")
+        self.assertLess(st["statahead_batches"], 12, st)               # a few chance runs of three at most
+        self.py(f"""
+import os
+P = {self.prefix!r}
+os.mkdir(P + "/pad")
+for i in range(40): open(P + "/pad/img_%04d" % i, "wb").close()
+for n in ("a", "b", "c", "d"): open(P + "/pad/" + n, "wb").close()
+""")
+        out, st = self.run_logged(f"""
+import os
+P = {self.prefix!r}
+print(all(os.stat(P + "/pad/img_%04d" % i).st_size == 0 for i in range(40)) and all(os.path.exists(P + "/pad/" + n) for n in "abcd"))
+""")
+        self.assertEqual((out, st["statahead_batches"]), ("True", 0))  # zero-padded numbers: not guessed
+
+    def test_without_an_attribute_cache_there_is_none(self):
+        self.make("nottl", 60)
+        out, st = self.run_logged(self.STAT.format(p=self.prefix, d="nottl", n=60), env={"ROCEPOOL_ATTR_TTL": "0"})
+        self.assertEqual((out, st["statahead_batches"]), ("[]", 0))
+
+    def test_opening_the_files_does_not_start_it(self):
+        """an open fetches the entry (and a small file's bytes) itself: looking
+        the names up ahead would be requests on top (mdtest-hard-read)"""
+        self.make("rd", 200)
+        out, st = self.run_logged(f"""
+import os
+P = {self.prefix!r}
+print(all(open(P + "/rd/file.mdtest.3.%d" % i, "rb").read() == b"x" * (i % 7) for i in range(200)))
+""")
+        self.assertEqual(out, "True")
+        self.assertEqual(st["statahead_batches"], 0, st)
+        self.assertLess(st["mdt_rpcs"], 230, st)

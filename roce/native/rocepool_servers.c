@@ -2692,7 +2692,8 @@ static uint8_t *mdt_handle(mdt_store *m, const frame_t *f, size_t *out_len);
 
 /* batch (op 16): u32 LE count, then count x (u32 LE key length, u32 LE value
  * length, key, value) -- create_write (15) and write_inline (7) requests of
- * several clients, sent together by a node's agent (rocepool_agent.c). Each
+ * several clients, sent together by a node's agent (rocepool_agent.c), or
+ * lookups (1) of one client fetching attributes ahead (rocepool_fs.c). Each
  * is handled, locked and logged as if it came alone (the log holds the
  * requests, never the batch: a replay sees them one by one); the reply
  * leaves once the last is durable. Reply: per request u8 status (0 OK, 1
@@ -2725,7 +2726,7 @@ static uint8_t *mdt_batch(mdt_store *m, const frame_t *f, size_t *out_len) {
                       .key_len = (uint32_t)kl, .val = f->val + p + 8 + kl, .val_len = (uint32_t)vl};
         p += 8 + kl + vl;
         uint8_t sop = sf.val[0];
-        if (sop != 15 && sop != 7) {
+        if (sop != 15 && sop != 7 && sop != 1) {  /* 1: lookups, a client's stat-ahead (rocepool_fs.c) */
             char msg[32];
             snprintf(msg, sizeof(msg), "op %u in a batch", sop);
             subs[i] = frame_error(&sf, "UNSUPPORTED_OP", msg, &lens[i]);
