@@ -1085,7 +1085,7 @@ def capacity_budget(servers: list[dict], facts: list[dict], ram_mib: float, osts
     94 of 94 GiB with 18.5 GiB cached); one without, its share of 40% of its
     host's RAM."""
     caps = []
-    for s in (x for x in servers if x["kind"] == "ost"):
+    for s in (x for x in servers if x["kind"] == "ost" and not x.get("standby_of")):   # a standby holds a copy, not more data
         m = re.search(r":(\d+)$", s.get("tier") or "")
         if m:
             caps.append((float(int(m.group(1))), s["addr"], "tier"))
@@ -1302,6 +1302,10 @@ def main() -> int:
     ap.add_argument("--mdts-per-node", type=int, default=None,
                     help="MDT servers per node (default: simulated 1; real: one per NUMA node, each pinned to it)")
     ap.add_argument("--osts-per-node", type=int, default=None, help="OST servers per node (default as above)")
+    ap.add_argument("--pairs", action="store_true", default=os.environ.get("ROCEPOOL_IO500_PAIRS") == "1",
+                    help="every MDT and OST with a standby on the next storage node (asynchronous replication, "
+                         "docs/CHECKPOINT_AND_REPLICATION.md): no single server or host holds the only copy. "
+                         "Also ROCEPOOL_IO500_PAIRS=1")
     ap.add_argument("--direct-read", choices=["auto", "on", "off"], default="auto",
                     help="one-sided reads and lookups (client RDMA READs stripes and MDT entries, the server's "
                          "CPU idle): auto = the client probe tries the interception client both ways")
@@ -1520,6 +1524,20 @@ def main() -> int:
         for k in range(args.osts_per_node):
             for node in snodes:
                 servers.append({"kind": "ost", "node": node.index, "addr": f"{node.ip}:{19951 + k}"})
+        # --pairs: each server's standby on the next storage node, with its
+        # own log and tier (numbered after the primaries'); the clients are
+        # given "primary|standby" and switch on their own
+        if args.pairs:
+            if len(snodes) < 2:
+                raise RuntimeError("--pairs: a standby goes on another host; one storage node cannot hold both")
+            for s in list(servers):
+                nxt = snodes[(snodes.index(cluster.nodes[s["node"]]) + 1) % len(snodes)]
+                port = int(s["addr"].rsplit(":", 1)[1]) + 200
+                sb = {"kind": s["kind"], "node": nxt.index, "addr": f"{nxt.ip}:{port}", "standby_of": s["addr"]}
+                s["standby"] = sb["addr"]
+                servers.append(sb)
+            report["pairs"] = {s["addr"]: s["standby"] for s in servers if s.get("standby")}
+            print(f"== pairs: {len(report['pairs'])} servers, each with a standby on the next storage node", flush=True)
         # the capacity tier: what each node offers (tools/nvme_preflight.py)
         tier_env = {}  # node -> env for its OSTs
         report["ost_tier"] = {"mode": args.ost_tier, "nodes": {}}
@@ -1579,7 +1597,8 @@ def main() -> int:
             # quarter of what that host has available now (other jobs, the
             # MDTs' pinned lookup tables, page cache in use) split over its OSTs
             ram_mib = 64 if not cluster.real else int(min(min(f["mem_gib"] * 0.2, f.get("mem_avail_gib", f["mem_gib"]) * 0.25)
-                                                          for f in sfacts) * 1024 / args.osts_per_node)
+                                                          for f in sfacts) * 1024
+                                                      / (args.osts_per_node * (2 if args.pairs else 1)))
         # the MDTs' inline budget per storage host: what it can spare after
         # its OSTs' RAM cache and, converged, its ranks (about 1 GiB each)
         host_inline_gib = (mdt_inline_gib(min(f["mem_gib"] for f in sfacts), ram_mib * args.osts_per_node / 1024,
@@ -1776,6 +1795,10 @@ def main() -> int:
             if own:
                 force = [x for x in senv.get("ROCEPOOL_FORCE_ENV", "").split(",") if x]
                 senv["ROCEPOOL_FORCE_ENV"] = ",".join(dict.fromkeys(force + own))
+            if s.get("standby") or s.get("standby_of"):
+                senv["ROCEPOOL_MDT_REPLICAS" if s["kind"] == "mdt" else "ROCEPOOL_OST_REPLICAS"] = (
+                    s.get("standby") or s["standby_of"])
+                senv["ROCEPOOL_REPL_ROLE"] = "standby" if s.get("standby_of") else "primary"
             sargv = [py, "-u", helper, f"{s['kind']}-native", s["addr"]]
             s["cmd"], s["cmd_env"] = cluster.nodes[s["node"]].wrap(sargv, env=senv), senv  # job/io500.sh
             procs.append(cluster.popen(s["node"], sargv, senv,
@@ -1784,9 +1807,11 @@ def main() -> int:
             line = _file_line_until(s["log"], p, "READY", 120)
             if not line.startswith("READY"):
                 raise RuntimeError(f"{s['kind']} on node {s['node']} ({s['addr']}) did not start within 120 s: {line[-2000:]}")
-        mdts = ",".join(s["addr"] for s in servers if s["kind"] == "mdt")
-        osts = ",".join(s["addr"] for s in servers if s["kind"] == "ost")
-        print(f"== servers up: {len(servers)} ({mdts.count(',') + 1} MDT, {osts.count(',') + 1} OST)", flush=True)
+        pair = lambda x: x["addr"] + ("|" + x["standby"] if x.get("standby") else "")
+        mdts = ",".join(pair(s) for s in servers if s["kind"] == "mdt" and not s.get("standby_of"))
+        osts = ",".join(pair(s) for s in servers if s["kind"] == "ost" and not s.get("standby_of"))
+        print(f"== servers up: {len(servers)} ({mdts.count(',') + 1} MDT, {osts.count(',') + 1} OST"
+              + (", each with a standby" if args.pairs else "") + ")", flush=True)
         def mount_all(uring: bool, tag: str, direct: bool = True) -> None:
             for node in cnodes:
                 cluster.run(node.index, ["mkdir", "-p", MNT], env, check=True)
