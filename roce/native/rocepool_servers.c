@@ -5173,10 +5173,12 @@ static uint8_t *stats_frame(struct rocepool_native *n, const frame_t *f, size_t 
             double cal_d, cal_a, cal_g;
             wal_stats_more(w, &direct, &pipe, &infl, &prefill);
             wal_calibration(w, &cal_d, &cal_a, &cal_g);  /* append, direct, direct x4 */
+            double cal_a4, cal_d4;
+            wal_calibration_4k(w, &cal_a4, &cal_d4);
             rc = buf_printf(&b, ", \"log\": {\"direct\": %s, \"pipeline\": %d, \"inflight_max\": %llu, "
                             "\"prefill_bytes\": %llu, \"calibration_records_s\": {\"append\": %.0f, \"direct\": %.0f, "
-                            "\"direct_4\": %.0f}, ", direct ? "true" : "false", pipe, (unsigned long long)infl,
-                            (unsigned long long)prefill, cal_d, cal_a, cal_g);
+                            "\"direct_4\": %.0f, \"append_4k\": %.0f, \"direct_4k\": %.0f}, ", direct ? "true" : "false", pipe,
+                            (unsigned long long)infl, (unsigned long long)prefill, cal_d, cal_a, cal_g, cal_a4, cal_d4);
             if (!rc) rc = buf_printf(&b, "\"records\": %llu, \"commits\": %llu, \"bytes\": %llu, \"sync_ns\": %llu, "
                             "\"append_failures\": %llu, \"replies_held\": %llu, \"handler_waits\": %llu}",
                             (unsigned long long)recs, (unsigned long long)commits, (unsigned long long)bytes,

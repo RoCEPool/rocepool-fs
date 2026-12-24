@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -70,6 +71,7 @@ struct wal {
     pthread_t th[WAL_MAX_PIPE + 1];
     int nth;
     double cal_append, cal_direct, cal_direct4;  /* records/s the calibration measured (0: not run) */
+    double cal_append4k, cal_direct4k;           /* the same with 4 KiB records */
     /* wal_rotate: records up to `cut` go to the current file; commits stop
      * there until the file is switched (cutting) */
     int cutting;
@@ -536,19 +538,19 @@ void wal_close(wal_t *w) {
  * at a time. So each candidate runs the real thing for a moment, on a
  * scratch log next to the real one: 32 threads appending 160-byte records
  * and waiting for them. */
-struct cal_load { wal_t *w; uint64_t until; _Atomic long done; };
+struct cal_load { wal_t *w; uint64_t until; _Atomic long done; size_t rec; };
 static void *cal_thread(void *a) {
     struct cal_load *c = a;
-    char rec[160];
+    char rec[4096];
     memset(rec, 'c', sizeof(rec));
     while (mono_ns() < c->until) {
-        uint64_t l = wal_append(c->w, rec, sizeof(rec), NULL, 0, NULL, 0);
+        uint64_t l = wal_append(c->w, rec, c->rec, NULL, 0, NULL, 0);
         if (!l || wal_wait(c->w, l)) break;
         atomic_fetch_add(&c->done, 1);
     }
     return NULL;
 }
-static double cal_rate(const char *scratch, int direct, int pipe, int ms) {
+static double cal_rate(const char *scratch, int direct, int pipe, int ms, size_t rec) {
     unlink(scratch);
     int fd = open(scratch, O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
     if (fd < 0) return 0;
@@ -556,7 +558,7 @@ static double cal_rate(const char *scratch, int direct, int pipe, int ms) {
     wal_t *w = open_core(scratch, fd, 0, direct, pipe, 16u << 20, err, sizeof(err));
     if (!w) { close(fd); unlink(scratch); return 0; }
     if (direct && w->dfd < 0) { wal_close(w); unlink(scratch); return 0; }  /* no direct I/O here */
-    struct cal_load c = {w, 0, 0};
+    struct cal_load c = {w, 0, 0, rec};
     pthread_t t[32];
     int n = 0;
     uint64_t t0 = mono_ns();
@@ -568,7 +570,30 @@ static double cal_rate(const char *scratch, int direct, int pipe, int ms) {
     unlink(scratch);
     return rate;
 }
-static void calibrate(const char *path, int want_direct, int want_pipe, int *direct, int *pipe, double res[3]) {
+/* The choice from the measurements (records/s; 0 = not measured): res[0..2]
+ * 160-byte records as appends / direct writes / direct writes 4 at once,
+ * res[3..4] 4 KiB records as appends / direct writes.
+ *
+ * Small records alone do not tell the two apart on NVMe: 2 x hpc6id
+ * (gh-51437116082) measured appends 133 k and direct 143-153 k records/s,
+ * so the "10% better" rule fell either way from one MDT to the next -- and
+ * an MDT left on appends then committed mdtest-hard's records (a create
+ * with its 3901 bytes) in 120-136 us against 34-41 us for direct writes:
+ * mdtest-hard-write 193-210 kIOPS in the runs where two or three of four
+ * MDTs appended, 285-289 where none did. So records of that size are
+ * measured too, the geometric mean of the two sizes decides, and within
+ * 10% direct writes win (their worst case is small, the appends' is not). */
+void wal_calibration_choice(const double res[5], int *direct, int *pipe) {
+    double a = res[0], d = res[1];
+    if (res[3] > 0 && res[0] > 0) a = sqrt(res[0] * res[3]);
+    else if (res[3] > 0) a = res[3];
+    if (res[4] > 0 && res[1] > 0) d = sqrt(res[1] * res[4]);
+    else if (res[4] > 0) d = res[4];
+    *direct = d > 0 && d >= 0.9 * a;
+    *pipe = *direct && res[1] > 0 && res[2] > 1.1 * res[1] ? 4 : 1;
+}
+
+static void calibrate(const char *path, int want_direct, int want_pipe, int *direct, int *pipe, double res[5]) {
     char scratch[1100];
     snprintf(scratch, sizeof(scratch), "%s.calibrate", path);
     int ms = env_int("ROCEPOOL_LOG_CALIBRATE_MS", 120, 10, 5000);
@@ -581,23 +606,25 @@ static void calibrate(const char *path, int want_direct, int want_pipe, int *dir
     snprintf(sl ? sl + 1 : lk, sizeof(lk) - (size_t)(sl ? sl + 1 - lk : 0), ".rocepool_log_calibrate.lock");
     int lfd = open(lk, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lfd >= 0) flock(lfd, LOCK_EX);
-    static const int modes[3][2] = {{0, 1}, {1, 1}, {1, 4}};  /* append / direct, one at a time / 4 */
-    int best = -1;
-    for (int i = 0; i < 3; i++) {
+    /* append / direct, one at a time / 4; then the first two with 4 KiB records */
+    static const int modes[5][3] = {{0, 1, 160}, {1, 1, 160}, {1, 4, 160}, {0, 1, 4000}, {1, 1, 4000}};
+    const char *fake = getenv("ROCEPOOL_TEST_LOG_CALIBRATION");  /* tests: the five rates, comma separated */
+    for (int i = 0; i < 5; i++) {
         res[i] = 0;
         if (want_direct >= 0 && modes[i][0] != want_direct) continue;
         if (want_pipe > 0 && modes[i][1] != 1 && want_pipe == 1) continue;
-        res[i] = cal_rate(scratch, modes[i][0], want_pipe > 0 ? want_pipe : modes[i][1], ms);
-        /* a candidate wins only by 10%: the simpler one otherwise */
-        if (res[i] > 0 && (best < 0 || res[i] > 1.1 * res[best])) best = i;
+        if (fake) continue;
+        res[i] = cal_rate(scratch, modes[i][0], want_pipe > 0 ? want_pipe : modes[i][1], ms, (size_t)modes[i][2]);
     }
+    if (fake) sscanf(fake, "%lf,%lf,%lf,%lf,%lf", &res[0], &res[1], &res[2], &res[3], &res[4]);
     if (lfd >= 0) close(lfd);  /* releases the lock */
-    if (best < 0) best = 0;
-    *direct = modes[best][0];
-    *pipe = want_pipe > 0 ? want_pipe : modes[best][1];
+    int d, pp;
+    wal_calibration_choice(res, &d, &pp);
+    *direct = want_direct >= 0 ? want_direct : d;
+    *pipe = want_pipe > 0 ? want_pipe : (*direct ? pp : 1);
     fprintf(stderr, "rocepool: log %s: commits/s measured here -- appends %.0f, direct writes %.0f, direct writes 4 at "
-            "once %.0f records/s -> %s, %d in flight\n", path, res[0], res[1], res[2],
-            *direct ? "direct writes" : "appends", *pipe);
+            "once %.0f records/s; 4 KiB records: appends %.0f, direct writes %.0f -> %s, %d in flight\n", path, res[0],
+            res[1], res[2], res[3], res[4], *direct ? "direct writes" : "appends", *pipe);
 }
 
 wal_t *wal_open(const char *path, char *err, size_t err_len) { return wal_open_as(path, -1, 0, err, err_len); }
@@ -629,7 +656,7 @@ wal_t *wal_open_base(const char *path, int as_direct, int as_pipe, uint64_t base
                       : getenv("ROCEPOOL_LOG_DIRECT") && *getenv("ROCEPOOL_LOG_DIRECT")
                           ? env_int("ROCEPOOL_LOG_DIRECT", 1, 0, 1) : -1;
     int direct = want_direct > 0, pipe = want_pipe ? want_pipe : 1;
-    double res[3] = {0, 0, 0};
+    double res[5] = {0, 0, 0, 0, 0};
     if (want_direct < 0 || !want_pipe) calibrate(path, want_direct, want_pipe, &direct, &pipe, res);
     wal_t *w = open_core(path, fd, end, direct, pipe, (uint64_t)env_int("ROCEPOOL_LOG_PREFILL_MIB", 32, 1, 4096) << 20,
                          err, err_len);
@@ -639,6 +666,8 @@ wal_t *wal_open_base(const char *path, int as_direct, int as_pipe, uint64_t base
     w->cal_append = res[0];
     w->cal_direct = res[1];
     w->cal_direct4 = res[2];
+    w->cal_append4k = res[3];
+    w->cal_direct4k = res[4];
     /* the directory entry of a new log file must survive a crash too */
     char dir[4096];
     snprintf(dir, sizeof(dir), "%s", path);
@@ -750,6 +779,10 @@ void wal_calibration(wal_t *w, double *append, double *direct, double *direct4) 
     *append = w->cal_append;
     *direct = w->cal_direct;
     *direct4 = w->cal_direct4;
+}
+void wal_calibration_4k(wal_t *w, double *append, double *direct) {
+    *append = w->cal_append4k;
+    *direct = w->cal_direct4k;
 }
 
 void wal_stats_more(wal_t *w, int *direct, int *pipeline, uint64_t *inflight_max, uint64_t *prefill_bytes) {

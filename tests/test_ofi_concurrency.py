@@ -465,3 +465,76 @@ class OfiHandlerThreadsTests(unittest.TestCase):
     def test_with_the_progress_thread(self):
         d = self.run_puts(23830, 300_000, ROCE_OFI_HANDLER_THREADS="8", ROCE_OFI_PROGRESS_THREAD="1")
         self.assertGreaterEqual(d["inflight_max"], 6)
+
+
+STATS_CLIENT = r'''
+import json, os, sys
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+from tools.procstat import client_stats
+e = RemoteEngine(sys.argv[2], RoCETransport())
+for i in range(50):
+    e.put("s%d" % i, b"x" * 100)
+for i in range(5):
+    e.put("b%d" % i, b"y" * 300000)
+print("RESULT " + json.dumps(client_stats(os.getpid())))
+'''
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class OfiClientStatsTests(unittest.TestCase):
+    """ROCEPOOL_CLIENT_STATS=1: a client's own account of its requests --
+    how long until the request was posted, how long until the reply, how
+    the wait was spent -- for tools/procstat.py (IO500 phase snapshots)."""
+
+    def run_client(self, port, **extra):
+        sys.path.insert(0, ROOT)
+        from roce.native.build_lib import ensure_softverbs_lib
+        was = os.environ.get("ROCEPOOL_BACKEND")
+        os.environ["ROCEPOOL_BACKEND"] = "ofi"
+        try:
+            lib = ensure_softverbs_lib()
+        finally:
+            if was is None:
+                os.environ.pop("ROCEPOOL_BACKEND")
+            else:
+                os.environ["ROCEPOOL_BACKEND"] = was
+        env = dict(os.environ, ROCE_TRANSPORT_LIB=lib, PYTHONPATH=ROOT, ROCE_OFI_PROVIDER="tcp", **extra)
+        srv = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "tests", "fakes", "native_cluster.py"), ROOT,
+                                str(port), "1", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        try:
+            _, _, ost = srv.stdout.readline().split()
+            r = subprocess.run([sys.executable, "-c", STATS_CLIENT, ROOT, ost], env=env, capture_output=True, text=True,
+                               timeout=120)
+        finally:
+            srv.stdin.close()
+            srv.wait(timeout=20)
+        line = next((l for l in r.stdout.splitlines() if l.startswith("RESULT ")), None)
+        self.assertIsNotNone(line, r.stdout + r.stderr)
+        return json.loads(line[7:])
+
+    def test_off_there_is_no_file(self):
+        self.assertIsNone(self.run_client(23850))
+        self.assertEqual([f for f in os.listdir("/dev/shm") if f.startswith("rocepool-client-")], [])
+
+    def test_requests_and_waits_are_counted(self):
+        d = self.run_client(23860, ROCEPOOL_CLIENT_STATS="1")
+        self.assertGreaterEqual(d["small_reqs"], 50)
+        self.assertGreaterEqual(d["bulk_reqs"], 5)
+        self.assertGreater(d["small_wait_ns"], 0)
+        self.assertGreater(d["bulk_wait_ns"], 0)
+        self.assertGreater(d["small_prep_ns"], 0)
+        self.assertGreater(d["wait_loops"], 0)
+        self.assertLessEqual(d["sleeps"], d["wait_loops"])
+        self.assertEqual([f for f in os.listdir("/dev/shm") if f.startswith("rocepool-client-")], [])  # gone at exit
+
+    def test_without_a_wait_object_the_sleeps_show(self):
+        """EFA-like waiting (no wait object), no busy polling: every reply
+        is found after a 50 us sleep -- the counters say so"""
+        d = self.run_client(23870, ROCEPOOL_CLIENT_STATS="1", ROCE_OFI_CQ_WAIT="none", ROCE_POLL_SPIN_US="0")
+        self.assertGreaterEqual(d["sleeps"], 40)
+        self.assertGreater(d["sleep_ns"] / d["sleeps"], 50_000)
+        s = self.run_client(23880, ROCEPOOL_CLIENT_STATS="1", ROCE_OFI_CQ_WAIT="none", ROCE_POLL_SPIN_US="2000")
+        self.assertGreater(s["spin_ns"], 0)
+        self.assertLess(s["sleeps"], d["sleeps"] / 2)

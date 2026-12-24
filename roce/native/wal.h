@@ -85,6 +85,9 @@ void wal_stats_more(wal_t *w, int *direct, int *pipeline, uint64_t *inflight_max
 /* what wal_open measured on the log's drive, records/s committed by
  * appends, by direct writes, by direct writes 4 at once (0: not run) */
 void wal_calibration(wal_t *w, double *append, double *direct, double *direct4);
+void wal_calibration_4k(wal_t *w, double *append, double *direct);
+/* the mode chosen from the five measured rates (see wal.c) */
+void wal_calibration_choice(const double res[5], int *direct, int *pipe);
 
 /* stops the log's threads and frees it (everything appended and waited
  * for is durable already) */

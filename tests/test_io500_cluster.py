@@ -278,6 +278,40 @@ class ValidityTests(unittest.TestCase):
         self.assertNotIn("[find]", open(ini).read())
 
 
+class ClientWaitTests(unittest.TestCase):
+    """The ranks' own counters per phase (io500_model.client_waits): what a
+    request cost the client, and how much of it no server saw."""
+
+    def snap(self, phase, t, reqs, wait_ns, srv_reqs, srv_ns, first=False):
+        c = {"small_reqs": reqs, "small_prep_ns": reqs * 5_000, "small_wait_ns": wait_ns, "bulk_reqs": 0,
+             "bulk_prep_ns": 0, "bulk_wait_ns": 0, "wait_loops": reqs * 3, "sleeps": reqs // 2, "sleep_ns": reqs * 10_000,
+             "spin_ns": reqs * 1_000}
+        procs = [{"node": 0, "pid": 7, "role": "io500", **({"client": c} if not first else {})},
+                 {"node": 1, "pid": 7, "role": "io500", "client": c}, {"node": 0, "pid": 9, "role": "mdt"}]
+        srv = {"a:1": {"kind": "mdt", "transport": {"reqs": srv_reqs, "queue_ns": srv_ns // 2, "handler_ns": srv_ns // 4,
+                                                    "send_ns": srv_ns // 4}}}
+        return {"phase": phase, "t": t, "procs": procs, "servers": srv}
+
+    def test_per_request_times_and_what_the_servers_did_not_see(self):
+        rep = {"snapshots": [self.snap("mdtest-easy-stat", 10.0, 0, 0, 0, 0, first=True),
+                             self.snap("find", 20.0, 1000, 80_000_000, 2000, 50_000_000)]}
+        c = io500_model.client_waits(rep)["mdtest-easy-stat"]
+        self.assertEqual((c["ranks"], c["requests"]), (2, 2000))      # a rank with no counters yet at the start: zero
+        self.assertEqual(c["small"], {"requests": 2000, "post_us": 5.0, "reply_us": 80.0})
+        self.assertEqual(c["server_us_per_request"], 25.0)
+        self.assertEqual(c["outside_servers_us_per_request"], 55.0)
+        self.assertEqual((c["wait_loops_per_request"], c["sleeps_per_request"]), (3.0, 0.5))
+        self.assertEqual(c["share_of_rank_time_in_requests"], 0.01)   # 0.17 s of 20 rank-seconds
+
+    def test_without_counters_nothing(self):
+        a, b = self.snap("mdtest-easy-stat", 1.0, 0, 0, 0, 0), self.snap("find", 2.0, 0, 0, 5, 5)
+        for s in (a, b):
+            for p in s["procs"]:
+                p.pop("client", None)
+        self.assertEqual(io500_model.client_waits({"snapshots": [a, b]}), {})
+        self.assertEqual(io500_model.client_waits({}), {})
+
+
 class CapacityBudgetTests(unittest.TestCase):
     """The site's two hosts: one with an NVMe tier per OST, one RAM only --
     the RAM-only OSTs bound the data every OST gets (even striping)."""

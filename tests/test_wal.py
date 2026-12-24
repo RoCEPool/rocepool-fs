@@ -191,6 +191,28 @@ class WalTests(unittest.TestCase):
         self.assertNotIn("measured here", r.stderr)
         self.assertIn("direct 0 pipeline 2", r.stdout)
 
+    def test_records_with_data_decide_too(self):
+        """2 x hpc6id: 160-byte records alone put appends and direct writes
+        within 7-15% of each other, so MDTs fell either way; with 3901-byte
+        records an appending MDT committed in 120-136 us, a direct one in
+        34-41 us. The 4 KiB measurement counts, and a tie goes to direct."""
+        if self.MODE:
+            self.skipTest("the calibration: WalTests itself")
+        cases = {  # appends, direct, direct x4 (160 B); appends, direct (4 KiB)
+            "133000,143000,144000,30000,110000": "direct writes, 1 in flight",   # hpc6id: once chose appends
+            "133000,143000,144000,0,0": "direct writes, 1 in flight",            # a tie on small records: direct
+            "30000,5000,5500,20000,4000": "appends, 1 in flight",                # a drive where every sync is a flush
+            "100000,150000,200000,30000,60000": "direct writes, 4 in flight",
+            "100000,0,0,30000,0": "appends, 1 in flight",                        # no direct I/O here
+        }
+        for rates, want in cases.items():
+            os.path.exists(self.log) and os.remove(self.log)
+            r = self.run_drv("write", self.log, 2, 10, env={"ROCEPOOL_TEST_LOG_CALIBRATION": rates})
+            self.assertIn("-> " + want, r.stderr, rates)
+            self.check_records(self.dump(), 2, 10)
+        r = self.run_drv("write", os.path.join(self.d, "real.log"), 2, 10)       # measured: both sizes reported
+        self.assertRegex(r.stderr, r"4 KiB records: appends \d+, direct writes \d+ -> ")
+
     def test_every_pad_size_around_a_block(self):
         """a commit is padded to its block: an 8-byte pad (empty payload),
         one under 8 (a block more), none at all -- replay reads past each
