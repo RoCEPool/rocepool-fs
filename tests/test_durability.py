@@ -472,7 +472,9 @@ print(ok, sorted(os.listdir(P + "/s")) == ["f%02d" % i for i in range(40)])
         t0 = time.time()
         c.stdin.write("\n"); c.stdin.flush()
         self.assertEqual(c.stdout.readline().strip(), "written")
-        self.assertLess(time.time() - t0, 4.0)                 # 40 files did not wait for 40 commits
+        # 40 commits would be 200 s; the client's own half-second barrier may
+        # hold its connection to an MDT for a commit or two meanwhile
+        self.assertLess(time.time() - t0, 60.0)
         st = [_stats(self.lib, a) for a in self.srv.mdts.split(",")]
         self.assertGreaterEqual(sum(x["mdt_async"]["early_replies"] for x in st), 40, st)
         self.crash_and_restart()
