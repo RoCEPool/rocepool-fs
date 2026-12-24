@@ -442,6 +442,99 @@ print(sorted(os.listdir(P + "/d")))
         self.crash_and_restart()
         self.assertEqual(self.listing("d"), want)
 
+    DATA = dict(ROCEPOOL_MDT_ASYNC_DATA="1", ROCEPOOL_DEFER_CREATE="1")
+
+    def data_client(self, extra):
+        c = self.client("""
+os.makedirs(P + "/s")
+os.fsync(os.open(P + "/s", os.O_RDONLY))
+step("ready")
+for i in range(40):
+    fd = os.open(P + "/s/f%02d" % i, os.O_CREAT | os.O_WRONLY, 0o644)     # as mdtest-hard: open, write, close --
+    os.write(fd, bytes([i]) * 3901); os.close(fd)                          # one create with its bytes
+step("written")
+ok = all(open(P + "/s/f%02d" % i, "rb").read() == bytes([i]) * 3901 for i in range(40))
+print(ok, sorted(os.listdir(P + "/s")) == ["f%02d" % i for i in range(40)])
+""")
+        return c
+
+    def test_small_files_with_their_bytes_are_replied_early_and_replayed(self):
+        """ROCEPOOL_MDT_ASYNC_DATA=1: a create that carries the file's bytes
+        is acknowledged before its commit like a plain create; the client
+        keeps the request with the bytes and replays it after an MDT crash."""
+        env0 = self.env
+        self.env = lambda: dict(env0(), **self.DATA)
+        c = self.data_client(self.DATA)
+        self.assertEqual(c.stdout.readline().strip(), "ready")
+        self.srv.kill()
+        self.srv.env["ROCEPOOL_TEST_LOG_DELAY_MS"] = "5000"   # nothing commits for 5 s
+        self.srv.start()
+        t0 = time.time()
+        c.stdin.write("\n"); c.stdin.flush()
+        self.assertEqual(c.stdout.readline().strip(), "written")
+        # 40 commits would be 200 s; the client's own half-second barrier may
+        # hold its connection to an MDT for a commit or two meanwhile
+        self.assertLess(time.time() - t0, 60.0)
+        st = [_stats(self.lib, a) for a in self.srv.mdts.split(",")]
+        self.assertGreaterEqual(sum(x["mdt_async"]["early_replies"] for x in st), 40, st)
+        self.crash_and_restart()
+        c.stdin.write("\n"); c.stdin.flush()
+        out, err = c.communicate(timeout=180)
+        self.assertEqual(out.strip().splitlines()[-1], "True True", err[-2000:])
+        self.assertRegex(err, r"mdt_replayed=[1-9]")
+        self.assertIn("mdt_lost=0", err)
+        self.crash_and_restart()                               # the client exited (its barrier): durable on its own
+        self.assertEqual(self.listing("s"), ["f%02d" % i for i in range(40)])
+
+    def test_without_the_switch_such_a_file_waits_for_its_commit(self):
+        """the default (the SC26 run's): a file's bytes are durable when its
+        write is acknowledged"""
+        env0 = self.env
+        self.env = lambda: dict(env0(), ROCEPOOL_DEFER_CREATE="1")
+        c = self.client("""
+os.makedirs(P + "/w")
+os.fsync(os.open(P + "/w", os.O_RDONLY))
+step("ready")
+for i in range(3):
+    fd = os.open(P + "/w/f%d" % i, os.O_CREAT | os.O_WRONLY, 0o644); os.write(fd, b"z" * 3901); os.close(fd)
+step("written")
+""")
+        self.assertEqual(c.stdout.readline().strip(), "ready")
+        self.srv.kill()
+        self.srv.env["ROCEPOOL_TEST_LOG_DELAY_MS"] = "700"
+        self.srv.start()
+        t0 = time.time()
+        c.stdin.write("\n"); c.stdin.flush()
+        self.assertEqual(c.stdout.readline().strip(), "written")
+        self.assertGreater(time.time() - t0, 1.2)              # each of the three waited for a commit
+        c.kill()                                               # no exit barrier, no replay
+        c.wait()
+        self.crash_and_restart()
+        self.assertEqual(self.listing("w"), ["f0", "f1", "f2"])
+
+    def test_fsync_makes_an_early_replied_file_durable(self):
+        env0 = self.env
+        self.env = lambda: dict(env0(), **self.DATA)
+        c = self.client("""
+os.makedirs(P + "/y")
+os.fsync(os.open(P + "/y", os.O_RDONLY))
+step("ready")
+for i in range(5):
+    fd = os.open(P + "/y/f%d" % i, os.O_CREAT | os.O_WRONLY, 0o644); os.write(fd, b"q" * 3901); os.close(fd)
+fd = os.open(P + "/y/f4", os.O_RDONLY); os.fsync(fd); os.close(fd)
+step("synced")
+""")
+        self.assertEqual(c.stdout.readline().strip(), "ready")
+        self.srv.kill()
+        self.srv.env["ROCEPOOL_TEST_LOG_DELAY_MS"] = "300"
+        self.srv.start()
+        c.stdin.write("\n"); c.stdin.flush()
+        self.assertEqual(c.stdout.readline().strip(), "synced")
+        c.kill()                                               # the client is gone: nothing will be replayed
+        c.wait()
+        self.crash_and_restart()
+        self.assertEqual(self.listing("y"), ["f%d" % i for i in range(5)])
+
     def test_sync_command_leaves_the_client_down_by_default(self):
         """The `sync` command (mdtest -Y, IOR) is a fresh preloaded process:
         by default (the accepted SC26 run's behaviour) its sync() does not

@@ -845,16 +845,25 @@ for _cfg in CONFIGS.values():
     _cfg[1].setdefault("ROCE_OFI_SMALL_KIB", "64")   # as every run so far; sf16/sf32 below change only these
     _cfg[1].setdefault("ROCE_OFI_SMALL_REPLY_KIB", "64")
     _cfg[1].setdefault("ROCE_OFI_HANDLER_THREADS", "0")
+    _cfg[1].setdefault("ROCEPOOL_MDT_ASYNC_DATA", "0")   # as every run before 'mdad'
 CONFIGS["untyped"] = ("now + entries listed without a type: pfind checks each as it reads it and splits "
                       "directories among its ranks (find)",
                       {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024",
-                       "ROCEPOOL_READDIR_DTYPE": "unknown", "ROCE_OFI_SMALL_KIB": "64", "ROCE_OFI_SMALL_REPLY_KIB": "64"}, [])
+                       "ROCEPOOL_READDIR_DTYPE": "unknown", "ROCE_OFI_SMALL_KIB": "64", "ROCE_OFI_SMALL_REPLY_KIB": "64",
+                       "ROCEPOOL_MDT_ASYNC_DATA": "0"}, [])
 # ior-hard-write: the frames of small pieces replied to before their commit
 # (durable at the rank's fsync / close: IOR runs ior-hard with -e), and
 # several of a flush's frames in flight per OST
 CONFIGS["asyncb"] = ("untyped + ior-hard's batched pieces durable at fsync / close, not frame by frame "
                      "(ROCEPOOL_OST_ASYNC=1 with ROCEPOOL_WRITE_BATCH_KIB)",
                      dict(CONFIGS["untyped"][1], ROCEPOOL_OST_ASYNC="1"), [])
+# mdtest-hard-write: a small file created with its bytes acknowledged before
+# its commit, the client keeping the request for a replay (durable at fsync /
+# sync / exit and within the client's half-second barrier) -- IO500's
+# defaults today
+CONFIGS["mdad"] = ("asyncb + small files with their bytes replied to before their commit, kept by the clients for a "
+                   "replay (ROCEPOOL_MDT_ASYNC_DATA=1): today's IO500 defaults",
+                   dict(CONFIGS["asyncb"][1], ROCEPOOL_MDT_ASYNC_DATA="1"), [])
 CONFIGS["asyncl"] = ("asyncb + 4 frames in flight per OST (ROCEPOOL_WRITE_BATCH_LANES=4)",
                      dict(CONFIGS["asyncb"][1], ROCEPOOL_WRITE_BATCH_LANES="4"), [])
 # the servers' handler threads: requests whose payload was pulled (stripe
@@ -871,13 +880,13 @@ CONFIGS["hpoola"] = ("hpool + asyncb (pieces durable at fsync / close)",
 # MDTs account for ~25. The ranks' own counters (client_wait in the report)
 # say where the rest is; these say what the spin is worth.
 for _us in (50, 200):
-    CONFIGS[f"spin{_us}"] = (f"asyncb + every thread busy-polls {_us} us before sleeping (ROCE_POLL_SPIN_US={_us} "
+    CONFIGS[f"spin{_us}"] = (f"mdad + every thread busy-polls {_us} us before sleeping (ROCE_POLL_SPIN_US={_us} "
                              f"on every host)",
-                             dict(CONFIGS["asyncb"][1], ROCE_POLL_SPIN_US=str(_us), ROCEPOOL_FORCE_ENV="ROCE_POLL_SPIN_US"),
+                             dict(CONFIGS["mdad"][1], ROCE_POLL_SPIN_US=str(_us), ROCEPOOL_FORCE_ENV="ROCE_POLL_SPIN_US"),
                              [])
 # stat-ahead off: every lookup its own request, as before it (rocepool_fs.c sa_miss)
-CONFIGS["nosa"] = ("asyncb without stat-ahead (ROCEPOOL_STATAHEAD_MAX=0): one request per lookup",
-                   dict(CONFIGS["asyncb"][1], ROCEPOOL_STATAHEAD_MAX="0"), [])
+CONFIGS["nosa"] = ("mdad without stat-ahead (ROCEPOOL_STATAHEAD_MAX=0): one request per lookup",
+                   dict(CONFIGS["mdad"][1], ROCEPOOL_STATAHEAD_MAX="0"), [])
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):
