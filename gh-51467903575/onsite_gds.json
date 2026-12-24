@@ -1,0 +1,109 @@
+{
+  "when": "2026-12-24 00:00:06",
+  "inventory": {
+    "gpus": [
+      {
+        "index": 0,
+        "name": "NVIDIA L40S",
+        "bdf": "0000:36:00.0",
+        "mem_mib": 46068,
+        "numa": 0
+      }
+    ],
+    "driver": "620.70.10",
+    "open_kernel_modules": true,
+    "peermem": false,
+    "dmabuf": true,
+    "nics": {
+      "rdmap47s0": {
+        "bdf": "0000:2f:00.0",
+        "numa": 0,
+        "gpus": {
+          "0": "NODE"
+        }
+      }
+    },
+    "notes": []
+  },
+  "emulated": false,
+  "bench": {
+    "topology": "real RoCE: 172.31.10.196 (this host) <-> 172.31.9.124 (root@172.31.9.124)",
+    "file_mib": 1024,
+    "iters": 3,
+    "osts": 4,
+    "results": [
+      {
+        "case": "direct",
+        "gpus": [
+          0
+        ],
+        "per_gpu": [
+          {
+            "bytes": 3221225472,
+            "seconds": 1.276003,
+            "gbps": 2.524,
+            "direct_bytes": 0,
+            "bounced_bytes": 3221225472,
+            "posix_bytes": 0,
+            "runtime": "cuda",
+            "why": "device memory not registered with the NIC: device memory needs ROCE_OFI_HMEM=1 (a provider with FI_HMEM)"
+          }
+        ],
+        "env": {},
+        "why_not_direct": "device memory not registered with the NIC: device memory needs ROCE_OFI_HMEM=1 (a provider with FI_HMEM)",
+        "gbps": 1.571,
+        "direct_bytes": 0,
+        "bounced_bytes": 3221225472
+      },
+      {
+        "case": "bounced",
+        "gpus": [
+          0
+        ],
+        "per_gpu": [
+          {
+            "bytes": 3221225472,
+            "seconds": 1.55488,
+            "gbps": 2.072,
+            "direct_bytes": 0,
+            "bounced_bytes": 3221225472,
+            "posix_bytes": 0,
+            "runtime": "cuda",
+            "why": "device memory not registered with the NIC: ROCEPOOL_GDS_BOUNCE is set"
+          }
+        ],
+        "env": {
+          "ROCEPOOL_GDS_BOUNCE": "1"
+        },
+        "why_not_direct": "device memory not registered with the NIC: ROCEPOOL_GDS_BOUNCE is set",
+        "gbps": 1.428,
+        "direct_bytes": 0,
+        "bounced_bytes": 3221225472
+      },
+      {
+        "case": "direct_hmem",
+        "gpus": [
+          0
+        ],
+        "per_gpu": [
+          {}
+        ],
+        "env": {
+          "ROCE_OFI_HMEM": "1"
+        },
+        "why_not_direct": "",
+        "gbps": 0.0,
+        "direct_bytes": 0,
+        "bounced_bytes": 0,
+        "error": "ofi: provider efa fabric efa domain rdmap47s0-rdm rail 0\nofi: provider efa fabric efa domain rdmap47s0-rdm rail 0\nrocepool: 172.31.10.196:19951 request not delivered, sent again on a new connection: memory key 6918201245911502798 does not fit 32 bits\nrocepool: 172.31.10.196:19953 request not delivered, sent again on a new connection: memory key 1826609592381503489 does not fit 32 bits\nrocepool: 172.31.10.196:19953 request not delivered, sent again on a new connection: memory key 7564753195126109966 does not fit 32 bits\nrocepool: 172.31.10.196:19953 request not delivered, sent again on a new connection: memory key 8210224890168419413 does not fit 32 bits\nrocepool: 172.31.9.124:19952 request not delivered, sent again on a new connection: memory key 8882408971223265321 does not fit 32 bits\nrocepool: 172.31.9.124:19952 request not delivered, sent again on a new connection: memory key 2122358208450036892 does not fit 32 bits\nrocepool: connect 172.31.10.196:19953: connect 172.31.10.196:19953: Cannot assign requested address\nrocepool: connect 172.31.10.196:19953: connect 172.31.10.196:19953: Cannot assign requested address\nrocepool: connect 172.31.10.196:19953: connect 172.31.10.196:19953: Cannot assign requested address\nrocepool: connect 172.31.10.196:19953: connect 172.31.10.196:19953: Cannot assign requested address\nrocepool: connect 172.31.10.196:19953: connect 172.31.10.196:19953: Cannot assign requested address\nrocepool: connect 172.31.10.196:19953: connect 172.31.10.196:19953: Cannot assign requested address\nrocepool: connect 172.31.10.196:19951: connect 172.31.10.196:19951\n[...]\n10.196:19951: Cannot assign requested address\nrocepool: connect 172.31.9.124:19952: connect 172.31.9.124:19952: Cannot assign requested address\nrocepool: connect 172.31.9.124:19952: connect 172.31.9.124:19952: Cannot assign requested address\nrocepool: connect 172.31.9.124:19952: connect 172.31.9.124:19952: Cannot assign requested address\nrocepool: connect 172.31.9.124:19954: connect 172.31.9.124:19954: Cannot assign requested address\nrocepool: connect 172.31.9.124:19954: connect 172.31.9.124:19954: Cannot assign requested address\nrocepool: connect 172.31.9.124:19952: connect 172.31.9.124:19952: Cannot assign requested address\nFAIL /root/rocepool/tests/fakes/gds_probe.c:256 r == (ssize_t)len\n"
+      }
+    ],
+    "provider_hmem": {
+      "cmd": "fi_info -p efa -t FI_EP_RDM -c FI_HMEM",
+      "rc": 0,
+      "output": "provider: efa\n    fabric: efa\n    domain: rdmap47s0-rdm\n    version: 207.0\n    type: FI_EP_RDM\n    protocol: FI_PROTO_EFA\n"
+    }
+  },
+  "status": "WARN",
+  "summary": "1 GPU(s) (NVIDIA L40S); dma-buf yes, peermem no; direct 1.571 GB/s, via host memory 1.428 GB/s; not direct: device memory not registered with the NIC: device memory needs ROCE_OFI_HMEM=1 (a provider with FI_HMEM); with FI_HMEM (ROCE_OFI_HMEM=1) not direct: ofi: provider efa fabric efa domain rdmap47s0-rdm rail 0\nofi: provider efa fabric efa domain rdmap47s0-rdm rail 0\nrocepool: 172.31.10.196:19951 request not delivered, sent again on a new connection: memory key 6918201245911502798 does not fit 32 bits\nrocepool: 172.31.10.196:19953 request not delivered, sent again on a new connection: memory key 1826609592381503489 does not fit 32 bits\nrocepool: 17"
+}
