@@ -2,7 +2,8 @@
 # tests/tpch_sf1_correctness/aws/tpch-sf100-aws.yml). It lives here because this repository holds
 # the AWS credentials (secrets AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY of the IAM user rocepool-ci).
 #
-# mode=survey  free and read-only: identity, quota, running instances, instance type, prices, AMI.
+# mode=survey  free and read-only: identity, quota, running instances, instance type, prices, AMI, and a
+#              dry run of the launch (on-demand and spot): whether this user may launch them.
 # mode=run     launches `nodes` instances (1 or 2; on-demand, or spot with market=spot) in one placement group, runs
 #              tests/tpch_sf1_correctness/aws/run_scale.sh of RapidsSE-RoCE on the first one (it
 #              drives the second by ssh), writes the status to the branch tpch-sf100-status of
@@ -82,6 +83,14 @@ jobs:
             --start-time "$(date -u -d '-1 hour' +%Y-%m-%dT%H:%M:%S)" --query 'SpotPriceHistory[].[AvailabilityZone,SpotPrice]' --output text | sort -u
           echo "== Ubuntu 24.04 AMI"
           aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text
+          # A dry run launches nothing and costs nothing: DryRunOperation = allowed, UnauthorizedOperation = not.
+          # (2026-12-24: market=spot was refused for this user and the run fell back to on-demand at 2.5 times the price.)
+          AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id --query Parameter.Value --output text)
+          for M in on-demand spot; do
+            O=; [ $M = spot ] && O="--instance-market-options MarketType=spot,SpotOptions={SpotInstanceType=one-time,InstanceInterruptionBehavior=terminate}"
+            R=$(aws ec2 run-instances --dry-run --count "$NODES" --image-id "$AMI" --instance-type "$ITYPE" $O 2>&1 | tr '\n' ' ')
+            case "$R" in *DryRunOperation*) echo "== may launch $M: yes";; *) echo "== may launch $M: NO -- $(echo "$R" | cut -c1-300)";; esac
+          done
           echo "== default VPC and its subnets"
           aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[].VpcId' --output text
           aws ec2 describe-subnets --filters Name=default-for-az,Values=true --query 'Subnets[].[AvailabilityZone,SubnetId]' --output text
@@ -122,8 +131,16 @@ jobs:
           }
           IDS=
           if [ "${{ github.event.inputs.market }}" = spot ]; then
-            IDS=$(launch --instance-market-options 'MarketType=spot,SpotOptions={SpotInstanceType=one-time,InstanceInterruptionBehavior=terminate}') \
-              && echo "market: spot" || { IDS=; echo "no spot capacity: on-demand"; }
+            # on-demand only when AWS has no spot capacity; a refusal for any other reason (no permission,
+            # a quota) ends the run before anything is launched: it would cost 2.5 times what was asked for
+            if IDS=$(launch --instance-market-options 'MarketType=spot,SpotOptions={SpotInstanceType=one-time,InstanceInterruptionBehavior=terminate}' 2> spot.err); then
+              echo "market: spot"
+            else
+              IDS=; cat spot.err
+              grep -q "InsufficientInstanceCapacity\|SpotMaxPriceTooLow\|Unsupported" spot.err \
+                && echo "no spot capacity: on-demand" \
+                || { echo "spot refused for another reason than capacity: nothing launched"; exit 1; }
+            fi
           fi
           [ -n "$IDS" ] || IDS=$(launch)
           [ -n "$IDS" ] || { echo "launch failed"; exit 1; }
