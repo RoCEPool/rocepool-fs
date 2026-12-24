@@ -875,6 +875,9 @@ for _us in (50, 200):
                              f"on every host)",
                              dict(CONFIGS["asyncb"][1], ROCE_POLL_SPIN_US=str(_us), ROCEPOOL_FORCE_ENV="ROCE_POLL_SPIN_US"),
                              [])
+# stat-ahead off: every lookup its own request, as before it (rocepool_fs.c sa_miss)
+CONFIGS["nosa"] = ("asyncb without stat-ahead (ROCEPOOL_STATAHEAD_MAX=0): one request per lookup",
+                   dict(CONFIGS["asyncb"][1], ROCEPOOL_STATAHEAD_MAX="0"), [])
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):

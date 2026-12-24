@@ -1291,6 +1291,161 @@ static void choose_layout(const char *path, attr_t *lay) {
 }
 
 /* ---------------------------------------------------------------- namespace */
+/* ------------------------------------------------------------ stat-ahead
+ * A thread that asks for the attributes of names ending in consecutive
+ * numbers -- data.17, data.18, data.19: a job walking its own output, an
+ * image set, mdtest's file.mdtest.3.<i> -- will ask for the next ones. From
+ * the third in a row the lookups for the following names go out together,
+ * one batch (MDT op 16 of lookups) to each MDT that holds some of them, and
+ * the answers wait in the attribute cache exactly as a lookup's own does
+ * (ROCEPOOL_ATTR_TTL; no attribute cache, no stat-ahead). The window starts
+ * at 16 names and doubles to ROCEPOOL_STATAHEAD_MAX (256; 0 = off) while
+ * the names it guessed exist; a batch that found none of them ends it.
+ *
+ * 2 x hpc6id.32xlarge: a lookup is ~85 us for a rank and 2.2 us of handler
+ * on its MDT, and mdtest's two stat phases are one lookup per file. */
+#define SA_START 16
+#define MDT_BATCH_NAMES 1024   /* the MDT's limit on one batch (MDT_BATCH_MAX) */
+static int g_sa_max = -1;                    /* names per window; 0 = off */
+static _Atomic int g_sa_unsupported;         /* an MDT that does not take lookups in a batch */
+static atomic_ullong g_sa_batches, g_sa_names, g_sa_found;
+static __thread struct {
+    char prefix[4096];     /* the path up to the trailing number */
+    size_t plen;
+    uint64_t last, end;    /* the last number missed; the last one fetched ahead */
+    int run, window;
+} tl_sa;
+
+void rp_statahead_stats(uint64_t *batches, uint64_t *names, uint64_t *found) {
+    *batches = atomic_load(&g_sa_batches);
+    *names = atomic_load(&g_sa_names);
+    *found = atomic_load(&g_sa_found);
+}
+
+/* path = prefix + decimal number (no leading zeros): 1 and the split */
+static int sa_split(const char *path, size_t *plen, uint64_t *num) {
+    size_t n = strlen(path), i = n;
+    while (i > 0 && path[i - 1] >= '0' && path[i - 1] <= '9') i--;
+    if (i == n || n - i > 18 || i == 0 || n >= 4000) return 0;
+    if (path[i] == '0' && n - i > 1) return 0;
+    *plen = i;
+    *num = strtoull(path + i, NULL, 10);
+    return 1;
+}
+
+/* the lookups of prefix<first> .. prefix<first+count-1>, batched per MDT;
+ * what exists goes into the attribute cache. Returns the first one's own
+ * result (0 / -ENOENT / an error) in *rc0 and a; -1 when nothing was sent
+ * (the caller looks the one name up itself). *found: how many of the others exist. */
+static int sa_fetch(const char *prefix, size_t plen, uint64_t first, int count, attr_t *a, int *rc0, int *found) {
+    char path[4128];
+    memcpy(path, prefix, plen);
+    int *mi = xmalloc((size_t)count * sizeof(int));
+    for (int i = 0; i < count; i++) {
+        snprintf(path + plen, sizeof(path) - plen, "%llu", (unsigned long long)(first + (uint64_t)i));
+        mi[i] = (int)(mdt_for(path) - g_mdts);
+    }
+    *found = 0;
+    *rc0 = -EIO;
+    int sent = 0;
+    size_t cap = (size_t)count * (plen + 32) + 16;
+    uint8_t *req = xmalloc(cap);
+    for (int pass = 0; pass < cfg.nmdt; pass++) {
+        int m = (mi[0] + pass) % cfg.nmdt;   /* the asked name's MDT first */
+        size_t o = 5;
+        uint32_t cnt = 0;
+        for (int i = 0; i < count; i++) {
+            if (mi[i] != m) continue;
+            int kl = snprintf(path + plen, sizeof(path) - plen, "%llu", (unsigned long long)(first + (uint64_t)i)) + (int)plen;
+            uint32_t k32 = (uint32_t)kl, v32 = 1;
+            memcpy(req + o, &k32, 4);
+            memcpy(req + o + 4, &v32, 4);
+            memcpy(req + o + 8, path, (size_t)kl);
+            req[o + 8 + kl] = 1;   /* lookup */
+            o += 8 + (size_t)kl + 1;
+            cnt++;
+        }
+        if (!cnt) continue;
+        req[0] = 16;
+        memcpy(req + 1, &cnt, 4);
+        resp_t r;
+        int rc = mdt_rpc(&g_mdts[m], "", req, o, NULL, 0, &r);
+        if (rc || r.op != OP_MDT_OK) {
+            if (!rc) resp_free(&r);
+            if (pass == 0) { free(req); free(mi); return -1; }
+            continue;   /* the others' answers stay; these names are looked up one by one */
+        }
+        sent = 1;
+        atomic_fetch_add(&g_sa_batches, 1);
+        atomic_fetch_add(&g_sa_names, cnt);
+        size_t q = 0;
+        for (int i = 0; i < count && q + 5 <= r.vlen; i++) {
+            if (mi[i] != m) continue;
+            uint8_t st = r.val[q];
+            uint32_t len;
+            memcpy(&len, r.val + q + 1, 4);
+            if (len > r.vlen - q - 5) break;
+            const uint8_t *b = r.val + q + 5;
+            q += 5 + len;
+            attr_t e;
+            if (st == 0 && decode_entry(b, len, &e)) {
+                snprintf(path + plen, sizeof(path) - plen, "%llu", (unsigned long long)(first + (uint64_t)i));
+                if (i == 0) { *a = e; *rc0 = 0; }
+                else { ac_put(path, &e); (*found)++; }
+            } else if (st == 1 && len >= 14 && !memcmp(b, "UNSUPPORTED_OP", 14)) {
+                atomic_store(&g_sa_unsupported, 1);   /* an older MDT: never again */
+                resp_free(&r);
+                free(req);
+                free(mi);
+                return -1;
+            } else if (i == 0) {
+                *rc0 = st == 1 ? mdt_errno((const char *)b) : -EIO;
+            }
+        }
+        resp_free(&r);
+    }
+    free(req);
+    free(mi);
+    atomic_fetch_add(&g_sa_found, (unsigned long long)*found);
+    return sent ? 0 : -1;
+}
+
+/* a cache miss for path: 1 when stat-ahead answered it (*rc and a set) */
+static int sa_miss(const char *path, attr_t *a, int *rc) {
+    if (g_sa_max < 0) {
+        const char *v = getenv("ROCEPOOL_STATAHEAD_MAX");
+        int n = v && *v ? atoi(v) : 256;
+        g_sa_max = n < 0 ? 0 : n > MDT_BATCH_NAMES ? MDT_BATCH_NAMES : n;
+    }
+    if (!g_sa_max || cfg.attr_ttl <= 0 || atomic_load(&g_sa_unsupported)) return 0;
+    size_t plen;
+    uint64_t num;
+    if (!sa_split(path, &plen, &num)) { tl_sa.run = 0; return 0; }
+    int same = tl_sa.run && plen == tl_sa.plen && !memcmp(path, tl_sa.prefix, plen);
+    /* the next one, or one inside the window fetched ahead (it did not
+     * exist then, or the cache was emptied since) */
+    if (same && num > tl_sa.last && num <= (tl_sa.end > tl_sa.last ? tl_sa.end : tl_sa.last) + 1) {
+        tl_sa.run++;
+    } else {
+        memcpy(tl_sa.prefix, path, plen);
+        tl_sa.plen = plen;
+        tl_sa.run = 1;
+        tl_sa.window = SA_START;
+        tl_sa.end = 0;
+    }
+    tl_sa.last = num;
+    if (tl_sa.run < 3) return 0;
+    int w = tl_sa.window > g_sa_max ? g_sa_max : tl_sa.window;
+    if (w < 2) return 0;
+    int found = 0;
+    dc_flush_all();
+    if (sa_fetch(tl_sa.prefix, plen, num, w, a, rc, &found)) return 0;
+    tl_sa.end = num + (uint64_t)w - 1;
+    if (found == 0) tl_sa.run = 0;                      /* nothing ahead: the end of the series */
+    else if (found >= w - 1 && tl_sa.window < g_sa_max) tl_sa.window *= 2;
+    return 1;
+}
+
 int fs_getattr(const char *path, attr_t *a) {
     if (!*path) {
         memset(a, 0, sizeof(*a));
@@ -1299,7 +1454,8 @@ int fs_getattr(const char *path, attr_t *a) {
     }
     int neg = 0;
     if (ac_get(path, a, &neg)) return neg ? -ENOENT : 0;
-    int rc = mdt_lookup(path, a);
+    int rc;
+    if (!sa_miss(path, a, &rc)) rc = mdt_lookup(path, a);
     if (rc == 0) ac_put(path, a);
     else if (rc == -ENOENT) ac_put(path, NULL);
     return rc;
