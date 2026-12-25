@@ -900,7 +900,26 @@ CONFIGS["nosa"] = ("mdad without stat-ahead (ROCEPOOL_STATAHEAD_MAX=0): one requ
 CONFIGS["nodisk"] = ("MEASUREMENT ONLY, not a valid result: mdad with the OSTs' objects in RAM and no logs "
                      "(--ost-tier none, ROCEPOOL_DURABLE=0): the IOR phases without any drive",
                      dict(CONFIGS["mdad"][1], ROCEPOOL_DURABLE="0"), ["--ost-tier", "none"])
-CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules"}
+# Measurement only: the OSTs' tiers on tmpfs, answering as slowly as N drives
+# of hpc6id's speed would (ost_tier.c ROCEPOOL_TEST_TIER_DISKS). Per drive
+# what the host's 4 gave IO500 (gh-50615975314, per host: ior-easy-write 4.55,
+# ior-easy-read 8.9 GiB/s), each OST (2 per host) half of it. vdisk4 is the
+# check of the model: it must read like mdad, whose drives are real; 12 and 24
+# say whether servers, network and clients keep up with more of them. A
+# server has 8 threads for its endpoints: with 24 drives those may be what
+# waits (locally, 32 slow drives: 8 at a time wrote 0.22 GiB/s, unbounded
+# 0.41), hence vdisk24h. Logs stay on the real drives.
+VDISK = "582:1150"
+_VDISK_ARGS = ["--ost-tier", "file:/dev/shm/rocepool_vd_{n}.tier:160", "--ost-ram-cache-mib", "4096"]
+for _n, _h in ((4, 0), (12, 0), (24, 0), (24, 32)):
+    CONFIGS[f"vdisk{_n}" + ("h" if _h else "")] = (
+        f"MEASUREMENT ONLY, not a valid result: mdad on {_n} virtual drives per host (RAM, held to the speed of hpc6id's "
+        f"NVMe)" + (f" + {_h} handler threads per server" if _h else "") + ": the IOR phases",
+        dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR="/nvmedata",
+             **({"ROCE_OFI_HANDLER_THREADS": str(_h)} if _h else {})), _VDISK_ARGS)
+CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
+                       **{n: "data on virtual drives in RAM: not valid under IO500's rules"
+                          for n in CONFIGS if n.startswith("vdisk")}}
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):
@@ -918,7 +937,7 @@ CONFIG_PHASE_SETS = {
     "ior": ("ior-easy-write", "ior-hard-write", "ior-easy-read", "ior-hard-read"),
 }
 # configurations that always run only these phases, whatever the run's "@"
-CONFIG_ONLY = {"nodisk": CONFIG_PHASE_SETS["ior"]}
+CONFIG_ONLY = {n: CONFIG_PHASE_SETS["ior"] for n in CONFIG_MEASURE_ONLY}
 
 
 def config_phases(name: str, only: list[str] | None) -> list[str] | None:

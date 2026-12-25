@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifdef ROCEPOOL_SPDK
@@ -171,6 +172,7 @@ uint64_t ost_tier_capacity(const ost_tier_t *t) { return t->capacity; }
 uint64_t ost_tier_used(const ost_tier_t *t) { return t->used; }
 
 /* ------------------------------------------------------------ file backend */
+static void vd_init(int fd);
 static int file_open(ost_tier_t *t, const char *spec, char *err, size_t err_len) {
     char path[4096];
     uint64_t size_gib = 16;
@@ -207,10 +209,12 @@ static int file_open(ost_tier_t *t, const char *spec, char *err, size_t err_len)
          * first write to a region allocate, under the file system's inode
          * lock -- on site an xfs-on-LVM tier took 50-100 ms per 1 MiB write,
          * seconds at the tail. No room or no support: stays sparse. */
-        if (fallocate(t->fd, 0, 0, (off_t)t->capacity))
+        if (!getenv("ROCEPOOL_TEST_TIER_DISKS") &&  /* on tmpfs that would take the RAM, and minutes to clear it */
+            fallocate(t->fd, 0, 0, (off_t)t->capacity))
             fprintf(stderr, "rocepool OST: tier %s: blocks not preallocated (%s): first writes allocate\n", path,
                     strerror(errno));
     }
+    vd_init(t->fd);
     t->capacity &= ~(uint64_t)(ZONE_BYTES - 1);
     /* a second descriptor for direct transfers; tmpfs and some file
      * systems refuse O_DIRECT: then everything goes buffered */
@@ -219,7 +223,84 @@ static int file_open(ost_tier_t *t, const char *spec, char *err, size_t err_len)
     return 0;
 }
 
-static int xpwrite(int fd, const void *buf, size_t len, uint64_t off) {
+/* ---- virtual drives (measurement only) ----
+ * ROCEPOOL_TEST_TIER_DISKS="N:WRITE_MIB_S:READ_MIB_S": the file tier (put it
+ * on tmpfs) answers as slowly as N drives of that speed in a RAID 0 of 512
+ * KiB chunks would: each has one queue, a transfer waits for the drives its
+ * chunks are on, then sleeps until the last is done. More drives than the
+ * host has can so be put under the real servers, network and clients, to see
+ * where the software stops following them. Speeds are this process's share:
+ * two OSTs on the same drives get half each. */
+#define VD_MAX 256
+#define VD_CHUNK (512u << 10)
+static struct {
+    int n;
+    double ns_per_byte[2];           /* read, write */
+    pthread_mutex_t lk;
+    uint64_t free_at[VD_MAX];        /* CLOCK_MONOTONIC ns */
+} g_vd = {.lk = PTHREAD_MUTEX_INITIALIZER};
+/* pages left dirty by buffered writes to fd, for vd_dirty below */
+typedef struct { uint64_t a, b; } vd_range;
+static struct { pthread_mutex_t lk; vd_range *r; size_t n, cap; int fd; } g_vdirty = {.lk = PTHREAD_MUTEX_INITIALIZER, .fd = -1};
+static const uint64_t VD_LATENCY_NS[2] = {80000, 20000};
+
+static void vd_init(int fd) {
+    const char *e = getenv("ROCEPOOL_TEST_TIER_DISKS");
+    int n = 0;
+    double w = 0, r = 0;
+    if (!e || !*e) return;
+    if (sscanf(e, "%d:%lf:%lf", &n, &w, &r) != 3 || n < 1 || n > VD_MAX || w <= 0 || r <= 0) {
+        fprintf(stderr, "rocepool OST: ROCEPOOL_TEST_TIER_DISKS=%s is not N:WRITE_MIB_S:READ_MIB_S: ignored\n", e);
+        return;
+    }
+    g_vd.ns_per_byte[0] = 1e9 / (r * 1048576.0);
+    g_vd.ns_per_byte[1] = 1e9 / (w * 1048576.0);
+    g_vd.n = n;
+    g_vdirty.fd = fd;
+    fprintf(stderr, "rocepool OST: MEASUREMENT ONLY: %d virtual drives of %.0f MiB/s write, %.0f MiB/s read\n", n, w, r);
+}
+
+/* Buffered writes cost nothing until the log's fdatasync of the tier: then
+ * the pages they left dirty, each once, go to all their drives together. */
+
+static void vd_dirty(uint64_t off, size_t len) {
+    vd_range x = {off & ~(uint64_t)4095, (off + len + 4095) & ~(uint64_t)4095};
+    pthread_mutex_lock(&g_vdirty.lk);
+    if (g_vdirty.n == g_vdirty.cap) {
+        size_t c = g_vdirty.cap ? 2 * g_vdirty.cap : 1024;
+        vd_range *r = realloc(g_vdirty.r, c * sizeof(*r));
+        if (r) { g_vdirty.r = r; g_vdirty.cap = c; }
+    }
+    if (g_vdirty.n < g_vdirty.cap) g_vdirty.r[g_vdirty.n++] = x;
+    pthread_mutex_unlock(&g_vdirty.lk);
+}
+
+/* books [off, off + len) on its drives; when it is done */
+static uint64_t vd_book(int wr, uint64_t off, size_t len) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    uint64_t now = (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec, end = now;
+    pthread_mutex_lock(&g_vd.lk);
+    while (len) {
+        size_t m = VD_CHUNK - (size_t)(off % VD_CHUNK);
+        if (m > len) m = len;
+        uint64_t *f = &g_vd.free_at[(off / VD_CHUNK) % (uint64_t)g_vd.n];
+        if (*f < now) *f = now;
+        *f += (uint64_t)((double)m * g_vd.ns_per_byte[wr]);
+        if (*f > end) end = *f;
+        off += m;
+        len -= m;
+    }
+    pthread_mutex_unlock(&g_vd.lk);
+    return end + VD_LATENCY_NS[wr];
+}
+
+static void vd_wait(uint64_t until) {
+    struct timespec ts = {(time_t)(until / 1000000000u), (long)(until % 1000000000u)};
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, NULL) == EINTR) {}
+}
+
+static int xpwrite1(int fd, const void *buf, size_t len, uint64_t off) {
     const uint8_t *p = buf;
     while (len) {
         ssize_t w = pwrite(fd, p, len, (off_t)off);
@@ -229,7 +310,7 @@ static int xpwrite(int fd, const void *buf, size_t len, uint64_t off) {
     }
     return 0;
 }
-static int xpread(int fd, void *buf, size_t len, uint64_t off) {
+static int xpread1(int fd, void *buf, size_t len, uint64_t off) {
     uint8_t *p = buf;
     while (len) {
         ssize_t r = pread(fd, p, len, (off_t)off);
@@ -238,6 +319,51 @@ static int xpread(int fd, void *buf, size_t len, uint64_t off) {
         p += r; len -= (size_t)r; off += (uint64_t)r;
     }
     return 0;
+}
+
+static int xpwrite(int fd, const void *buf, size_t len, uint64_t off) {
+    if (!g_vd.n) return xpwrite1(fd, buf, len, off);
+    if (fd == g_vdirty.fd) {
+        int e = xpwrite1(fd, buf, len, off);
+        vd_dirty(off, len);
+        return e;
+    }
+    uint64_t t = vd_book(1, off, len);
+    int rc = xpwrite1(fd, buf, len, off);
+    vd_wait(t);
+    return rc;
+}
+static int cmp_range(const void *a, const void *b) {
+    const vd_range *x = a, *y = b;
+    return (x->a > y->a) - (x->a < y->a);
+}
+void ost_tier_test_synced(int fd);
+void ost_tier_test_synced(int fd) {  /* wal.c, after its fdatasync of fd */
+    if (!g_vd.n || fd != g_vdirty.fd) return;
+    pthread_mutex_lock(&g_vdirty.lk);
+    vd_range *r = g_vdirty.r;
+    size_t n = g_vdirty.n;
+    g_vdirty.r = NULL;
+    g_vdirty.n = g_vdirty.cap = 0;
+    pthread_mutex_unlock(&g_vdirty.lk);
+    qsort(r, n, sizeof(*r), cmp_range);
+    uint64_t until = 0;
+    for (size_t i = 0; i < n;) {
+        uint64_t a = r[i].a, b = r[i].b;
+        for (i++; i < n && r[i].a <= b; i++) if (r[i].b > b) b = r[i].b;
+        uint64_t t = vd_book(1, a, (size_t)(b - a));
+        if (t > until) until = t;
+    }
+    free(r);
+    if (until) vd_wait(until);
+}
+
+static int xpread(int fd, void *buf, size_t len, uint64_t off) {
+    if (!g_vd.n) return xpread1(fd, buf, len, off);
+    uint64_t t = vd_book(0, off, len);
+    int rc = xpread1(fd, buf, len, off);
+    vd_wait(t);
+    return rc;
 }
 
 /* ------------------------------------------------------------ SPDK backend */
