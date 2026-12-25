@@ -2413,8 +2413,9 @@ int fs_read_direct(const char *path, const attr_t *a, uint64_t off, size_t len, 
  * pieces are read from the OSTs after the open, a write or truncate through
  * this fd (or any on this client) drops them, and a broken pattern ends it. */
 #define RA_SLOTS 64
-int g_stride_ra = 16;  /* env ROCEPOOL_STRIDE_RA: pieces read ahead, 0 = off */
-static atomic_ullong g_ra_issued, g_ra_hits, g_ra_wasted;
+int g_stride_ra = -1;  /* env ROCEPOOL_STRIDE_RA: pieces read ahead, 0 = off; default 64 in batches, 16 one by one */
+int g_stride_ra_batch = 1;  /* env ROCEPOOL_STRIDE_RA_BATCH=0: one request per piece, as before */
+static atomic_ullong g_ra_issued, g_ra_hits, g_ra_wasted, g_ra_batches;
 
 typedef struct stride_ra stride_ra_t;
 typedef struct {
@@ -2425,6 +2426,7 @@ typedef struct {
     size_t len, cap;
     uint8_t *buf;
     int busy, done, rc;
+    int parts;             /* stripes of it still being read */
     unsigned gen;
 } ra_slot_t;
 
@@ -2462,6 +2464,101 @@ static void ra_task(void *arg) {
     pthread_mutex_unlock(&ra->lk);
 }
 
+/* What one OST holds of the pieces being read ahead, as one BATCH of
+ * READ_ATs. One request per piece cost a pool thread's wake-up, a request
+ * and a reply for 47 KB -- on a node whose ranks keep every core busy that
+ * was more than the waiting it saved. */
+typedef struct { ra_slot_t *s; uint64_t idx, lo; uint32_t len; uint8_t *dst; } ra_part_t;
+typedef struct { stride_ra_t *ra; int ost, n, cap; ra_part_t *p; } ra_batch_t;
+
+static void ra_batch_task(void *arg) {
+    ra_batch_t *t = arg;
+    stride_ra_t *ra = t->ra;
+    char key[4200];
+    rp_batch_t b;
+    rp_batch_init(&b);
+    for (int i = 0; i < t->n; i++) {
+        uint8_t v[12];
+        memcpy(v, &t->p[i].lo, 8);
+        memcpy(v + 8, &t->p[i].len, 4);
+        stripe_key(key, sizeof(key), t->p[i].s->path, t->p[i].idx);
+        rp_batch_add(&b, RP_READ_AT, key, v, 12, NULL, 0);
+    }
+    rp_resp_t r;
+    int rc = rp_batch_send(&g_osts[t->ost], &b, &r);
+    rp_batch_free(&b);
+    size_t pos = 0;
+    int bad[RA_SLOTS] = {0};       /* per slot: an error to report with it */
+    atomic_fetch_add(&g_ra_batches, 1);
+    for (int i = 0; i < t->n; i++) {
+        ra_part_t *q = &t->p[i];
+        uint8_t op = 0;
+        const uint8_t *val = NULL;
+        uint32_t vlen = 0;
+        char code[64] = "";
+        size_t got = 0;
+        int e = rc ? rc : rp_batch_next(&r, &pos, &op, &val, &vlen, code, sizeof(code)) ? -EIO : 0;
+        if (!e && op == RP_READ_AT_OK && vlen >= 8) {
+            got = vlen - 8 < q->len ? vlen - 8 : q->len;
+            memcpy(q->dst, val + 8, got);
+        } else if (!e && strcmp(code, "NOT_FOUND")) {  /* absent: a hole */
+            e = -EIO;
+        }
+        if (got < q->len) memset(q->dst + got, 0, q->len - got);
+        if (e) bad[q->s - ra->s] = e;
+    }
+    if (!rc) rp_resp_free(&r);
+    pthread_mutex_lock(&ra->lk);
+    for (int i = 0; i < t->n; i++) {
+        ra_slot_t *s = t->p[i].s;
+        if (bad[s - ra->s]) s->rc = bad[s - ra->s];  /* its reader reads it again by itself */
+        if (--s->parts == 0) s->done = 1;
+    }
+    ra->inflight--;
+    pthread_cond_broadcast(&ra->cv);
+    pthread_mutex_unlock(&ra->lk);
+    free(t->p);
+    free(t);
+}
+
+/* caller holds ra->lk: the n pieces claimed, one batch per OST */
+static void ra_submit(stride_ra_t *ra, ra_slot_t **want, int n) {
+    ra_batch_t **per = calloc((size_t)cfg.nost, sizeof(*per));
+    if (!per) {
+        for (int k = 0; k < n; k++) want[k]->busy = 0;
+        return;
+    }
+    for (int k = 0; k < n; k++) {
+        ra_slot_t *s = want[k];
+        uint64_t end = s->off + s->len;
+        s->parts = 0;
+        for (uint64_t idx = s->off / s->a.ss; idx <= (end - 1) / s->a.ss; idx++) {
+            uint64_t s0 = idx * s->a.ss, lo = s->off > s0 ? s->off : s0, hi = end < s0 + s->a.ss ? end : s0 + s->a.ss;
+            int o = ost_for_stripe(&s->a, idx);
+            ra_batch_t *t = per[o];
+            if (!t) {
+                t = per[o] = xmalloc(sizeof(*t));
+                *t = (ra_batch_t){.ra = ra, .ost = o, .cap = 8, .p = xmalloc(8 * sizeof(ra_part_t))};
+            }
+            if (t->n == t->cap) {
+                ra_part_t *p = xmalloc((size_t)t->cap * 2 * sizeof(*p));
+                memcpy(p, t->p, (size_t)t->n * sizeof(*p));
+                free(t->p);
+                t->p = p;
+                t->cap *= 2;
+            }
+            t->p[t->n++] = (ra_part_t){s, idx, lo - s0, (uint32_t)(hi - lo), s->buf + (lo - s->off)};
+            s->parts++;
+        }
+    }
+    for (int o = 0; o < cfg.nost; o++)
+        if (per[o]) {
+            ra->inflight++;
+            pool_submit(ra_batch_task, per[o]);
+        }
+    free(per);
+}
+
 /* every piece read so far is forgotten (a write, a truncate, a new pattern) */
 static void ra_drop(stride_ra_t *ra) {
     if (!ra) return;
@@ -2487,6 +2584,8 @@ static void ra_free(stride_ra_t *ra) {
     free(ra);
 }
 
+uint64_t rp_stride_ra_batches(void) { return atomic_load(&g_ra_batches); }
+
 void rp_stride_ra_stats(uint64_t *issued, uint64_t *hits, uint64_t *wasted) {
     *issued = atomic_load(&g_ra_issued);
     *hits = atomic_load(&g_ra_hits);
@@ -2506,6 +2605,8 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
     }
     stride_ra_t *ra = h->ra;
     int depth = g_stride_ra < RA_SLOTS ? g_stride_ra : RA_SLOTS;
+    /* one-sided reads have no request to share; else half a window at a time */
+    int batch = g_stride_ra_batch && !cfg.direct_read && depth >= 4;
     pthread_mutex_lock(&ra->lk);
     int64_t st = (int64_t)(off - ra->last_off);
     if (ra->last_len == len && st == ra->stride && st >= (int64_t)len) {
@@ -2533,6 +2634,9 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
                 s->busy = 0;
             }
         }
+        ra_slot_t *want[RA_SLOTS];
+        int nwant = 0;
+        if (batch && ra->next > from && (ra->next - off) / (uint64_t)ra->stride > (uint64_t)depth / 2) lim = 0;
         for (int i = 0; i < RA_SLOTS && ra->next <= lim && ra->next < a->size; i++) {
             ra_slot_t *s = &ra->s[i];
             if (s->busy) continue;
@@ -2551,11 +2655,13 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
             s->done = 0;
             s->rc = 0;
             s->gen = ra->gen;
-            ra->inflight++;
             ra->next += (uint64_t)ra->stride;
             atomic_fetch_add(&g_ra_issued, 1);
+            if (batch) { want[nwant++] = s; continue; }
+            ra->inflight++;
             pool_submit(ra_task, s);
         }
+        if (nwant) ra_submit(ra, want, nwant);
     }
     if (m) {
         while (!m->done) pthread_cond_wait(&ra->cv, &ra->lk);
@@ -3340,7 +3446,9 @@ int rpfs_init(void) {
     const char *dc = getenv("ROCEPOOL_DIRTY_CAP_MIB");
     if (dc && atol(dc) > 0) g_dirty_cap = (size_t)atol(dc) << 20;
     const char *sra = getenv("ROCEPOOL_STRIDE_RA");
-    if (sra && *sra) g_stride_ra = atoi(sra);
+    const char *srb = getenv("ROCEPOOL_STRIDE_RA_BATCH");
+    if (srb && *srb) g_stride_ra_batch = atoi(srb);
+    g_stride_ra = sra && *sra ? atoi(sra) : g_stride_ra_batch ? 64 : 16;
     const char *wbk = getenv("ROCEPOOL_WRITE_BATCH_KIB");
     if (wbk && *wbk) g_write_batch_kib = atoi(wbk) > 0 ? atoi(wbk) : 0;
     const char *wbl = getenv("ROCEPOOL_WRITE_BATCH_LANES");

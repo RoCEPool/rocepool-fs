@@ -327,7 +327,7 @@ class OfiLargeTierReadTests(unittest.TestCase):
     one endpoint thread, 12 clients: held, the reads overlap; with
     ROCE_OFI_DEFER_BIG=0 the megabytes are read one after another."""
 
-    def run_once(self, port, extra):
+    def run_once(self, port, extra, client=None):
         sys.path.insert(0, ROOT)
         from roce.native.build_lib import ensure_softverbs_lib
         was = os.environ.get("ROCEPOOL_BACKEND")
@@ -348,7 +348,7 @@ class OfiLargeTierReadTests(unittest.TestCase):
                                 str(port), "1", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         try:
             _, _, ost = srv.stdout.readline().split()
-            r = subprocess.run([sys.executable, "-c", BIGREAD_CLIENT, ROOT, ost, "36", "12"],
+            r = subprocess.run([sys.executable, "-c", client or BIGREAD_CLIENT, ROOT, ost, "36", "12"],
                                env=dict(env, ROCE_OFI_CLIENT_EPS="12"), capture_output=True, text=True, timeout=600)
         finally:
             srv.stdin.close()
@@ -372,6 +372,18 @@ class OfiLargeTierReadTests(unittest.TestCase):
             self.assertGreater(r["refused"], 0)
             self.assertLess(r["seconds"], 5.0)
 
+    def test_a_batch_of_reads_from_the_tier(self):
+        """a BATCH of READ_ATs (stride readahead, the KV cache's batched
+        reads) of objects only on the tier: every byte right -- the reply used
+        to leave before the tier reads were done -- and the reads together"""
+        for port, extra in ((23660, {}), (23670, {"ROCE_OFI_DEFER_BIG": "0"}), (23680, {"ROCEPOOL_OST_READ_THREADS": "0"})):
+            r = self.run_once(port, extra, BATCHREAD_CLIENT)
+            print(f"\n    batched reads {extra or 'as on EFA'}: {r}", file=sys.stderr)
+            self.assertEqual(r["bad"], [])
+            if not extra:
+                self.assertGreaterEqual(r["async"], 16)
+                self.assertLess(r["seconds"], 0.4)   # 17 reads of 40 ms, one after another: 0.7 s
+
     def test_large_tier_reads_overlap(self):
         held = self.run_once(23600, {})
         waited = self.run_once(23610, {"ROCE_OFI_DEFER_BIG": "0"})
@@ -383,6 +395,67 @@ class OfiLargeTierReadTests(unittest.TestCase):
         # 36 megabytes read 40 ms each: one after another >= 1.4 s on the one thread
         self.assertGreater(waited["seconds"], 1.4)
         self.assertLess(held["seconds"], waited["seconds"] / 2)
+
+
+BATCHREAD_CLIENT = r'''
+import json, struct, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+from roce.protocol import Frame, Op
+ost, tr = sys.argv[2], RoCETransport()
+e = RemoteEngine(ost, tr)
+def body(k, v, n): return bytes((k * 7 + v * 31 + i // 97) & 255 for i in range(n))
+N, SIZE = 24, 200000
+want = {k: body(k, 0, SIZE) for k in range(N)}
+for k in range(N): e.put(f"b{k}", want[k])
+for k in range(4): e.put(f"fill{k}", b"f" * 1048576)   # out of the 1 MiB RAM cache: only on the tier
+def stats(): return json.loads(tr.send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
+def batch(subs, op=Op.READ_AT):
+    v = struct.pack("<I", len(subs))
+    for key, off, n in subs:
+        a = struct.pack("<QI", off, n) if op == Op.READ_AT else b""
+        v += struct.pack("<BII", int(op), len(key), len(a)) + key.encode() + a
+    r = tr.send_request(ost, Frame(op=40, request_id=2, key="", value=v))
+    assert int(r.op) == 41, r
+    out, p = [], 4
+    assert struct.unpack("<I", r.value[:4])[0] == len(subs)
+    for _ in subs:
+        o, n = struct.unpack("<BI", r.value[p:p + 5])
+        out.append((o, bytes(r.value[p + 5:p + 5 + n])))
+        p += 5 + n
+    assert p == len(r.value), (p, len(r.value))
+    return out
+bad = []
+a0 = stats()["async_tier_reads"]
+t0 = time.time()
+subs = [(f"b{k}", 1000 * k, 47008) for k in range(16)] + [("absent", 0, 100), ("b20", SIZE - 10, 500), ("b21", SIZE + 5, 9)]
+got = batch(subs)
+secs = time.time() - t0
+for k in range(16):
+    if got[k][0] != 16 or got[k][1][8:] != want[k][1000 * k:1000 * k + 47008]: bad.append(("piece", k, got[k][0], len(got[k][1])))
+if got[16][0] != 255 and not got[16][1].startswith(b"NOT_FOUND"): bad.append(("absent", got[16]))
+if got[17][1][8:] != want[20][-10:]: bad.append(("tail", len(got[17][1])))
+if got[18][1][8:] != b"": bad.append(("past", len(got[18][1])))
+asyncs = stats()["async_tier_reads"] - a0
+for k, g in enumerate(batch([(f"b{k}", 500, 900) for k in range(6)])):       # a reply that fits one message
+    if g[1][8:] != want[k][500:1400]: bad.append(("small", k))
+for k, g in enumerate(batch([(f"b{k}", 0, 0) for k in range(3)], Op.GET_V)):  # the general path
+    if g[1][8:] != want[k]: bad.append(("get_v", k, len(g[1])))
+stop = []
+def writer():
+    w, v = RemoteEngine(ost, RoCETransport()), 0
+    while not stop:
+        v += 1
+        for k in (2, 5): w.put(f"b{k}", body(k, v % 3, SIZE))
+t = threading.Thread(target=writer); t.start()
+vers = {k: [body(k, v, SIZE)[:47008] for v in range(3)] for k in range(8)}
+for _ in range(20):   # written meanwhile: each piece is one version's bytes
+    for k, g in enumerate(batch([(f"b{k}", 0, 47008) for k in range(8)])):
+        if g[1][8:] not in (vers[k] if k in (2, 5) else vers[k][:1]): bad.append(("torn", k, len(g[1])))
+stop.append(1); t.join()
+print("RESULT " + json.dumps({"bad": bad[:10], "seconds": round(secs, 3), "async": asyncs}))
+'''
 
 
 HANDLER_CLIENT = r'''

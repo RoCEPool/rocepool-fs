@@ -1548,7 +1548,18 @@ typedef struct tier_rd {
     pthread_mutex_t lk;
     pthread_cond_t cv;
     int state;               /* 0 pending, 1 done, -1 failed */
+    struct tier_rdv *grp;    /* one of a batch's reads (ost_read_batch): lk, cv and state are not used */
 } tier_rd_t;
+
+/* the tier reads of one BATCH of READ_ATs: its reply goes when the last is in */
+typedef struct tier_rdv {
+    pthread_mutex_t lk;
+    pthread_cond_t cv;
+    size_t left;
+    int failed;
+    size_t n;
+    tier_rd_t *rd;           /* n of them */
+} tier_rdv_t;
 
 /* a READ_AT's read of the tier; tests only: ROCEPOOL_TEST_OST_READ_DELAY_US
  * makes each one wait that long first (a device's latency, without its CPU),
@@ -1581,6 +1592,14 @@ static void tier_rd_run(tier_rd_t *r) {
         wr_u64be(r->v, e ? e->version : 0);
     }
     pthread_mutex_unlock(&r->st->lock);
+    if (r->grp) {
+        tier_rdv_t *g = r->grp;
+        pthread_mutex_lock(&g->lk);
+        if (rc) g->failed = 1;
+        if (--g->left == 0) pthread_cond_broadcast(&g->cv);
+        pthread_mutex_unlock(&g->lk);
+        return;
+    }
     pthread_mutex_lock(&r->lk);
     r->state = rc ? -1 : 1;
     pthread_cond_broadcast(&r->cv);
@@ -1637,11 +1656,15 @@ static void tier_readers_start(ost_store *s) {
     }
 }
 
+/* a BATCH's sub-request: its reply is copied into the batch's at once, so
+ * none may be completed later (a GET_V of an object only on the tier was) */
+static __thread int tl_in_batch;
+
 /* under st->lock, e only on the tier: 0 = the read is queued and the
  * transport holds the reply (v) until it is done; -1 = read it here */
 static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t *f, kv_entry *e, size_t from, size_t n,
                           const uint8_t *reply, uint8_t *v, size_t reply_len) {
-    if (!s->rd_threads) return -1;
+    if (!s->rd_threads || tl_in_batch) return -1;
     tier_rd_t *r = calloc(1, sizeof(*r));
     char *k = r ? malloc(f->key_len ? f->key_len : 1) : NULL;
     uint8_t *buf = k ? malloc(8 + n) : NULL;
@@ -1661,6 +1684,167 @@ static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t
     pthread_mutex_unlock(&s->rq_lk);
     atomic_fetch_add(&s->async_reads, 1);
     return 0;
+}
+
+static int tier_rdv_ready(void *obj, uint64_t token, int block) {
+    (void)token;
+    tier_rdv_t *g = obj;
+    pthread_mutex_lock(&g->lk);
+    while (block && g->left) pthread_cond_wait(&g->cv, &g->lk);
+    int st = g->left ? 0 : g->failed ? -1 : 1;
+    pthread_mutex_unlock(&g->lk);
+    return st;
+}
+
+static void tier_rdv_free(tier_rdv_t *g) {
+    for (size_t i = 0; i < g->n; i++) { free(g->rd[i].v); free(g->rd[i].key); }
+    pthread_mutex_destroy(&g->lk);
+    pthread_cond_destroy(&g->cv);
+    free(g->rd);
+    free(g);
+}
+
+static void tier_rdv_fill(void *obj, uint8_t *reply, size_t len) {
+    tier_rdv_t *g = obj;
+    for (size_t i = 0; reply && i < g->n; i++) {
+        tier_rd_t *r = &g->rd[i];
+        if (r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
+    }
+    tier_rdv_free(g);
+}
+
+/* A BATCH of nothing but READ_ATs (validated by the caller): the client's
+ * stride readahead (ior-hard-read), the KV cache's batched reads. Each
+ * sub-reply is the one READ_AT alone would have got, written straight into
+ * the reply (the general BATCH copies each one twice more). What is only on
+ * the tier is read by the tier readers together, the reply held until the
+ * last is in; where the transport cannot hold a reply, here one by one. (In
+ * the general path a sub-request's async tier read was sent before its bytes
+ * were there.) */
+static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_t *out_len) {
+    size_t cap = 4, off = 4;
+    uint32_t *most = calloc(n, sizeof(*most));  /* what each may put in the reply */
+    if (!most) return frame_error(f, "STORAGE_ERROR", "out of memory", out_len);
+    for (uint32_t i = 0; i < n; i++) {
+        size_t kl = rd_u32le(f->val + off + 1), vl = rd_u32le(f->val + off + 5);
+        cap += 5 + 192;                 /* an error's code and message, or the version */
+        if (vl >= 12) {
+            uint64_t from = rd_u64le(f->val + off + 9 + kl);
+            uint32_t len = rd_u32le(f->val + off + 9 + kl + 8);
+            uint64_t h = fnv1a((const char *)f->val + off + 9, kl);
+            kv_stripe *st = ost_stripe(s, h);
+            pthread_mutex_lock(&st->lock);
+            kv_entry *e = *kv_find(st, h, (const char *)f->val + off + 9, kl);
+            size_t have = e && from < e->size ? e->size - (size_t)from : 0;
+            pthread_mutex_unlock(&st->lock);
+            most[i] = (uint32_t)(have < len ? have : len);
+            cap += most[i];
+        }
+        off += 9 + kl + vl;
+    }
+    uint8_t *out = NULL, *v0 = frame_alloc(OP_BATCH_OK, f, cap, &out, out_len);
+    if (!v0) { free(most); return NULL; }
+    wr_u32le(v0, n);
+    uint8_t *w = v0 + 4;
+    tier_rdv_t *g = NULL;
+    int rc = 0;
+    uint64_t moved = 0;
+    off = 4;
+    for (uint32_t i = 0; i < n && !rc; i++) {
+        const char *key = (const char *)f->val + off + 9;
+        size_t kl = rd_u32le(f->val + off + 1), vl = rd_u32le(f->val + off + 5);
+        const uint8_t *val = (const uint8_t *)key + kl;
+        off += 9 + kl + vl;
+        atomic_fetch_add(&s->ops, 1);
+        const char *code = NULL;
+        char msg[160] = "";
+        if (vl < 12) {
+            code = "STORAGE_ERROR";
+            snprintf(msg, sizeof(msg), "short READ_AT value");
+        } else {
+            uint64_t from = rd_u64le(val), h = fnv1a(key, kl);
+            size_t len = rd_u32le(val + 8);
+            kv_stripe *st = ost_stripe(s, h);
+            pthread_mutex_lock(&st->lock);
+            kv_entry *e = *kv_find(st, h, key, kl);
+            if (!e) {
+                code = "NOT_FOUND";
+                snprintf(msg, sizeof(msg), "no such object: %.*s", (int)(kl > 120 ? 120 : kl), key);
+            } else {
+                size_t at = from < e->size ? (size_t)from : e->size, m = e->size - at;
+                if (len < m) m = len;
+                if (m > most[i]) m = most[i];  /* grown since: the bytes there were, as a read just before the write */
+                w[0] = OP_READ_AT_OK;
+                wr_u32le(w + 1, (uint32_t)(8 + m));
+                uint8_t *v = w + 5;
+                wr_u64be(v, e->version);
+                if (m && e->data) {
+                    memcpy(v + 8, e->data + at, m);
+                    if (s->tier) lru_touch(s, e);
+                } else if (m) {
+                    if (!g && s->rd_threads && (g = calloc(1, sizeof(*g)))) {
+                        g->rd = calloc(n, sizeof(*g->rd));
+                        pthread_mutex_init(&g->lk, NULL);
+                        pthread_cond_init(&g->cv, NULL);
+                        if (!g->rd) rc = -ENOMEM;
+                    }
+                    char *k = g && !rc ? malloc(kl ? kl : 1) : NULL;
+                    uint8_t *buf = k ? malloc(8 + m) : NULL;
+                    if (buf) {
+                        memcpy(k, key, kl);
+                        memcpy(buf, v, 8);
+                        g->rd[g->n++] = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = at,
+                                                    .key = k, .key_len = kl, .n = m, .ext = e->ext,
+                                                    .voff = (size_t)(v - out), .v = buf, .grp = g};
+                    } else if (!rc) {
+                        free(k);
+                        rc = tier_read_at(s, &e->ext, at, v + 8, m);
+                        atomic_fetch_add(&s->tier_reads, 1);
+                    }
+                }
+                w += 5 + 8 + m;
+                moved += m;
+            }
+            pthread_mutex_unlock(&st->lock);
+        }
+        if (code) {
+            size_t cl = strlen(code) + 1, ml = strlen(msg);
+            w[0] = OP_ERROR;
+            wr_u32le(w + 1, (uint32_t)(cl + ml));
+            memcpy(w + 5, code, cl);
+            memcpy(w + 5 + cl, msg, ml);
+            w += 5 + cl + ml;
+        }
+    }
+    free(most);
+    wr_u32le(out + 20, (uint32_t)(w - v0));  /* the frame's value length, now known */
+    *out_len = (size_t)(w - out);
+    if (g && !rc && g->n) {
+        g->left = g->n;
+        if (roce_server_defer_reply(tier_rdv_ready, g, 0, *out_len) == 0) {
+            roce_server_defer_fill(tier_rdv_fill);
+            size_t k = g->n;                 /* the last one queued may free g */
+            tier_rd_t *rd = g->rd;
+            for (size_t i = 0; i + 1 < k; i++) rd[i].next = &rd[i + 1];
+            atomic_fetch_add(&s->async_reads, k);
+            pthread_mutex_lock(&s->rq_lk);
+            if (s->rq_tail) s->rq_tail->next = rd; else s->rq_head = rd;
+            s->rq_tail = &rd[k - 1];
+            pthread_cond_broadcast(&s->rq_cv);
+            pthread_mutex_unlock(&s->rq_lk);
+            atomic_fetch_add(&s->data_out, moved);
+            return out;
+        }
+        for (size_t i = 0; i < g->n; i++) {  /* no held replies on this transport: read here */
+            tier_rd_run(&g->rd[i]);
+            memcpy(out + g->rd[i].voff, g->rd[i].v, 8 + g->rd[i].n);
+        }
+        if (g->failed) rc = -EIO;
+    }
+    if (g) tier_rdv_free(g);
+    if (rc) { roce_reply_free(out); return tier_error(f, "read", rc, out_len); }
+    atomic_fetch_add(&s->data_out, moved);
+    return out;
 }
 
 static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
@@ -2089,6 +2273,13 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
                 return frame_error(f, "STORAGE_ERROR", "malformed BATCH", out_len);
             off += kl + vl;
         }
+        int reads = n > 0;
+        off = 4;
+        for (uint32_t i = 0; i < n && reads; i++) {
+            reads = f->val[off] == OP_READ_AT;
+            off += 9 + (size_t)rd_u32le(f->val + off + 1) + rd_u32le(f->val + off + 5);
+        }
+        if (reads) return ost_read_batch(s, f, n, out_len);
         off = 4;
         buf_t b = {0};
         uint8_t hdr4[4];
@@ -2103,7 +2294,9 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             sub.val = f->val + off + sub.key_len;
             off += (size_t)sub.key_len + sub.val_len;
             size_t rl = 0;
+            tl_in_batch = 1;
             uint8_t *r = ost_handle(s, &sub, &rl);
+            tl_in_batch = 0;
             if (!r) { rc = -1; break; }
             frame_t rf;
             if (frame_decode(r, rl, &rf)) { roce_reply_free(r); rc = -1; break; }
