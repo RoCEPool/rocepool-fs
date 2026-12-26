@@ -846,11 +846,12 @@ for _cfg in CONFIGS.values():
     _cfg[1].setdefault("ROCE_OFI_SMALL_REPLY_KIB", "64")
     _cfg[1].setdefault("ROCE_OFI_HANDLER_THREADS", "0")
     _cfg[1].setdefault("ROCEPOOL_MDT_ASYNC_DATA", "0")   # as every run before 'mdad'
+    _cfg[1].setdefault("ROCEPOOL_STRIDE_RA_BATCH", "0")
 CONFIGS["untyped"] = ("now + entries listed without a type: pfind checks each as it reads it and splits "
                       "directories among its ranks (find)",
                       {"ROCEPOOL_DEFER_CREATE": "1", "ROCEPOOL_OST_ASYNC": "0", "ROCEPOOL_WRITE_BATCH_KIB": "1024",
                        "ROCEPOOL_READDIR_DTYPE": "unknown", "ROCE_OFI_SMALL_KIB": "64", "ROCE_OFI_SMALL_REPLY_KIB": "64",
-                       "ROCEPOOL_MDT_ASYNC_DATA": "0"}, [])
+                       "ROCEPOOL_MDT_ASYNC_DATA": "0", "ROCEPOOL_STRIDE_RA_BATCH": "0"}, [])
 # ior-hard-write: the frames of small pieces replied to before their commit
 # (durable at the rank's fsync / close: IOR runs ior-hard with -e), and
 # several of a flush's frames in flight per OST
@@ -863,7 +864,11 @@ CONFIGS["asyncb"] = ("untyped + ior-hard's batched pieces durable at fsync / clo
 # defaults today
 CONFIGS["mdad"] = ("asyncb + small files with their bytes replied to before their commit, kept by the clients for a "
                    "replay (ROCEPOOL_MDT_ASYNC_DATA=1): today's IO500 defaults",
-                   dict(CONFIGS["asyncb"][1], ROCEPOOL_MDT_ASYNC_DATA="1"), [])
+                   dict(CONFIGS["asyncb"][1], ROCEPOOL_MDT_ASYNC_DATA="1", ROCEPOOL_STRIDE_RA_BATCH="1",
+                        ROCE_OFI_HANDLER_THREADS="32"), [])
+# ior-hard-read: the pieces read ahead one request each, as before the batches
+CONFIGS["rapiece"] = ("mdad with ior-hard-read's readahead one request per piece (ROCEPOOL_STRIDE_RA_BATCH=0)",
+                      dict(CONFIGS["mdad"][1], ROCEPOOL_STRIDE_RA_BATCH="0"), [])
 CONFIGS["asyncl"] = ("asyncb + 4 frames in flight per OST (ROCEPOOL_WRITE_BATCH_LANES=4)",
                      dict(CONFIGS["asyncb"][1], ROCEPOOL_WRITE_BATCH_LANES="4"), [])
 # the servers' handler threads: requests whose payload was pulled (stripe
@@ -887,6 +892,34 @@ for _us in (50, 200):
 # stat-ahead off: every lookup its own request, as before it (rocepool_fs.c sa_miss)
 CONFIGS["nosa"] = ("mdad without stat-ahead (ROCEPOOL_STATAHEAD_MAX=0): one request per lookup",
                    dict(CONFIGS["mdad"][1], ROCEPOOL_STATAHEAD_MAX="0"), [])
+# Measurement only, never a score: the OSTs keep their objects in RAM (no
+# tier, no logs), so the four IOR phases run at what clients, network and
+# servers carry with no drive in the path -- the software's own ceiling per
+# node, which says whether more or faster drives per host would be used.
+# Not valid under IO500's persistence rule; its runs take only CONFIG_ONLY's
+# phases and are reported apart (CONFIG_MEASURE_ONLY).
+CONFIGS["nodisk"] = ("MEASUREMENT ONLY, not a valid result: mdad with the OSTs' objects in RAM and no logs "
+                     "(--ost-tier none, ROCEPOOL_DURABLE=0): the IOR phases without any drive",
+                     dict(CONFIGS["mdad"][1], ROCEPOOL_DURABLE="0"), ["--ost-tier", "none"])
+# Measurement only: the OSTs' tiers on tmpfs, answering as slowly as N drives
+# of hpc6id's speed would (ost_tier.c ROCEPOOL_TEST_TIER_DISKS). Per drive
+# what the host's 4 gave IO500 (gh-50615975314, per host: ior-easy-write 4.55,
+# ior-easy-read 8.9 GiB/s), each OST (2 per host) half of it. vdisk4 is the
+# check of the model: it must read like mdad, whose drives are real; 12 and 24
+# say whether servers, network and clients keep up with more of them. A
+# server has 8 threads for its endpoints: with 24 drives those may be what
+# waits (locally, 32 slow drives: 8 at a time wrote 0.22 GiB/s, unbounded
+# 0.41), hence mdad's handler threads. Logs stay on the real drives.
+VDISK = "582:1150:null"
+_VDISK_ARGS = ["--ost-tier", "file:/dev/shm/rocepool_vd_{n}.tier:400", "--ost-ram-cache-mib", "4096"]
+for _n in (4, 12, 24):
+    CONFIGS[f"vdisk{_n}"] = (
+        f"MEASUREMENT ONLY, not a valid result: mdad on {_n} virtual drives per host (RAM, held to the speed of hpc6id's "
+        f"NVMe): the IOR phases",
+        dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR="/nvmedata"), _VDISK_ARGS)
+CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
+                       **{n: "data on virtual drives in RAM: not valid under IO500's rules"
+                          for n in CONFIGS if n.startswith("vdisk")}}
 # the one-message size limit, on IO500 itself: what the small-frame step
 # measured with puts and gets, checked against whole phases
 for _kib in (16, 32):
@@ -903,6 +936,18 @@ CONFIG_PHASE_SETS = {
     "mdwrite": ("mdtest-easy-write", "mdtest-hard-write"),
     "ior": ("ior-easy-write", "ior-hard-write", "ior-easy-read", "ior-hard-read"),
 }
+# configurations that always run only these phases, whatever the run's "@"
+CONFIG_ONLY = {n: CONFIG_PHASE_SETS["ior"] for n in CONFIG_MEASURE_ONLY}
+
+
+def config_phases(name: str, only: list[str] | None) -> list[str] | None:
+    """the phases configuration `name` runs: the run's own ("@...", None =
+    all) within the configuration's (CONFIG_ONLY); its own when the two
+    share none"""
+    mine = CONFIG_ONLY.get(name)
+    if not mine:
+        return only
+    return [p for p in mine if p in only] or list(mine) if only else list(mine)
 
 
 def parse_config_phases(spec: str) -> list[str] | None:
@@ -958,7 +1003,11 @@ def config_summary(rows: list[dict]) -> dict:
         if r.get("phases"):
             by.setdefault(r["config"], []).append(r)
     base = by.get("base") or []
-    keys = list((base[0] if base else (rows[0] if rows else {})).get("phases", {})) + ["bw_gib_s", "md_kiops", "score"]
+    keys = list(dict.fromkeys(k for r in [*base, *rows] for k in (r.get("phases") or {}))) + ["bw_gib_s", "md_kiops",
+                                                                                               "score"]
+    # a measurement-only configuration stands against the run's first valid one
+    ref_name = next((r["config"] for r in rows if r.get("phases") and r["config"] not in CONFIG_MEASURE_ONLY), None)
+    ref = by.get(ref_name) or []
 
     def val(r, k):
         return r.get(k) if k in ("bw_gib_s", "md_kiops", "score") else r["phases"].get(k)
@@ -966,7 +1015,11 @@ def config_summary(rows: list[dict]) -> dict:
     out = {}
     for name, rs in by.items():
         d = {"runs": len(rs), "what": CONFIGS[name][0], "phases": {}}
+        if name in CONFIG_MEASURE_ONLY:
+            d["measurement_only"] = CONFIG_MEASURE_ONLY[name]
         for k in keys:
+            if name in CONFIG_ONLY and k not in CONFIG_ONLY[name]:   # phases it did not run (0 in its report)
+                continue
             xs = [v for v in (val(r, k) for r in rs) if v is not None]
             bs = [v for v in (val(r, k) for r in base) if v is not None]
             if not xs:
@@ -979,6 +1032,14 @@ def config_summary(rows: list[dict]) -> dict:
                 if len(xs) > 1 and len(bs) > 1:   # repeated runs: does every run beat (or trail) every base run?
                     e["vs_base_runs"] = ("higher" if min(xs) > max(bs) else "lower" if max(xs) < min(bs)
                                          else "overlap")
+            if name in CONFIG_MEASURE_ONLY:
+                e.pop("vs_base", None), e.pop("vs_base_runs", None)
+                rv = [v for v in (val(r, k) for r in ref) if v is not None]
+                if rv and statistics.median(rv):
+                    e["vs"] = [ref_name, round(m / statistics.median(rv), 3)]
+                nodes = [r["nodes"] for r in rs if r.get("nodes")]
+                if nodes and k.startswith("ior-"):
+                    e["per_node"] = round(m / nodes[0], 3)
             d["phases"][k] = e
         out[name] = d
     return out
@@ -1012,17 +1073,21 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
         tag, fname = f"config-{k + 1}-{name}", f"onsite_config_{k + 1}_{name}.json"
         out = os.path.join(out_dir, fname)
         what, cenv, args = CONFIGS[name]
-        if only:
-            args = [*args, "--phases", ",".join(only)]
+        konly = config_phases(name, only)   # this configuration's phases within the run's
+        if konly:
+            args = [*args, "--phases", ",".join(konly)]
         begin(tag, f"IO500 configuration {name} ({k + 1}/{len(names)}): {what}; {sw} s per write phase"
-                   + (f"; only {', '.join(only)}" if only else ""))
+                   + (f"; only {', '.join(konly)}" if konly else ""))
         cmd = [sys.executable, os.path.join(ROOT, "tools", "io500_run.py"), "--project", "auto", "--report", out,
                "--client", client, "--direct-read", direct, "--stonewall", sw, *args, *more]
         t0 = time.monotonic()
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=3 * 3600,
                            env=dict(config_env(env, name), ROCEPOOL_CLUSTER=cfile))
         row = {"config": name, "run": k + 1, "env": cenv, "args": args, "returncode": p.returncode,
-               "wall_s": round(time.monotonic() - t0), "report": fname}
+               "wall_s": round(time.monotonic() - t0), "report": fname, "nodes": len(cluster.get("nodes") or []),
+               "phases_only": konly}
+        if name in CONFIG_MEASURE_ONLY:
+            row["measurement_only"] = CONFIG_MEASURE_ONLY[name]
         try:
             with open(out) as f:
                 rep = json.load(f)
@@ -1039,9 +1104,11 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
         with open(prog, "w") as f:
             json.dump({"runs": rows, "planned": names, "phases_only": only, "stonewall": sw,
                        "summary": config_summary(rows)}, f, indent=1)
-        if only:   # no score from a part of IO500: the phases it ran
-            ok = p.returncode == 0 and all(ph in (row.get("phases") or {}) for ph in only)
+        if konly:   # no score from a part of IO500: the phases it ran
+            ok = p.returncode == 0 and all(ph in (row.get("phases") or {}) for ph in konly)
             done = ", ".join(f"{ph} {v}" for ph, v in (row.get("phases") or {}).items())
+            if ok and name in CONFIG_MEASURE_ONLY:
+                done = f"MEASUREMENT ONLY ({CONFIG_MEASURE_ONLY[name]}): " + done
         else:
             ok = p.returncode == 0 and row.get("score")
             done = (f"score {row['score']:.2f}, bw {row['bw_gib_s']:.2f} GiB/s, md {row['md_kiops']:.1f} kIOPS"
@@ -1060,14 +1127,23 @@ def configs_step(cfile: str, env: dict, cluster: dict, step, environ=os.environ,
     lines = []
     for name, d in summary.items():
         ph = d["phases"]
+        if d.get("measurement_only"):   # apart from the results: what it measured, per node, against the valid run
+            lines.append(f"{name:>8} ({d['runs']} run(s)) MEASUREMENT ONLY, {d['measurement_only']}: " + ", ".join(
+                f"{k} {v['median']}" + (f" ({v['per_node']} per node)" if v.get("per_node") is not None else "")
+                + (f" x{v['vs'][1]} vs {v['vs'][0]}" if v.get("vs") else "") for k, v in ph.items()
+                if k in CONFIG_ONLY.get(name, ph)))
+            continue
         head = (f"score {ph.get('score', {}).get('median')}" if not only else
                 ", ".join(f"{k} {v['median']}" for k, v in ph.items() if k in only))
         lines.append(f"{name:>8} ({d['runs']} run(s)): {head}"
                      + ("" if name == "base" else " | vs base: " + ", ".join(
                          f"{k} x{v['vs_base']}" + (f" ({v['vs_base_runs']})" if v.get("vs_base_runs") else "")
                          for k, v in ph.items() if v.get("vs_base") is not None and (not only or k in only))))
-    failed = [r["config"] for r in rows
-              if not (all(ph in (r.get("phases") or {}) for ph in only) if only else r.get("score"))]
+
+    def row_ok(r):
+        ko = r.get("phases_only")
+        return all(ph in (r.get("phases") or {}) for ph in ko) if ko else r.get("score")
+    failed = [r["config"] for r in rows if not row_ok(r)]
     step("configs", WARN if failed else PASS, "\n".join(lines), report_file="onsite_configs.json")
 
 

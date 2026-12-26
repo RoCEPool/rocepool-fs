@@ -316,6 +316,30 @@ print("RESULT " + json.dumps({"bad": bad, "seconds": round(dt, 2), "async_tier_r
 '''
 
 
+BEHIND_CLIENT = r'''
+import json, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+ost = sys.argv[2]
+e = RemoteEngine(ost, RoCETransport())
+for i in range(16):
+    e.put(f"o{i}", b"x" * (1 << 20))
+stop = False
+def slow():
+    ee, i = RemoteEngine(ost, RoCETransport()), 0
+    while not stop:
+        ee.read_at(f"o{i % 8}", 0, 1 << 20); i += 1     # 40 ms at the tier
+t = threading.Thread(target=slow); t.start()
+time.sleep(0.2)
+ms = []
+for i in range(40):
+    t0 = time.time(); e.stat("o3"); ms.append((time.time() - t0) * 1e3); time.sleep(0.003)
+stop = True; t.join()
+print("RESULT " + json.dumps({"median_ms": sorted(ms)[20]}))
+'''
+
+
 @unittest.skipUnless(shutil.which("gcc"), "needs gcc")
 class OfiLargeTierReadTests(unittest.TestCase):
     """A READ_AT of a megabyte only on the tier is read by the OST's tier
@@ -327,7 +351,7 @@ class OfiLargeTierReadTests(unittest.TestCase):
     one endpoint thread, 12 clients: held, the reads overlap; with
     ROCE_OFI_DEFER_BIG=0 the megabytes are read one after another."""
 
-    def run_once(self, port, extra):
+    def run_once(self, port, extra, client=None):
         sys.path.insert(0, ROOT)
         from roce.native.build_lib import ensure_softverbs_lib
         was = os.environ.get("ROCEPOOL_BACKEND")
@@ -348,7 +372,7 @@ class OfiLargeTierReadTests(unittest.TestCase):
                                 str(port), "1", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         try:
             _, _, ost = srv.stdout.readline().split()
-            r = subprocess.run([sys.executable, "-c", BIGREAD_CLIENT, ROOT, ost, "36", "12"],
+            r = subprocess.run([sys.executable, "-c", client or BIGREAD_CLIENT, ROOT, ost, "36", "12"],
                                env=dict(env, ROCE_OFI_CLIENT_EPS="12"), capture_output=True, text=True, timeout=600)
         finally:
             srv.stdin.close()
@@ -372,6 +396,39 @@ class OfiLargeTierReadTests(unittest.TestCase):
             self.assertGreater(r["refused"], 0)
             self.assertLess(r["seconds"], 5.0)
 
+    def test_a_held_read_keeps_nobody_waiting(self):
+        """with nothing else to do the endpoint's thread slept until the
+        oldest held read was in, and what arrived meanwhile waited behind it
+        (2 x hpc6id, ior-hard-read: 1.45 ms queued per request, the threads
+        16% busy)"""
+        r = self.run_once(23655, {}, BEHIND_CLIENT)
+        print(f"\n    a stat while a 40 ms read is held: {r}", file=sys.stderr)
+        self.assertLess(r["median_ms"], 10)
+
+    def test_a_batch_of_reads_from_the_tier(self):
+        """a BATCH of READ_ATs (stride readahead, the KV cache's batched
+        reads) of objects only on the tier: every byte right -- the reply used
+        to leave before the tier reads were done -- and the reads together"""
+        for port, extra in ((23660, {}), (23670, {"ROCE_OFI_DEFER_BIG": "0"}), (23680, {"ROCEPOOL_OST_READ_THREADS": "0"})):
+            r = self.run_once(port, extra, BATCHREAD_CLIENT)
+            print(f"\n    batched reads {extra or 'as on EFA'}: {r}", file=sys.stderr)
+            self.assertEqual(r["bad"], [])
+            if not extra:
+                self.assertGreaterEqual(r["async"], 16)
+                self.assertLess(r["seconds"], 0.4)   # 17 reads of 40 ms, one after another: 0.7 s
+
+    def test_whole_stripes_overlap_too(self):
+        """a GET of a stripe (ior-easy-read) only on the tier is held like a
+        READ_AT -- it stood at the drive in the endpoint's thread, none of
+        230000 on 2 x hpc6id async -- and read straight into its reply"""
+        r = self.run_once(23690, {}, GETREAD_CLIENT)
+        self.assertEqual((r["bad"], r["kv"]), ([], 0))
+        self.assertGreaterEqual(r["async"], 16)  # up to ROCE_OFI_DEFER_BIG (8) held at once, past it read as before
+        self.assertLess(r["seconds"], 0.7)      # 24 reads of 40 ms, one after another: 0.96 s and more
+        r = self.run_once(23700, {"ROCEPOOL_OST_READ_THREADS": "0"}, GETREAD_CLIENT)
+        self.assertEqual((r["bad"], r["async"]), ([], 0))
+        self.assertGreater(r["seconds"], 0.9)
+
     def test_large_tier_reads_overlap(self):
         held = self.run_once(23600, {})
         waited = self.run_once(23610, {"ROCE_OFI_DEFER_BIG": "0"})
@@ -385,23 +442,123 @@ class OfiLargeTierReadTests(unittest.TestCase):
         self.assertLess(held["seconds"], waited["seconds"] / 2)
 
 
+GETREAD_CLIENT = r'''
+import json, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+from roce.protocol import Frame, Op
+ost, tr = sys.argv[2], RoCETransport()
+e = RemoteEngine(ost, tr)
+def body(k): return bytes((k * 7 + i // 97) & 255 for i in range(1 << 20))
+N = 24
+key = lambda k: f"d/f.{k:08d}.stripe.{0:08d}"
+for k in range(N): e.put(key(k), body(k))
+e.put("kv", b"v" * 400000)                    # not a stripe: read by the handler, whole or NOT_FOUND
+for k in range(4): e.put(f"fill{k}", b"f" * 1048576)
+def stats(): return json.loads(tr.send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
+a0, bad = stats()["async_tier_reads"], []
+def rd(t):
+    x = RemoteEngine(ost, RoCETransport())
+    for k in range(t, N, 12):
+        seen[k] = x.get(key(k))
+seen = {}
+t0 = time.time()
+ts = [threading.Thread(target=rd, args=(t,)) for t in range(12)]
+[t.start() for t in ts]; [t.join() for t in ts]
+secs, asyncs = time.time() - t0, stats()["async_tier_reads"] - a0
+bad += [k for k in range(N) if seen.get(k) != body(k)]
+if e.get("kv") != b"v" * 400000: bad.append("kv")
+kv = stats()["async_tier_reads"] - a0 - asyncs
+# deleted while its bytes are on their way: the old bytes or a hole, never another file's
+def gone():
+    try: v = RemoteEngine(ost, RoCETransport()).get(key(0))
+    except Exception: return
+    if v != body(0) and v.strip(b"\0"): bad.append("mixed")
+t = threading.Thread(target=gone); t.start(); time.sleep(0.02)
+e.delete(key(0)); e.put(key(99), b"n" * (1 << 20)); t.join()
+print("RESULT " + json.dumps({"bad": bad, "seconds": round(secs, 3), "async": asyncs, "kv": kv}))
+'''
+
+
+BATCHREAD_CLIENT = r'''
+import json, struct, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+from roce.protocol import Frame, Op
+ost, tr = sys.argv[2], RoCETransport()
+e = RemoteEngine(ost, tr)
+def body(k, v, n): return bytes((k * 7 + v * 31 + i // 97) & 255 for i in range(n))
+N, SIZE = 24, 200000
+want = {k: body(k, 0, SIZE) for k in range(N)}
+for k in range(N): e.put(f"b{k}", want[k])
+for k in range(4): e.put(f"fill{k}", b"f" * 1048576)   # out of the 1 MiB RAM cache: only on the tier
+def stats(): return json.loads(tr.send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
+def batch(subs, op=Op.READ_AT):
+    v = struct.pack("<I", len(subs))
+    for key, off, n in subs:
+        a = struct.pack("<QI", off, n) if op == Op.READ_AT else b""
+        v += struct.pack("<BII", int(op), len(key), len(a)) + key.encode() + a
+    r = tr.send_request(ost, Frame(op=40, request_id=2, key="", value=v))
+    assert int(r.op) == 41, r
+    out, p = [], 4
+    assert struct.unpack("<I", r.value[:4])[0] == len(subs)
+    for _ in subs:
+        o, n = struct.unpack("<BI", r.value[p:p + 5])
+        out.append((o, bytes(r.value[p + 5:p + 5 + n])))
+        p += 5 + n
+    assert p == len(r.value), (p, len(r.value))
+    return out
+bad = []
+a0 = stats()["async_tier_reads"]
+t0 = time.time()
+subs = [(f"b{k}", 1000 * k, 47008) for k in range(16)] + [("absent", 0, 100), ("b20", SIZE - 10, 500), ("b21", SIZE + 5, 9)]
+got = batch(subs)
+secs = time.time() - t0
+for k in range(16):
+    if got[k][0] != 16 or got[k][1][8:] != want[k][1000 * k:1000 * k + 47008]: bad.append(("piece", k, got[k][0], len(got[k][1])))
+if got[16][0] != 255 and not got[16][1].startswith(b"NOT_FOUND"): bad.append(("absent", got[16]))
+if got[17][1][8:] != want[20][-10:]: bad.append(("tail", len(got[17][1])))
+if got[18][1][8:] != b"": bad.append(("past", len(got[18][1])))
+asyncs = stats()["async_tier_reads"] - a0
+for k, g in enumerate(batch([(f"b{k}", 500, 900) for k in range(6)])):       # a reply that fits one message
+    if g[1][8:] != want[k][500:1400]: bad.append(("small", k))
+for k, g in enumerate(batch([(f"b{k}", 0, 0) for k in range(3)], Op.GET_V)):  # the general path
+    if g[1][8:] != want[k]: bad.append(("get_v", k, len(g[1])))
+stop = []
+def writer():
+    w, v = RemoteEngine(ost, RoCETransport()), 0
+    while not stop:
+        v += 1
+        for k in (2, 5): w.put(f"b{k}", body(k, v % 3, SIZE))
+t = threading.Thread(target=writer); t.start()
+vers = {k: [body(k, v, SIZE)[:47008] for v in range(3)] for k in range(8)}
+for _ in range(20):   # written meanwhile: each piece is one version's bytes
+    for k, g in enumerate(batch([(f"b{k}", 0, 47008) for k in range(8)])):
+        if g[1][8:] not in (vers[k] if k in (2, 5) else vers[k][:1]): bad.append(("torn", k, len(g[1])))
+stop.append(1); t.join()
+print("RESULT " + json.dumps({"bad": bad[:10], "seconds": round(secs, 3), "async": asyncs}))
+'''
+
+
 HANDLER_CLIENT = r'''
 import json, sys, threading, time
 sys.path.insert(0, sys.argv[1])
 from roce.roce_transport import RoCETransport
 from roce.remote_engine import RemoteEngine
 from roce.protocol import Frame, Op
-ost, size = sys.argv[2], int(sys.argv[3])
+ost, size, N = sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
 bad = []
 def work(t):
     e = RemoteEngine(ost, RoCETransport())
     for i in range(3):
-        v = bytes([t * 16 + i]) * size
+        v = bytes([(t * 7 + i) & 255]) * size
         e.put(f"h{t}.{i}", v)
         if e.get(f"h{t}.{i}") != v:
             bad.append((t, i))
 t0 = time.time()
-ts = [threading.Thread(target=work, args=(t,)) for t in range(8)]
+ts = [threading.Thread(target=work, args=(t,)) for t in range(N)]
 [x.start() for x in ts]; [x.join() for x in ts]
 st = json.loads(RoCETransport().send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
 print("RESULT " + json.dumps({"bad": bad, "seconds": round(time.time() - t0, 2), "inflight_max": st["inflight_max"],
@@ -416,7 +573,7 @@ class OfiHandlerThreadsTests(unittest.TestCase):
     handlers of requests whose payload was pulled run on the server's own
     threads: one endpoint, 8 clients, writes that take 100 ms each."""
 
-    def run_puts(self, port, size, **extra):
+    def run_puts(self, port, size, clients=8, **extra):
         sys.path.insert(0, ROOT)
         from roce.native.build_lib import ensure_softverbs_lib
         was = os.environ.get("ROCEPOOL_BACKEND")
@@ -429,14 +586,15 @@ class OfiHandlerThreadsTests(unittest.TestCase):
             else:
                 os.environ["ROCEPOOL_BACKEND"] = was
         env = dict(os.environ, ROCE_TRANSPORT_LIB=lib, PYTHONPATH=ROOT, ROCE_OFI_PROVIDER="tcp", ROCE_OFI_SERVER_EPS="1",
-                   ROCE_OFI_PULL_PIPELINE="12", ROCEPOOL_TEST_OST_WRITE_DELAY_MS="100", **extra)
+                   ROCE_OFI_PULL_PIPELINE="12", **{"ROCEPOOL_TEST_OST_WRITE_DELAY_MS": "100", **extra})
         env.pop("ROCE_OFI_SERVER_THREADS", None)
         srv = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "tests", "fakes", "native_cluster.py"), ROOT,
                                 str(port), "1", "1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
         try:
             _, _, ost = srv.stdout.readline().split()
-            r = subprocess.run([sys.executable, "-c", HANDLER_CLIENT, ROOT, ost, str(size)],
-                               env=dict(env, ROCE_OFI_CLIENT_EPS="8"), capture_output=True, text=True, timeout=300)
+            r = subprocess.run([sys.executable, "-c", HANDLER_CLIENT, ROOT, ost, str(size), str(clients)],
+                               env=dict({k: v for k, v in env.items() if k != "ROCE_BUFPOOL_MAX"},
+                                        ROCE_OFI_CLIENT_EPS=str(clients)), capture_output=True, text=True, timeout=300)
         finally:
             srv.stdin.close()
             srv.wait(timeout=20)
@@ -457,6 +615,15 @@ class OfiHandlerThreadsTests(unittest.TestCase):
         self.assertGreaterEqual(d["offloaded"], 24)    # every PUT (its payload is pulled)
         self.assertGreaterEqual(d["inflight_max"], 6)
         self.assertLess(d["seconds"], 1.2)             # 3 rounds of 100 ms, not 24
+
+    def test_more_requests_than_frames(self):
+        """every frame with the handler threads and more requests waiting:
+        the endpoint takes finished ones back while it waits for a frame (it
+        did not: 30 s, then the request was refused)"""
+        d = self.run_puts(23840, 300_000, clients=32, ROCE_OFI_HANDLER_THREADS="2", ROCE_BUFPOOL_MAX="12",
+                          ROCEPOOL_TEST_OST_WRITE_DELAY_MS="20")
+        self.assertGreaterEqual(d["offloaded"], 60)
+        self.assertLess(d["seconds"], 15)
 
     def test_small_requests_stay_with_the_endpoint_thread(self):
         d = self.run_puts(23820, 1000, ROCE_OFI_HANDLER_THREADS="8")
@@ -517,6 +684,15 @@ class OfiClientStatsTests(unittest.TestCase):
     def test_off_there_is_no_file(self):
         self.assertIsNone(self.run_client(23850))
         self.assertEqual([f for f in os.listdir("/dev/shm") if f.startswith("rocepool-client-")], [])
+
+    def test_a_wait_object_that_does_not_wait(self):
+        """hpc6id: every wait on the completion queue returned at once, and a
+        client waiting for a bulk transfer went round 8000-9600 times per
+        request, a core each; now it sleeps between looks"""
+        d = self.run_client(23870, ROCEPOOL_CLIENT_STATS="1", ROCE_OFI_CQ_WAIT="hot", ROCEPOOL_TEST_OST_WRITE_DELAY_MS="20")
+        self.assertGreaterEqual(d["bulk_reqs"], 5)
+        self.assertGreater(d["sleeps"], 100)                 # 5 x 20 ms in steps of 50 us
+        self.assertLess(d["wait_loops"], 40 * d["sleeps"])
 
     def test_requests_and_waits_are_counted(self):
         d = self.run_client(23860, ROCEPOOL_CLIENT_STATS="1")

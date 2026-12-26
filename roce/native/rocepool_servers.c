@@ -516,6 +516,9 @@ static int arena_grow(obj_arena_t *a) {
     c->len = ARENA_CHUNK;
     c->base = mmap(NULL, c->len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (c->base == MAP_FAILED) { free(c); return -ENOMEM; }
+#ifdef MADV_HUGEPAGE
+    madvise(c->base, c->len, MADV_HUGEPAGE);  /* else every new MiB of cache is 256 page faults inside a request */
+#endif
     c->mem = roce_mem_register(c->base, c->len);
     if (!c->mem) { munmap(c->base, c->len); free(c); return -ENOMEM; }
     roce_server_t *srv = atomic_load(&a->server);
@@ -643,12 +646,21 @@ typedef struct kv_entry {
     /* the RAM copy has bytes the tier copy lacks: written back once, when
      * evicted (WRITE_AT pieces of a stripe filled out of order) */
     uint8_t tier_dirty;
+    /* write-back on a durable OST (wb_*): */
+    uint8_t wb_list;      /* in line to be written: 1 dirty, 2 full */
+    uint8_t flushing;     /* being written from a copy: not freed, its slab not changed (ent_settle) */
+    uint8_t logged;       /* the log has a record of it, as lsize / lver: what the tier holds */
+    size_t filled;        /* bytes written since it was last clean */
+    uint64_t wb_seq, wb_ns, lver;
+    size_t lsize;
+    struct kv_entry *wb_prev, *wb_next;
     uint8_t rconf;        /* a standby's resync: confirmed as the primary's (repl_*) */
     struct kv_entry *lru_prev, *lru_next;
 } kv_entry;
 
 typedef struct {
     pthread_mutex_t lock;
+    pthread_cond_t cv;  /* a flush of one of its entries is over */
     kv_entry **slots;
     size_t nslots, count;
 } kv_stripe;
@@ -679,6 +691,12 @@ typedef struct {
     int ev_started;
     atomic_ullong inline_evictions;    /* requests that had to evict themselves (past the hard limit) */
     atomic_int writeback_failed;       /* a write-back failed (tier full?): WRITE_AT writes through again */
+    /* write-back on a durable OST (wb_*) */
+    int wb_threads;
+    pthread_mutex_t wb_lk;
+    pthread_cond_t wb_cv, wb_done;
+    struct { kv_entry *head, *tail; } wb[3];  /* [1] dirty, oldest first; [2] full: to be written now */
+    uint64_t wb_seq, wb_fly[64];              /* wb_fly: the wb_seq of each write-back under way, 0 none */
     obj_arena_t arena;              /* every RAM copy: registered, one-sided readable */
     /* durability (ROCEPOOL_OST_LOG): every object's slab, size and version
      * in a log, written through to the tier and synced before a reply */
@@ -965,6 +983,7 @@ static void arena_tier_notify(void *base, size_t len, void *user) { ost_tier_not
 static void *ost_evictor(void *arg);
 static void tier_readers_start(ost_store *s);
 static int ost_open_log(ost_store *s, const char *spec, int n);
+static void wb_start(ost_store *s);
 static ost_store *ost_new(void) {
     ost_store *s = calloc(1, sizeof(*s));
     if (!s) return NULL;
@@ -973,6 +992,7 @@ static ost_store *ost_new(void) {
         s->stripes[i].nslots = 64;
         s->stripes[i].slots = calloc(64, sizeof(kv_entry *));
         if (!s->stripes[i].slots) return NULL;
+        pthread_cond_init(&s->stripes[i].cv, NULL);
     }
     pthread_mutex_init(&s->lru_lock, NULL);
     pthread_mutex_init(&s->dq_lk, NULL);
@@ -1005,6 +1025,7 @@ static ost_store *ost_new(void) {
     }
     const char *lspec = getenv("ROCEPOOL_OST_LOG");
     if (lspec && *lspec && ost_open_log(s, lspec, my_n)) return NULL;
+    wb_start(s);
     tier_readers_start(s);
     return s;
 }
@@ -1047,6 +1068,7 @@ static void lru_drop(ost_store *s, kv_entry *e) {
 static int ent_sync(ost_store *s, kv_entry *e, uint64_t off, size_t len, size_t reserve);
 static void lru_touch(ost_store *s, kv_entry *e);
 static void ost_evict_to(ost_store *s, uint64_t target);
+static void wb_hurry(ost_store *s, kv_entry *e);
 static void *ost_evictor(void *arg) {
     ost_store *s = arg;
     pthread_setname_np(pthread_self(), "ost-evict");
@@ -1105,6 +1127,19 @@ static void ost_evict_to(ost_store *s, uint64_t target) {
             s->lru_head = e;
             if (!s->lru_tail) s->lru_tail = e;
             pthread_mutex_unlock(&s->lru_lock);
+            continue;
+        }
+        if (s->wb_threads && (e->tier_dirty || e->flushing)) {
+            /* a flusher's, now; the next candidate meanwhile */
+            attempts--;
+            wb_hurry(s, e);
+            lru_unlink(s, e);
+            e->lru_next = s->lru_head;
+            if (s->lru_head) s->lru_head->lru_prev = e;
+            s->lru_head = e;
+            if (!s->lru_tail) s->lru_tail = e;
+            pthread_mutex_unlock(&s->lru_lock);
+            pthread_mutex_unlock(&st->lock);
             continue;
         }
         lru_unlink(s, e);
@@ -1338,14 +1373,21 @@ static void ost_rec_head(uint8_t h[33], const kv_entry *e) {
     wr_u64le(h + 17, e->size);
     wr_u64le(h + 25, e->version);
 }
-static void ost_log_set(ost_store *s, const kv_entry *e) {
+/* e as its tier copy is: `size` and `version` of the bytes there */
+static void ost_log_as(ost_store *s, kv_entry *e, uint64_t size, uint64_t version) {
     if (!s->wal) return;
     uint8_t h[33];
     ost_rec_head(h, e);
+    wr_u64le(h + 17, size);
+    wr_u64le(h + 25, version);
+    e->logged = 1;
+    e->lsize = (size_t)size;
+    e->lver = version;
     uint64_t lsn = wal_append(s->wal, h, 33, e->key, e->key_len, NULL, 0);
     if (!lsn) atomic_fetch_add(&s->log_fail, 1);
     wal_note(s->wal, lsn);
 }
+static void ost_log_set(ost_store *s, kv_entry *e) { ost_log_as(s, e, e->size, e->version); }
 static void ost_log_del(ost_store *s, const char *key, size_t kl) {
     if (!s->wal) return;
     uint8_t h[5];
@@ -1399,6 +1441,9 @@ static int ost_replay_rec(void *user, const uint8_t *r, size_t len) {
     e->version = rd_u64le(r + 25);
     e->updated_at = e->created_at;
     e->on_tier = 1;
+    e->logged = 1;
+    e->lsize = e->size;
+    e->lver = e->version;
     atomic_fetch_add(&s->bytes, e->size);
     return 0;
 }
@@ -1431,8 +1476,11 @@ static int ost_snapshot(void *store, ckpt_writer_t *ck, uint64_t *entries) {
             for (size_t j = at; j < to && !rc; j++)
                 for (kv_entry *e = st->slots[j]; e && !rc; e = e->next) {
                     uint8_t h[37];
+                    int ahead = s->wb_threads && (e->tier_dirty || e->flushing);  /* newer bytes only in RAM */
+                    if (ahead && !e->logged) continue;  /* none of it is on the tier: its record comes with its write-back */
                     wr_u32le(h, (uint32_t)(33 + e->key_len));
                     ost_rec_head(h + 4, e);
+                    if (ahead) { wr_u64le(h + 4 + 17, e->lsize); wr_u64le(h + 4 + 25, e->lver); }
                     rc = buf_put(&b, h, 37) || buf_put(&b, e->key, e->key_len) ? -ENOMEM : 0;
                 }
             at = to;
@@ -1447,6 +1495,258 @@ static int ost_snapshot(void *store, ckpt_writer_t *ck, uint64_t *entries) {
     }
     free(b.p);
     return rc;
+}
+
+/* ---- write-back on a durable OST ----
+ * A write that may be replied to before it is durable (RQF_ASYNC: the
+ * client's fsync / close / exit send OP_OST_COMMIT) need not go to the tier
+ * piece by piece. ior-hard's stripes arrive as ~23 pieces of 47008 bytes
+ * from as many ranks, out of order: each piece was a write into the page
+ * cache with the gap before it zeroed, 1.85 bytes written per byte, and
+ * 1.3-1.6 ms of an OST thread's CPU per 820 KiB of them (2 x
+ * hpc6id.32xlarge: 3.4 GiB/s per host on 24 test drives). Now a piece is
+ * copied into the object's RAM copy and its log record waits: the object is
+ * written once, whole, straight to the device -- by a flusher as soon as
+ * its stripe is full, after WB_AGE_NS otherwise, when the RAM cache is
+ * short, or by the commit barrier, which writes everything written before
+ * it and is answered once the log has it all. A crash before that loses
+ * only what the client was never told is durable; the epoch in the
+ * barrier's reply tells it (as before, when the page cache and the log's
+ * tail were what was lost). Not with a standby (its records follow the log).
+ * ROCEPOOL_OST_WB_THREADS (default 16; 0: through to the tier, as before). */
+#define WB_AGE_NS 1000000000ull
+#define WB_FULL (1u << 20)
+#define WB_FLY 64
+static __thread int tl_wb_ok;     /* this request may be replied to early */
+static __thread int tl_wb_used;   /* it left bytes only in RAM */
+
+/* Locks: an entry's stripe, then wb_lk (the other way round: trylock). */
+static void wb_unlink(ost_store *s, kv_entry *e) {  /* caller holds wb_lk */
+    int l = e->wb_list;
+    if (!l) return;
+    if (e->wb_prev) e->wb_prev->wb_next = e->wb_next; else s->wb[l].head = e->wb_next;
+    if (e->wb_next) e->wb_next->wb_prev = e->wb_prev; else s->wb[l].tail = e->wb_prev;
+    e->wb_prev = e->wb_next = NULL;
+    e->wb_list = 0;
+}
+static void wb_link(ost_store *s, kv_entry *e, int l) {  /* at the tail; caller holds wb_lk */
+    e->wb_prev = s->wb[l].tail;
+    e->wb_next = NULL;
+    if (s->wb[l].tail) s->wb[l].tail->wb_next = e; else s->wb[l].head = e;
+    s->wb[l].tail = e;
+    e->wb_list = (uint8_t)l;
+}
+/* the cache is short of room: e is to be written now (caller holds its stripe) */
+static void wb_hurry(ost_store *s, kv_entry *e) {
+    pthread_mutex_lock(&s->wb_lk);
+    if (e->wb_list == 1) {
+        wb_unlink(s, e);
+        wb_link(s, e, 2);
+        pthread_cond_signal(&s->wb_cv);
+    }
+    pthread_mutex_unlock(&s->wb_lk);
+}
+/* e's bytes are on the tier, or no longer wanted (caller holds its stripe; it is settled) */
+static void wb_forget(ost_store *s, kv_entry *e) {
+    e->tier_dirty = 0;
+    e->filled = 0;
+    if (!s->wb_threads || !e->wb_list) return;
+    pthread_mutex_lock(&s->wb_lk);
+    wb_unlink(s, e);
+    pthread_mutex_unlock(&s->wb_lk);
+}
+/* n more bytes of e are only in RAM (caller holds its stripe) */
+static void wb_mark(ost_store *s, kv_entry *e, size_t n) {
+    e->filled += n;
+    e->tier_dirty = 1;
+    tl_wb_used = 1;
+    int full = e->size >= WB_FULL && e->filled >= e->size;
+    pthread_mutex_lock(&s->wb_lk);
+    if (!e->wb_list) {
+        e->wb_seq = ++s->wb_seq;
+        e->wb_ns = mono_ns();
+        wb_link(s, e, full ? 2 : 1);
+    } else if (full && e->wb_list == 1) {
+        wb_unlink(s, e);
+        wb_link(s, e, 2);
+    } else {
+        full = 0;
+    }
+    if (full) pthread_cond_signal(&s->wb_cv);
+    pthread_mutex_unlock(&s->wb_lk);
+}
+/* An entry whose slab, record or existence is about to change: once no
+ * flush of it is under way. Its stripe is let go meanwhile, so it is looked
+ * up again. */
+static kv_entry **ent_settle(ost_store *s, kv_stripe *st, uint64_t h, const char *key, size_t kl) {
+    kv_entry **pp;
+    while (*(pp = kv_find(st, h, key, kl)) && s->wb_threads && (*pp)->flushing) pthread_cond_wait(&st->cv, &st->lock);
+    return pp;
+}
+/* a settled dirty entry, written whole under its stripe's lock; the caller logs it */
+static int ent_clean(ost_store *s, kv_entry *e) {
+    int rc = ent_sync(s, e, 0, e->size, 0);
+    if (!rc) wb_forget(s, e);
+    return rc;
+}
+
+/* Write one entry back: a full one first, else the oldest dirty one -- of
+ * those dirty since `upto` (wb_seq) and `older` (mono ns) or before.
+ * 1: written; 0: none to write; -1: the write failed (it stays dirty);
+ * 2: those left are busy just now. */
+static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
+    kv_entry *e = NULL;
+    kv_stripe *st = NULL;
+    int busy = 0, slot = 0;
+    pthread_mutex_lock(&s->wb_lk);
+    while (slot < WB_FLY && s->wb_fly[slot]) slot++;
+    if (slot == WB_FLY) { pthread_mutex_unlock(&s->wb_lk); return 2; }
+    for (int l = 2; l >= 1 && !e; l--)
+        for (kv_entry *x = s->wb[l].head; x; x = x->wb_next) {
+            if (l == 1 && (x->wb_seq > upto || x->wb_ns > older)) break;  /* in order of both */
+            if (x->wb_seq > upto) continue;
+            kv_stripe *xs = ost_stripe(s, x->hash);
+            if (pthread_mutex_trylock(&xs->lock)) { busy = 1; continue; }
+            if (x->flushing) { pthread_mutex_unlock(&xs->lock); busy = 1; continue; }
+            e = x;
+            st = xs;
+            break;
+        }
+    if (!e) { pthread_mutex_unlock(&s->wb_lk); return busy ? 2 : 0; }
+    uint64_t seq = e->wb_seq, ns = e->wb_ns;
+    wb_unlink(s, e);
+    s->wb_fly[slot] = seq;
+    pthread_mutex_unlock(&s->wb_lk);
+
+    /* from a copy, so that the stripe's other requests go on meanwhile */
+    static __thread uint8_t *bounce;
+    static __thread size_t bounce_cap;
+    size_t size = e->size, cap = (size + TIER_PAGE - 1) & ~(size_t)(TIER_PAGE - 1), filled = e->filled;
+    uint64_t version = e->version;
+    int rc = 0;
+    if (cap > bounce_cap) {
+        free(bounce);
+        bounce = NULL;
+        rc = posix_memalign((void **)&bounce, TIER_PAGE, cap) ? -ENOMEM : 0;
+        bounce_cap = rc ? 0 : cap;
+    }
+    tier_ext_t ext = e->ext;
+    int fresh = !e->on_tier || size > ost_tier_class_bytes(ext.cls);
+    /* a stripe not full yet: a slab for all of it, as grow_reserve does */
+    if (!rc && fresh) rc = ost_tier_alloc(s->tier, size < WB_FULL && e->data_cap >= WB_FULL ? WB_FULL : size, &ext);
+    int took = !rc && fresh;
+    if (!rc) {
+        memcpy(bounce, e->data, size);
+        memset(bounce + size, 0, cap - size);
+    }
+    e->tier_dirty = 0;
+    e->filled = 0;
+    e->flushing = 1;
+    pthread_mutex_unlock(&st->lock);
+    if (!rc && size)
+        rc = size >= WB_FULL / 4 && ost_tier_direct(s->tier) && cap <= ost_tier_class_bytes(ext.cls)
+                 ? ost_tier_write_direct(s->tier, &ext, 0, bounce, cap)
+                 : ost_tier_write(s->tier, &ext, 0, bounce, size);
+    pthread_mutex_lock(&st->lock);
+    uint64_t keep = tl_wal_lsn;  /* of the request this thread is in, if any */
+    tl_wal_lsn = 0;
+    if (!rc) {
+        if (took) {
+            if (e->on_tier) slab_release(s, &e->ext);
+            e->ext = ext;
+            e->on_tier = 1;
+        }
+        ost_log_as(s, e, size, version);
+        slab_release_queue(tl_wal_lsn);
+        if (tl_wal_lsn == UINT64_MAX) rc = -EIO;
+        atomic_fetch_add(&s->tier_bytes_written, size);
+        atomic_fetch_add(&s->writebacks, 1);
+    } else if (took) {
+        ost_tier_free(s->tier, &ext);
+    }
+    tl_wal_lsn = keep;
+    e->flushing = 0;
+    pthread_mutex_lock(&s->wb_lk);
+    if (rc) {  /* its bytes are only in RAM: dirty as it was, first in line */
+        if (!atomic_exchange(&s->writeback_failed, 1))
+            fprintf(stderr, "rocepool OST: writing an object back to the tier failed (%s): writes go through to it until one succeeds\n",
+                    strerror(-rc));
+        e->tier_dirty = 1;
+        e->filled += filled;
+        wb_unlink(s, e);
+        e->wb_seq = seq;
+        e->wb_ns = ns;
+        e->wb_next = s->wb[1].head;
+        if (e->wb_next) e->wb_next->wb_prev = e; else s->wb[1].tail = e;
+        s->wb[1].head = e;
+        e->wb_list = 1;
+    } else {
+        atomic_store(&s->writeback_failed, 0);
+    }
+    s->wb_fly[slot] = 0;
+    pthread_cond_broadcast(&s->wb_done);
+    pthread_mutex_unlock(&s->wb_lk);
+    pthread_cond_broadcast(&st->cv);
+    pthread_mutex_unlock(&st->lock);
+    return rc ? -1 : 1;
+}
+
+/* everything written before now is on the tier and in the log (not yet durable: the log's commit) */
+static int wb_barrier(ost_store *s) {
+    if (!s->wb_threads) return 0;
+    pthread_mutex_lock(&s->wb_lk);
+    uint64_t upto = s->wb_seq;
+    pthread_mutex_unlock(&s->wb_lk);
+    for (;;) {
+        int r = wb_flush_one(s, upto, UINT64_MAX), fly = 0;
+        if (r < 0) return -EIO;
+        if (r == 1) continue;
+        if (r == 2) { usleep(50); continue; }
+        pthread_mutex_lock(&s->wb_lk);  /* none left in line: those under way */
+        for (int i = 0; i < WB_FLY; i++) fly |= s->wb_fly[i] && s->wb_fly[i] <= upto;
+        if (fly) pthread_cond_wait(&s->wb_done, &s->wb_lk);
+        /* one that failed meanwhile is in line again: only an empty line is the end */
+        else fly = (s->wb[1].head && s->wb[1].head->wb_seq <= upto);
+        for (kv_entry *x = s->wb[2].head; x && !fly; x = x->wb_next) fly = x->wb_seq <= upto;
+        pthread_mutex_unlock(&s->wb_lk);
+        if (!fly) return 0;
+    }
+}
+
+static void *wb_main(void *arg) {
+    ost_store *s = arg;
+    pthread_setname_np(pthread_self(), "ost-flush");
+    for (;;) {
+        uint64_t now = mono_ns();
+        int r = wb_flush_one(s, UINT64_MAX, now > WB_AGE_NS ? now - WB_AGE_NS : 0);
+        if (r == 1) { wal_kick(s->wal); continue; }
+        if (r == 2) { usleep(100); continue; }
+        if (r < 0) { usleep(200000); continue; }
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 200 * 1000000L;
+        if (ts.tv_nsec >= 1000000000L) { ts.tv_nsec -= 1000000000L; ts.tv_sec++; }
+        pthread_mutex_lock(&s->wb_lk);
+        if (!s->wb[2].head) pthread_cond_timedwait(&s->wb_cv, &s->wb_lk, &ts);
+        pthread_mutex_unlock(&s->wb_lk);
+    }
+    return NULL;
+}
+
+static void wb_start(ost_store *s) {
+    pthread_mutex_init(&s->wb_lk, NULL);
+    pthread_cond_init(&s->wb_cv, NULL);
+    pthread_cond_init(&s->wb_done, NULL);
+    const char *v = getenv("ROCEPOOL_OST_WB_THREADS");
+    int n = v && *v ? atoi(v) : 16;
+    if (n > WB_FLY / 2) n = WB_FLY / 2;  /* the rest: barriers and writers that help */
+    if (n <= 0 || !s->wal || s->ram_budget < (64u << 20)) return;
+    for (int i = 0; i < n; i++) {
+        pthread_t t;
+        if (pthread_create(&t, NULL, wb_main, s)) break;
+        pthread_detach(t);
+        s->wb_threads++;
+    }
 }
 
 static int ost_open_log(ost_store *s, const char *spec, int n) {
@@ -1548,7 +1848,20 @@ typedef struct tier_rd {
     pthread_mutex_t lk;
     pthread_cond_t cv;
     int state;               /* 0 pending, 1 done, -1 failed */
+    uint8_t *dst;            /* where the bytes go: v + 8, or the reply itself (direct) */
+    int direct;
+    struct tier_rdv *grp;    /* one of a batch's reads (ost_read_batch): lk, cv and state are not used */
 } tier_rd_t;
+
+/* the tier reads of one BATCH of READ_ATs: its reply goes when the last is in */
+typedef struct tier_rdv {
+    pthread_mutex_t lk;
+    pthread_cond_t cv;
+    size_t left;
+    int failed;
+    size_t n;
+    tier_rd_t *rd;           /* n of them */
+} tier_rdv_t;
 
 /* a READ_AT's read of the tier; tests only: ROCEPOOL_TEST_OST_READ_DELAY_US
  * makes each one wait that long first (a device's latency, without its CPU),
@@ -1566,7 +1879,7 @@ static int tier_read_at(ost_store *s, const tier_ext_t *ext, uint64_t off, void 
 
 static void tier_rd_run(tier_rd_t *r) {
     ost_store *s = r->s;
-    int rc = tier_read_at(s, &r->ext, r->from, r->v + 8, r->n);
+    int rc = tier_read_at(s, &r->ext, r->from, r->dst, r->n);
     atomic_fetch_add(&s->tier_reads, 1);
     pthread_mutex_lock(&r->st->lock);
     kv_entry *e = *kv_find(r->st, r->h, r->key, r->key_len);
@@ -1575,12 +1888,20 @@ static void tier_rd_run(tier_rd_t *r) {
         rc = 0;
         size_t have = e && r->from < e->size ? e->size - (size_t)r->from : 0;
         if (have > r->n) have = r->n;
-        if (have && e->data) memcpy(r->v + 8, e->data + r->from, have);
-        else if (have) { rc = ost_tier_read(s->tier, &e->ext, r->from, r->v + 8, have); atomic_fetch_add(&s->tier_reads, 1); }
-        if (have < r->n) memset(r->v + 8 + have, 0, r->n - have);
-        wr_u64be(r->v, e ? e->version : 0);
+        if (have && e->data) memcpy(r->dst, e->data + r->from, have);
+        else if (have) { rc = ost_tier_read(s->tier, &e->ext, r->from, r->dst, have); atomic_fetch_add(&s->tier_reads, 1); }
+        if (have < r->n) memset(r->dst + have, 0, r->n - have);
+        if (!r->direct) wr_u64be(r->v, e ? e->version : 0);
     }
     pthread_mutex_unlock(&r->st->lock);
+    if (r->grp) {
+        tier_rdv_t *g = r->grp;
+        pthread_mutex_lock(&g->lk);
+        if (rc) g->failed = 1;
+        if (--g->left == 0) pthread_cond_broadcast(&g->cv);
+        pthread_mutex_unlock(&g->lk);
+        return;
+    }
     pthread_mutex_lock(&r->lk);
     r->state = rc ? -1 : 1;
     pthread_cond_broadcast(&r->cv);
@@ -1615,7 +1936,8 @@ static int tier_rd_ready(void *obj, uint64_t token, int block) {
 
 static void tier_rd_fill(void *obj, uint8_t *reply, size_t len) {
     tier_rd_t *r = obj;
-    if (reply && r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
+    if (r->direct) tier_rd_ready(r, 0, 1);   /* the reply goes once this returns */
+    else if (reply && r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
     pthread_mutex_destroy(&r->lk);
     pthread_cond_destroy(&r->cv);
     free(r->v);
@@ -1637,11 +1959,15 @@ static void tier_readers_start(ost_store *s) {
     }
 }
 
+/* a BATCH's sub-request: its reply is copied into the batch's at once, so
+ * none may be completed later (a GET_V of an object only on the tier was) */
+static __thread int tl_in_batch;
+
 /* under st->lock, e only on the tier: 0 = the read is queued and the
  * transport holds the reply (v) until it is done; -1 = read it here */
 static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t *f, kv_entry *e, size_t from, size_t n,
                           const uint8_t *reply, uint8_t *v, size_t reply_len) {
-    if (!s->rd_threads) return -1;
+    if (!s->rd_threads || tl_in_batch) return -1;
     tier_rd_t *r = calloc(1, sizeof(*r));
     char *k = r ? malloc(f->key_len ? f->key_len : 1) : NULL;
     uint8_t *buf = k ? malloc(8 + n) : NULL;
@@ -1651,7 +1977,7 @@ static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t
     memcpy(k, f->key, f->key_len);
     memcpy(buf, v, 8);  /* the version, as of now */
     *r = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = from, .key = k,
-                     .key_len = f->key_len, .n = n, .ext = e->ext, .voff = (size_t)(v - reply), .v = buf};
+                     .key_len = f->key_len, .n = n, .ext = e->ext, .voff = (size_t)(v - reply), .v = buf, .dst = buf + 8};
     pthread_mutex_init(&r->lk, NULL);
     pthread_cond_init(&r->cv, NULL);
     pthread_mutex_lock(&s->rq_lk);
@@ -1661,6 +1987,196 @@ static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t
     pthread_mutex_unlock(&s->rq_lk);
     atomic_fetch_add(&s->async_reads, 1);
     return 0;
+}
+
+/* The same for a GET of a file's stripe, read straight into the reply. Only
+ * where that reply stays in place until it is sent (a large one: 256 KiB is
+ * past any small frame), and only for stripes: one deleted or cut meanwhile
+ * reads as the hole it is then, where a GET of a KV object must give a
+ * whole version or NOT_FOUND. */
+#define GET_ASYNC_MIN (256u << 10)
+static int tier_get_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t *f, kv_entry *e, uint8_t *v,
+                           size_t reply_len) {
+    if (!s->rd_threads || tl_in_batch || e->size < GET_ASYNC_MIN || !memmem(f->key, f->key_len, ".stripe.", 8)) return -1;
+    tier_rd_t *r = calloc(1, sizeof(*r));
+    char *k = r ? malloc(f->key_len) : NULL;
+    if (!k || roce_server_defer_reply(tier_rd_ready, r, 0, reply_len) != 0) { free(r); free(k); return -1; }
+    roce_server_defer_fill(tier_rd_fill);
+    memcpy(k, f->key, f->key_len);
+    *r = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .key = k, .key_len = f->key_len,
+                     .n = e->size, .ext = e->ext, .dst = v, .direct = 1};
+    pthread_mutex_init(&r->lk, NULL);
+    pthread_cond_init(&r->cv, NULL);
+    pthread_mutex_lock(&s->rq_lk);
+    if (s->rq_tail) s->rq_tail->next = r; else s->rq_head = r;
+    s->rq_tail = r;
+    pthread_cond_signal(&s->rq_cv);
+    pthread_mutex_unlock(&s->rq_lk);
+    atomic_fetch_add(&s->async_reads, 1);
+    return 0;
+}
+
+static int tier_rdv_ready(void *obj, uint64_t token, int block) {
+    (void)token;
+    tier_rdv_t *g = obj;
+    pthread_mutex_lock(&g->lk);
+    while (block && g->left) pthread_cond_wait(&g->cv, &g->lk);
+    int st = g->left ? 0 : g->failed ? -1 : 1;
+    pthread_mutex_unlock(&g->lk);
+    return st;
+}
+
+static void tier_rdv_free(tier_rdv_t *g) {
+    for (size_t i = 0; i < g->n; i++) { free(g->rd[i].v); free(g->rd[i].key); }
+    pthread_mutex_destroy(&g->lk);
+    pthread_cond_destroy(&g->cv);
+    free(g->rd);
+    free(g);
+}
+
+static void tier_rdv_fill(void *obj, uint8_t *reply, size_t len) {
+    tier_rdv_t *g = obj;
+    for (size_t i = 0; reply && i < g->n; i++) {
+        tier_rd_t *r = &g->rd[i];
+        if (r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
+    }
+    tier_rdv_free(g);
+}
+
+/* A BATCH of nothing but READ_ATs (validated by the caller): the client's
+ * stride readahead (ior-hard-read), the KV cache's batched reads. Each
+ * sub-reply is the one READ_AT alone would have got, written straight into
+ * the reply (the general BATCH copies each one twice more). What is only on
+ * the tier is read by the tier readers together, the reply held until the
+ * last is in; where the transport cannot hold a reply, here one by one. (In
+ * the general path a sub-request's async tier read was sent before its bytes
+ * were there.) */
+static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_t *out_len) {
+    size_t cap = 4, off = 4;
+    uint32_t *most = calloc(n, sizeof(*most));  /* what each may put in the reply */
+    if (!most) return frame_error(f, "STORAGE_ERROR", "out of memory", out_len);
+    for (uint32_t i = 0; i < n; i++) {
+        size_t kl = rd_u32le(f->val + off + 1), vl = rd_u32le(f->val + off + 5);
+        cap += 5 + 192;                 /* an error's code and message, or the version */
+        if (vl >= 12) {
+            uint64_t from = rd_u64le(f->val + off + 9 + kl);
+            uint32_t len = rd_u32le(f->val + off + 9 + kl + 8);
+            uint64_t h = fnv1a((const char *)f->val + off + 9, kl);
+            kv_stripe *st = ost_stripe(s, h);
+            pthread_mutex_lock(&st->lock);
+            kv_entry *e = *kv_find(st, h, (const char *)f->val + off + 9, kl);
+            size_t have = e && from < e->size ? e->size - (size_t)from : 0;
+            pthread_mutex_unlock(&st->lock);
+            most[i] = (uint32_t)(have < len ? have : len);
+            cap += most[i];
+        }
+        off += 9 + kl + vl;
+    }
+    uint8_t *out = NULL, *v0 = frame_alloc(OP_BATCH_OK, f, cap, &out, out_len);
+    if (!v0) { free(most); return NULL; }
+    wr_u32le(v0, n);
+    uint8_t *w = v0 + 4;
+    tier_rdv_t *g = NULL;
+    int rc = 0;
+    uint64_t moved = 0;
+    off = 4;
+    for (uint32_t i = 0; i < n && !rc; i++) {
+        const char *key = (const char *)f->val + off + 9;
+        size_t kl = rd_u32le(f->val + off + 1), vl = rd_u32le(f->val + off + 5);
+        const uint8_t *val = (const uint8_t *)key + kl;
+        off += 9 + kl + vl;
+        atomic_fetch_add(&s->ops, 1);
+        const char *code = NULL;
+        char msg[160] = "";
+        if (vl < 12) {
+            code = "STORAGE_ERROR";
+            snprintf(msg, sizeof(msg), "short READ_AT value");
+        } else {
+            uint64_t from = rd_u64le(val), h = fnv1a(key, kl);
+            size_t len = rd_u32le(val + 8);
+            kv_stripe *st = ost_stripe(s, h);
+            pthread_mutex_lock(&st->lock);
+            kv_entry *e = *kv_find(st, h, key, kl);
+            if (!e) {
+                code = "NOT_FOUND";
+                snprintf(msg, sizeof(msg), "no such object: %.*s", (int)(kl > 120 ? 120 : kl), key);
+            } else {
+                size_t at = from < e->size ? (size_t)from : e->size, m = e->size - at;
+                if (len < m) m = len;
+                if (m > most[i]) m = most[i];  /* grown since: the bytes there were, as a read just before the write */
+                w[0] = OP_READ_AT_OK;
+                wr_u32le(w + 1, (uint32_t)(8 + m));
+                uint8_t *v = w + 5;
+                wr_u64be(v, e->version);
+                if (m && e->data) {
+                    memcpy(v + 8, e->data + at, m);
+                    if (s->tier) lru_touch(s, e);
+                } else if (m) {
+                    if (!g && s->rd_threads && (g = calloc(1, sizeof(*g)))) {
+                        g->rd = calloc(n, sizeof(*g->rd));
+                        pthread_mutex_init(&g->lk, NULL);
+                        pthread_cond_init(&g->cv, NULL);
+                        if (!g->rd) rc = -ENOMEM;
+                    }
+                    char *k = g && !rc ? malloc(kl ? kl : 1) : NULL;
+                    uint8_t *buf = k ? malloc(8 + m) : NULL;
+                    if (buf) {
+                        memcpy(k, key, kl);
+                        memcpy(buf, v, 8);
+                        g->rd[g->n++] = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = at,
+                                                    .key = k, .key_len = kl, .n = m, .ext = e->ext,
+                                                    .voff = (size_t)(v - out), .v = buf, .dst = buf + 8, .grp = g};
+                    } else if (!rc) {
+                        free(k);
+                        rc = tier_read_at(s, &e->ext, at, v + 8, m);
+                        atomic_fetch_add(&s->tier_reads, 1);
+                    }
+                }
+                w += 5 + 8 + m;
+                moved += m;
+            }
+            pthread_mutex_unlock(&st->lock);
+        }
+        if (code) {
+            size_t cl = strlen(code) + 1, ml = strlen(msg);
+            w[0] = OP_ERROR;
+            wr_u32le(w + 1, (uint32_t)(cl + ml));
+            memcpy(w + 5, code, cl);
+            memcpy(w + 5 + cl, msg, ml);
+            w += 5 + cl + ml;
+        }
+    }
+    free(most);
+    wr_u32le(out + 20, (uint32_t)(w - v0));  /* the frame's value length, now known */
+    *out_len = (size_t)(w - out);
+    if (g && !rc && g->n) {
+        g->left = g->n;
+        if (roce_server_defer_reply(tier_rdv_ready, g, 0, *out_len) == 0) {
+            roce_server_defer_fill(tier_rdv_fill);
+            size_t k = g->n;                 /* the last one queued may free g */
+            tier_rd_t *rd = g->rd;
+            for (size_t i = 0; i + 1 < k; i++) rd[i].next = &rd[i + 1];
+            atomic_fetch_add(&s->async_reads, k);
+            pthread_mutex_lock(&s->rq_lk);
+            if (s->rq_tail) s->rq_tail->next = rd; else s->rq_head = rd;
+            s->rq_tail = &rd[k - 1];
+            /* one thread each: all of them woken for every batch fought over
+             * the lock and the cores */
+            for (size_t i = 0; i < k && i < (size_t)s->rd_threads; i++) pthread_cond_signal(&s->rq_cv);
+            pthread_mutex_unlock(&s->rq_lk);
+            atomic_fetch_add(&s->data_out, moved);
+            return out;
+        }
+        for (size_t i = 0; i < g->n; i++) {  /* no held replies on this transport: read here */
+            tier_rd_run(&g->rd[i]);
+            memcpy(out + g->rd[i].voff, g->rd[i].v, 8 + g->rd[i].n);
+        }
+        if (g->failed) rc = -EIO;
+    }
+    if (g) tier_rdv_free(g);
+    if (rc) { roce_reply_free(out); return tier_error(f, "read", rc, out_len); }
+    atomic_fetch_add(&s->data_out, moved);
+    return out;
 }
 
 static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
@@ -1689,7 +2205,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         }
         double t = now_s();
         pthread_mutex_lock(&st->lock);
-        kv_entry **pp = kv_find(st, h, f->key, f->key_len);
+        kv_entry **pp = ent_settle(s, st, h, f->key, f->key_len);
         kv_entry *e = *pp;
         uint64_t cur = e ? e->version : by_token ? *wm : 0;
         if (has_expected && expected != cur) {
@@ -1733,7 +2249,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
                                  : ost_tier_write(s->tier, &e->ext, 0, data, dlen);
             if (!rc) atomic_fetch_add(&s->tier_bytes_written, dlen);
             if (!rc && moved) slab_release(s, &oldext);
-            if (!rc) e->tier_dirty = 0;
+            if (!rc) wb_forget(s, e);
             if (!rc && direct) atomic_fetch_add(&s->direct_writes, 1);
             if (old) atomic_fetch_sub(&s->ram_bytes, cap_mem(old_cap));
             if (data) { atomic_fetch_add(&s->ram_bytes, cap_mem(cap)); lru_touch(s, e); } else lru_drop(s, e);
@@ -1762,7 +2278,13 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         int rc = 0;
         size_t sent = v ? e->size : 0;   /* e may go once the lock is released */
         if (v && e->data) { memcpy(v, e->data, e->size); if (s->tier) lru_touch(s, e); }
-        else if (v && e->size) { rc = ost_tier_read(s->tier, &e->ext, 0, v, e->size); atomic_fetch_add(&s->tier_reads, 1); }
+        /* else: 8 endpoint threads per OST, each standing at the drive for
+         * its 1 MiB, were all of ior-easy-read (gh-51867326195: none of
+         * 229888 reads async, threads 83% busy, 8.8 ms queued for one) */
+        else if (v && e->size && tier_get_submit(s, st, h, f, e, v, *out_len) != 0) {
+            rc = tier_read_at(s, &e->ext, 0, v, e->size);
+            atomic_fetch_add(&s->tier_reads, 1);
+        }
         pthread_mutex_unlock(&st->lock);
         if (rc) { roce_reply_free(out); return tier_error(f, "read", rc, out_len); }
         atomic_fetch_add(&s->data_out, sent);
@@ -1781,13 +2303,14 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
     }
     case OP_DELETE: {
         pthread_mutex_lock(&st->lock);
-        kv_entry **pp = kv_find(st, h, f->key, f->key_len);
+        kv_entry **pp = ent_settle(s, st, h, f->key, f->key_len);
         kv_entry *e = *pp;
         if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
         *pp = e->next;
         st->count--;
         if (*wm < e->version + 1) *wm = e->version + 1;
         ost_log_del(s, e->key, e->key_len);
+        wb_forget(s, e);
         pthread_mutex_unlock(&st->lock);
         atomic_fetch_sub(&s->bytes, e->size);
         atomic_fetch_sub(&s->objects, 1);
@@ -1844,7 +2367,9 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         if (off > (1ull << 40)) return frame_error(f, "STORAGE_ERROR", "offset too large", out_len);
         double t = now_s();
         pthread_mutex_lock(&st->lock);
-        kv_entry **pp = kv_find(st, h, f->key, f->key_len);
+        /* its bytes may wait in RAM for one whole write (wb_*) */
+        int wb = tl_wb_ok && s->wb_threads && !atomic_load(&s->writeback_failed), waits = 0;
+        kv_entry **pp = wb ? kv_find(st, h, f->key, f->key_len) : ent_settle(s, st, h, f->key, f->key_len);
         kv_entry *e = *pp;
         size_t old_size = e ? e->size : 0, end = (size_t)off + dlen;
         size_t new_size = end > old_size ? end : old_size;
@@ -1900,7 +2425,8 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             int fresh = 0;
             if (!rc && (new_size > e->data_cap || !e->data)) {
                 size_t cap;
-                uint8_t *nd = ent_alloc_h(s, new_size, h, &cap);
+                size_t want = wb ? grow_reserve(off, new_size) : 0;  /* room for all the stripe's pieces at once */
+                uint8_t *nd = ent_alloc_h(s, want > new_size ? want : new_size, h, &cap);
                 if (!nd) rc = -ENOMEM;
                 else {
                     if (e->data) memcpy(nd, e->data, old_size);
@@ -1913,11 +2439,18 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             }
             if (!rc) {
                 if (!fresh) obj_begin(e->data);
-                if (new_size > old_size) memset(e->data + old_size, 0, new_size - old_size);
+                if (off > old_size) memset(e->data + old_size, 0, (size_t)off - old_size);  /* the gap; what else grew is dlen's */
                 memcpy(e->data + off, src, dlen);
                 e->size = new_size;
                 obj_publish(&s->arena, e->data, new_size);
-                if (s->tier && !s->durable && !atomic_load(&s->writeback_failed)) {
+                if (wb) {
+                    wb_mark(s, e, dlen);  /* its record comes with its write-back */
+                    waits = 1;
+                    lru_touch(s, e);
+                } else if (s->tier && s->wb_threads && e->tier_dirty) {
+                    rc = ent_clean(s, e);  /* this write must be durable, earlier ones are not: all of it */
+                    lru_touch(s, e);
+                } else if (s->tier && !s->durable && !atomic_load(&s->writeback_failed)) {
                     /* write-back: the tier copy is brought up to date
                      * when the object leaves RAM, one whole-object write
                      * instead of one per piece (IOR hard: ~22 per stripe,
@@ -1943,14 +2476,16 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         e->version++;
         if (s->repl && e->version < repl_vfloor(s->repl)) e->version = repl_vfloor(s->repl);
         e->updated_at = t;
-        if (s->durable && !e->on_tier) {  /* durable: never acknowledged from RAM alone */
+        if (s->durable && !waits && !e->on_tier) {  /* durable: never acknowledged from RAM alone */
             pthread_mutex_unlock(&st->lock);
             return frame_error(f, "STORAGE_ERROR", "object not on the tier", out_len);
         }
-        ost_log_set(s, e);
+        if (!waits) ost_log_set(s, e);
         uint64_t version = e->version;
         pthread_mutex_unlock(&st->lock);
         atomic_fetch_add(&s->bytes, new_size - old_size);
+        /* RAM full of what is not written yet: this writer helps, at the drives' pace */
+        if (waits && atomic_load(&s->ram_bytes) > s->ram_budget) wb_flush_one(s, UINT64_MAX, UINT64_MAX);
         ost_evict(s);
         uint8_t ok[16];
         wr_u64be(ok, version);
@@ -1996,7 +2531,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         uint64_t size = rd_u64le(f->val);
         uint64_t version = 0, cur = 0, freed = 0;
         pthread_mutex_lock(&st->lock);
-        kv_entry *e = *kv_find(st, h, f->key, f->key_len);
+        kv_entry *e = *ent_settle(s, st, h, f->key, f->key_len);
         if (e) {
             if (e->size > size) {
                 freed = e->size - size;
@@ -2006,6 +2541,14 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
                 if (s->repl && e->version < repl_vfloor(s->repl)) e->version = repl_vfloor(s->repl);
                 e->updated_at = now_s();
                 if (e->data) { obj_begin(e->data); obj_publish(&s->arena, e->data, e->size); }
+                if (s->wb_threads && e->tier_dirty) {  /* the cut is durable at the reply: so is what is left */
+                    int rc = ent_clean(s, e);
+                    if (rc) {
+                        pthread_mutex_unlock(&st->lock);
+                        atomic_fetch_sub(&s->bytes, freed);
+                        return tier_error(f, "write", rc, out_len);
+                    }
+                }
                 ost_log_set(s, e);
             }
             version = e->version;
@@ -2089,6 +2632,13 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
                 return frame_error(f, "STORAGE_ERROR", "malformed BATCH", out_len);
             off += kl + vl;
         }
+        int reads = n > 0;
+        off = 4;
+        for (uint32_t i = 0; i < n && reads; i++) {
+            reads = f->val[off] == OP_READ_AT;
+            off += 9 + (size_t)rd_u32le(f->val + off + 1) + rd_u32le(f->val + off + 5);
+        }
+        if (reads) return ost_read_batch(s, f, n, out_len);
         off = 4;
         buf_t b = {0};
         uint8_t hdr4[4];
@@ -2103,7 +2653,9 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             sub.val = f->val + off + sub.key_len;
             off += (size_t)sub.key_len + sub.val_len;
             size_t rl = 0;
+            tl_in_batch = 1;
             uint8_t *r = ost_handle(s, &sub, &rl);
+            tl_in_batch = 0;
             if (!r) { rc = -1; break; }
             frame_t rf;
             if (frame_decode(r, rl, &rf)) { roce_reply_free(r); rc = -1; break; }
@@ -5366,19 +5918,32 @@ static uint8_t *native_handler(const uint8_t *req, size_t req_len, size_t *resp_
     } else if (n->kind == ROCEPOOL_NATIVE_OST && f.op == OP_OST_COMMIT) {
         ost_store *s = n->ost;
         uint8_t v[16];
+        int brc = wb_barrier(s);  /* what waits in RAM: on the tier, its records in the log */
         uint64_t last = s->wal ? wal_last(s->wal) : 0, ep = s->wal ? s->epoch : 0;
         for (int i = 0; i < 8; i++) { v[i] = (uint8_t)(ep >> (8 * i)); v[8 + i] = (uint8_t)(last >> (8 * i)); }
-        out = frame_simple(OP_OST_COMMIT_OK, &f, v, 16, resp_len);
+        out = brc ? frame_error(&f, "STORAGE_ERROR", "written data could not be put on the tier", resp_len)
+                  : frame_simple(OP_OST_COMMIT_OK, &f, v, 16, resp_len);
         atomic_fetch_add(&s->commit_barriers, 1);
-        if (s->wal && out && last) {
+        if (s->wal && out && last && !brc) {
             tl_wal = s->wal;
             tl_wal_lsn = last;
         }
     } else if (n->kind == ROCEPOOL_NATIVE_OST) {
-        slab_reap(n->ost);
-        out = ost_handle(n->ost, &f, resp_len);
-        slab_release_queue(tl_wal_lsn);
         ost_store *s = n->ost;
+        slab_reap(s);
+        tl_wb_ok = s->wal && !s->repl && (f.flags & RQF_ASYNC);
+        tl_wb_used = 0;
+        out = ost_handle(s, &f, resp_len);
+        tl_wb_ok = 0;
+        slab_release_queue(tl_wal_lsn);
+        /* bytes left in RAM: the client owes a barrier, which writes them;
+         * the position (at least 1) only tells it so */
+        int in_ram = tl_wb_used, logged = tl_wal_lsn != 0;
+        if (in_ram && !logged) {
+            uint64_t at = wal_last(s->wal);
+            tl_wal = s->wal;
+            tl_wal_lsn = at ? at : 1;
+        }
         if (s->wal && (f.flags & RQF_ASYNC) && out && tl_wal_lsn && tl_wal_lsn != UINT64_MAX &&
             (out[4] == OP_WRITE_AT_OK || out[4] == OP_PUT_OK || out[4] == OP_BATCH_OK)) {  /* a batch: its last record */
             uint8_t *tx = ost_tx_append(out, resp_len, s->epoch, tl_wal_lsn);
@@ -5386,10 +5951,17 @@ static uint8_t *native_handler(const uint8_t *req, size_t req_len, size_t *resp_
                 out = tx;
                 static long lazy = -1;   /* ROCEPOOL_OST_ASYNC_COMMIT_KIB: log bytes waiting before an async write starts a commit; 0 (default): every write does */
                 if (lazy < 0) { const char *v = getenv("ROCEPOOL_OST_ASYNC_COMMIT_KIB"); lazy = v && *v ? atol(v) * 1024 : 0; if (lazy < 0) lazy = 0; }
-                if (lazy) wal_kick_lazy(s->wal, (size_t)lazy); else wal_kick(s->wal);
+                if (!logged) { /* nothing of this request's to commit */ }
+                else if (lazy) wal_kick_lazy(s->wal, (size_t)lazy); else wal_kick(s->wal);
                 tl_wal_lsn = 0;
+                in_ram = 0;
                 atomic_fetch_add(&s->async_writes, 1);
             }
+        }
+        if (in_ram && tl_wal_lsn != UINT64_MAX) {  /* not replied to early after all: durable first */
+            int brc = wb_barrier(s);
+            tl_wal = s->wal;
+            tl_wal_lsn = brc ? UINT64_MAX : wal_last(s->wal);
         }
     } else {
         out = mdt_handle(n->mdt, &f, resp_len);
