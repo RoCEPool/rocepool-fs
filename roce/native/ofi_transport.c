@@ -453,10 +453,15 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) {
     pthread_mutex_unlock(&g_doms_lk);
     if (rail == RAIL_NUMA) {
         const char *nn = getenv("ROCEPOOL_NUMA_NODE");
-        int want = nn && *nn ? atoi(nn) : -2;
-        rail = 0;
-        for (int j = 0; j < ndev; j++)
-            if (dev_numa(dev[j]) == want) { rail = j; break; }
+        int want = nn && *nn ? atoi(nn) : -2, hit = -1;
+        for (int j = 0; j < ndev && hit < 0; j++)
+            if (dev_numa(dev[j]) == want) hit = j;
+        /* No device says it is on this node (EC2 instances whose PCI
+         * functions all show one node, or none): the nodes in turn. All to
+         * rail 0 put every server of 2 x hpc6id.32xlarge on one of its two
+         * 100 Gb/s NICs (gh-51867326195: ior-hard-read 11.7 GiB/s per host,
+         * that NIC's line rate). */
+        rail = hit >= 0 ? hit : want > 0 ? want : 0;
     }
     rail = rail % roce_transport_rails();
     struct fi_info *info = dev[rail % ndev];
@@ -1961,6 +1966,7 @@ struct roce_server {
     int ndormant;
     struct worker *w;
     int nw;
+    int off_cap;     /* requests one endpoint may have with the handler threads, each holding a frame */
     int pull_pipe;   /* payload pulls in flight per thread (1: the thread waits) */
     int big_tx;      /* large replies in flight per thread (0: the thread waits) */
     int defer_big;   /* large replies held for an async read per thread (0: none) */
@@ -2094,6 +2100,8 @@ static void big_reap(struct worker *w) {
  * registrations). So it reaps while it waits, as tx_slot does. */
 static __thread int tl_reaping;   /* in defer_reap: not again from inside it */
 static void defer_reap(struct worker *w, int all);
+static __thread int tl_offreaping;  /* in offload_reap */
+static void offload_reap(struct worker *w);
 static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int timeout_ms) {
     struct rbuf *b = pool_get(p, 0);
     if (b || !w) return b ? b : pool_get(p, timeout_ms);
@@ -2102,6 +2110,10 @@ static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int tim
         big_reap(w);
         if (tl_tx) tx_reap(w);
         if (!tl_reaping) defer_reap(w, 0);
+        /* frames of requests the handler threads are done with: every
+         * endpoint waited here for them while they waited for an endpoint
+         * (gh-51867326195: 30 s, then "could not handle the request") */
+        if (!tl_offreaping && atomic_load(&w->noff)) offload_reap(w);
         if ((b = pool_get(p, 0))) return b;
         if (now_ms() > end) { set_error("buffer pool exhausted"); return NULL; }
         if (ep_wait(w->e, 1, -1) == -1) return NULL;   /* progresses the sends' completions */
@@ -2563,6 +2575,8 @@ static int offload(struct worker *w, const struct req_hdr *h, fi_addr_t to, cons
 
 /* the handed-off requests that are back: their replies, on this endpoint */
 static void offload_reap(struct worker *w) {
+    int kept = tl_kept;   /* the caller may be in the middle of a request of its own */
+    tl_offreaping = 1;
     pthread_mutex_lock(&w->done_lk);
     struct hjob *j = w->done;
     w->done = NULL;
@@ -2585,6 +2599,8 @@ static void offload_reap(struct worker *w) {
         free(j);
         j = nx;
     }
+    tl_offreaping = 0;
+    tl_kept = kept;
 }
 
 /* Transfers make progress only while somebody reads the endpoint's
@@ -2665,7 +2681,7 @@ static void *worker_main(void *arg) {
          * thread already has all the payload pulls in flight it may */
         int best = -1;
         fi_addr_t client = FI_ADDR_NOTAVAIL;
-        if (tl_npulls < w->s->pull_pipe) {
+        if (tl_npulls < w->s->pull_pipe && (!w->s->off_cap || atomic_load(&w->noff) < w->s->off_cap)) {
             pthread_mutex_lock(&w->pick);
             /* ...whose client has no earlier request still being served */
             for (int i = 0; i < e->nslots; i++)
@@ -3068,7 +3084,14 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
     if (pipe < 1) pipe = 1;
     if (pipe > PULL_PIPE_MAX) pipe = PULL_PIPE_MAX;
     if (big > BIG_TX_MAX) big = BIG_TX_MAX;
-    struct bufpool *pool = pool_for(s->d, max_frame_bytes + 4096, POOL_SERVER, (2 + pipe + big + dbig) * k * per + 8);
+    /* what the handler threads hold: their share per endpoint, as much again
+     * queued behind it (more would only wait there, holding a frame) */
+    uint32_t nh = env_u32("ROCE_OFI_HANDLER_THREADS", 0), off = 0;
+    if (nh > 256) nh = 256;
+    if (nh) off = 2 * ((nh + k - 1) / k) + 2;
+    s->off_cap = (int)off;
+    struct bufpool *pool = pool_for(s->d, max_frame_bytes + 4096, POOL_SERVER,
+                                    (2 + pipe + big + dbig) * k * per + off * k + 8);
     if (!pool) goto fail;
     while ((2 + pipe + big + dbig) * k * per + 8 > pool->max && (pipe > 1 || big > 0 || dbig > 0)) {
         if (dbig > 0) dbig--;
@@ -3126,8 +3149,6 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
             }
     if (pthread_create(&s->boot, NULL, boot_main, s)) { set_error("pthread_create failed"); goto fail_threads; }
     {
-        uint32_t nh = env_u32("ROCE_OFI_HANDLER_THREADS", 0);
-        if (nh > 256) nh = 256;
         pthread_mutex_init(&s->hq_lk, NULL);
         pthread_cond_init(&s->hq_cv, NULL);
         s->hthreads = nh ? calloc(nh, sizeof(*s->hthreads)) : NULL;

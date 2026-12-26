@@ -94,13 +94,18 @@ class OfiRailsTests(unittest.TestCase):
         p1.wait(timeout=20)
         self.assertIn("serves on rail 1 of 2", p1.stderr.read())
 
-    def test_numa_rail_without_a_pci_device_falls_back_to_rail_0(self):
+    def test_numa_rail_without_a_device_on_the_node_takes_them_in_turn(self):
         """ROCE_OFI_RAIL=numa picks the device on the server's NUMA node from
-        its PCI address; a provider without one (tcp here) serves on rail 0"""
+        its PCI address; where none says it is there (tcp here, hpc6id on
+        EC2) node 0 serves on rail 0 and node 1 on rail 1 -- not all on 0"""
+        for node, port in ((0, 24900), (1, 24920)):
+            self.numa_rail(node, port)
+
+    def numa_rail(self, node, port):
         env_was = os.environ.get("ROCEPOOL_NUMA_NODE")
-        os.environ["ROCEPOOL_NUMA_NODE"] = "1"
+        os.environ["ROCEPOOL_NUMA_NODE"] = str(node)
         try:
-            p, o = self.serve(24900, "numa", 2, 1)
+            p, o = self.serve(port, "numa", 2, 1)
         finally:
             if env_was is None:
                 os.environ.pop("ROCEPOOL_NUMA_NODE")
@@ -109,7 +114,7 @@ class OfiRailsTests(unittest.TestCase):
         self.assertEqual(self.client(o, 2)["BAD"], "[]")
         p.stdin.close()
         p.wait(timeout=20)
-        self.assertIn("serves on rail 0 of 2", p.stderr.read())
+        self.assertIn(f"serves on rail {node} of 2", p.stderr.read())
 
     def test_one_rail_unchanged(self):
         _, o = self.serve(24800, 0, 1, 2)

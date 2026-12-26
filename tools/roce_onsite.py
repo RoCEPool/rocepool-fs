@@ -909,8 +909,8 @@ CONFIGS["nodisk"] = ("MEASUREMENT ONLY, not a valid result: mdad with the OSTs' 
 # server has 8 threads for its endpoints: with 24 drives those may be what
 # waits (locally, 32 slow drives: 8 at a time wrote 0.22 GiB/s, unbounded
 # 0.41), hence vdisk24h. Logs stay on the real drives.
-VDISK = "582:1150"
-_VDISK_ARGS = ["--ost-tier", "file:/dev/shm/rocepool_vd_{n}.tier:160", "--ost-ram-cache-mib", "4096"]
+VDISK = "582:1150:null"
+_VDISK_ARGS = ["--ost-tier", "file:/dev/shm/rocepool_vd_{n}.tier:400", "--ost-ram-cache-mib", "4096"]
 for _n, _h in ((4, 0), (12, 0), (24, 0), (24, 32)):
     CONFIGS[f"vdisk{_n}" + ("h" if _h else "")] = (
         f"MEASUREMENT ONLY, not a valid result: mdad on {_n} virtual drives per host (RAM, held to the speed of hpc6id's "

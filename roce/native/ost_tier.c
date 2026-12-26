@@ -227,7 +227,11 @@ static int file_open(ost_tier_t *t, const char *spec, char *err, size_t err_len)
  * ROCEPOOL_TEST_TIER_DISKS="N:WRITE_MIB_S:READ_MIB_S": the file tier (put it
  * on tmpfs) answers as slowly as N drives of that speed in a RAID 0 of 512
  * KiB chunks would: each has one queue, a transfer waits for the drives its
- * chunks are on, then sleeps until the last is done. More drives than the
+ * chunks are on, then sleeps until the last is done. With ":null" after
+ * them a direct write's bytes are not kept (a read finds zeros): a drive
+ * takes them by DMA, where tmpfs cost the server's cores 0.6-1.2 ms per MiB
+ * (hpc6id, gh-51867326195; 0.05 ms with the real drives). IOR's easy files
+ * are not verified; what is written buffered (ior-hard) is kept. More drives than the
  * host has can so be put under the real servers, network and clients, to see
  * where the software stops following them. Speeds are this process's share:
  * two OSTs on the same drives get half each. */
@@ -235,6 +239,7 @@ static int file_open(ost_tier_t *t, const char *spec, char *err, size_t err_len)
 #define VD_CHUNK (512u << 10)
 static struct {
     int n;
+    int null;                        /* direct writes keep no bytes */
     double ns_per_byte[2];           /* read, write */
     pthread_mutex_t lk;
     uint64_t free_at[VD_MAX];        /* CLOCK_MONOTONIC ns */
@@ -249,7 +254,9 @@ static void vd_init(int fd) {
     int n = 0;
     double w = 0, r = 0;
     if (!e || !*e) return;
-    if (sscanf(e, "%d:%lf:%lf", &n, &w, &r) != 3 || n < 1 || n > VD_MAX || w <= 0 || r <= 0) {
+    char tail[8] = "";
+    int got = sscanf(e, "%d:%lf:%lf:%7s", &n, &w, &r, tail);
+    if (got < 3 || (got == 4 && strcmp(tail, "null")) || n < 1 || n > VD_MAX || w <= 0 || r <= 0) {
         fprintf(stderr, "rocepool OST: ROCEPOOL_TEST_TIER_DISKS=%s is not N:WRITE_MIB_S:READ_MIB_S: ignored\n", e);
         return;
     }
@@ -257,6 +264,7 @@ static void vd_init(int fd) {
     g_vd.ns_per_byte[1] = 1e9 / (w * 1048576.0);
     g_vd.n = n;
     g_vdirty.fd = fd;
+    g_vd.null = got == 4;
     fprintf(stderr, "rocepool OST: MEASUREMENT ONLY: %d virtual drives of %.0f MiB/s write, %.0f MiB/s read\n", n, w, r);
 }
 
@@ -329,7 +337,7 @@ static int xpwrite(int fd, const void *buf, size_t len, uint64_t off) {
         return e;
     }
     uint64_t t = vd_book(1, off, len);
-    int rc = xpwrite1(fd, buf, len, off);
+    int rc = g_vd.null ? 0 : xpwrite1(fd, buf, len, off);
     vd_wait(t);
     return rc;
 }
