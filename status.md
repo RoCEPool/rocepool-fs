@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 51897216677 (perf-batch-1226 against tags:join_bloom_chain.sort_keep.topn_late.wire_pack)
 
-Elapsed 12 min, updated 2026-12-26 04:46:21 UTC
+Elapsed 15 min, updated 2026-12-26 04:48:56 UTC
 
 ```
 04:33:27 [survey] begin machine survey
@@ -60,8 +60,52 @@ Elapsed 12 min, updated 2026-12-26 04:46:21 UTC
 04:44:15 [tags] Q07 all off: first 4006 ms
 04:44:25 [tags] Q07 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 4409 ms
 04:44:25 [tags] Q07: plan differs
+04:46:39 [tags] Q08 all off: first 133626 ms
+04:46:42 [tags] Q08 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2524 ms
+04:46:42 [tags] Q08: plan differs
+04:46:48 [tags] Q09 all off: first 5214 ms
+04:46:52 [tags] Q09 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 3871 ms
+04:46:52 [tags] Q09: plan differs
+04:46:56 [tags] Q10 all off: first 3734 ms
+04:47:04 [tags] Q10 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 3831 ms
+04:47:04 [tags] Q10: plan differs
+04:47:12 [tags] Q11 all off: first 7855 ms
+04:47:14 [tags] Q11 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1521 ms
+04:47:15 [tags] Q11: plan differs
+04:47:18 [tags] Q12 all off: first 3502 ms
+04:47:20 [tags] Q12 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1149 ms
+04:47:20 [tags] Q12: plan differs
+04:47:23 [tags] Q13 all off: first 2497 ms
+04:47:25 [tags] Q13 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1565 ms
+04:47:25 [tags] Q13: plan differs
+04:47:28 [tags] Q14 all off: first 1988 ms
+04:47:29 [tags] Q14 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1087 ms
+04:47:30 [tags] Q14: plan differs
+04:47:32 [tags] Q15 all off: first 2148 ms
+04:47:34 [tags] Q15 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1289 ms
+04:47:34 [tags] Q15: plan differs
+04:47:39 [tags] Q16 all off: first 3279 ms
+04:47:44 [tags] Q16 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2639 ms
+04:47:44 [tags] Q16: plan differs
+04:47:58 [tags] Q17 all off: first 14067 ms NOT AS DUCKDB (row count 2, expected 1)  Error: Socket unexpectedly closed while trying to read the next message from the client. Retrying command...   SE Shell could not connect to the SE node with URL: jdbc:se://172.31.39.75:9123?continueBatchOnError=true Please check if SE node is running at the address mentioned.
+04:47:58 [tags] a node died on Q17 all off
+04:47:58 [tags] Traceback (most recent call last):
+04:47:58 [tags]   File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 392, in <module>
+04:47:58 [tags]     sys.exit(main())
+04:47:58 [tags]              ^^^^^^
+04:47:58 [tags]   File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 305, in main
+04:47:58 [tags]     save()
+04:47:58 [tags]   File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 232, in save
+04:47:58 [tags]     text = report(r, cfgs)
+04:47:58 [tags]            ^^^^^^^^^^^^^^^
+04:47:58 [tags]   File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 128, in report
+04:47:58 [tags]     best = [d['cfg'][i].get('best_ms') for i in range(len(lab))]
+04:47:58 [tags]             ~~~~~~~~^^^
+04:47:58 [tags] IndexError: list index out of range
+04:47:59 [tags] done in 501 s tag_ab exit 1
+04:47:59 [tags] DONE (tag_ab exit 1)
 
-04:45:08 mem_used_gb=118 shm_used=63G load=6.19 disk_used=112G rapidsse_rss_gb=112.6 node2: mem_used_gb=114 load=3.69
-04:45:39 mem_used_gb=121 shm_used=65G load=7.15 disk_used=112G rapidsse_rss_gb=115.6 node2: mem_used_gb=117 load=4.48
-04:46:09 mem_used_gb=127 shm_used=71G load=13.18 disk_used=112G rapidsse_rss_gb=121.4 node2: mem_used_gb=123 load=8.05
+04:46:40 mem_used_gb=128 shm_used=72G load=8.51 disk_used=112G rapidsse_rss_gb=122.5 node2: mem_used_gb=125 load=6.71
+04:47:10 mem_used_gb=135 shm_used=76G load=13.24 disk_used=112G rapidsse_rss_gb=128.9 node2: mem_used_gb=132 load=10.91
+04:47:41 mem_used_gb=145 shm_used=78G load=11.38 disk_used=112G rapidsse_rss_gb=138.6 node2: mem_used_gb=143 load=12.01
 ```
