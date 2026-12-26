@@ -1,0 +1,78 @@
+DuckDB: 22 queries, best of three, total 11519 ms, load 38.4 s
+  load steps (indexes before), seconds, client start-up 0.48 s taken off each of 44 calls:
+    table     create table create index      load compactidx     total
+    region            0.00         0.00      0.00       0.00      0.00
+    nation            0.00         0.00      0.04       0.00      0.04
+    supplier          0.00         0.00      0.63       0.00      0.63
+    customer          0.00         0.00      2.43       0.00      2.43
+    part              0.00         0.00      2.48       0.00      2.48
+    partsupp          0.00         0.00      8.51       0.00      8.51
+    orders            0.00         0.00     13.64       0.00     13.64
+    lineitem          0.00         0.00     47.10       0.00     47.10
+    ALL               0.00         0.00     74.82       0.00     74.82
+  load: 74.8 s
+  count(*) after the load, s: region 0.6, nation 0.6, supplier 0.6, customer 0.7, part 0.7, partsupp 1.0, orders 2.0, lineitem 8.5
+load 74.8 s, first count(*) {'region': 0.58, 'nation': 0.59, 'supplier': 0.58, 'customer': 0.68, 'part': 0.67, 'partsupp': 1.01, 'orders': 2.01, 'lineitem': 8.47}
+Q01 all off: first 5377 ms
+Q01 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1393 ms
+Q01: plan differs
+Q02 all off: first 9675 ms
+Q02 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 5928 ms
+Q02: plan differs
+Q03 all off: first 11443 ms
+Q03 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2205 ms
+Q03: plan differs
+Q04 all off: first 3650 ms
+Q04 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1044 ms
+Q04: plan differs
+Q05 all off: first 10564 ms
+Q05 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2005 ms
+Q05: plan differs
+Q06 all off: first 1388 ms
+Q06 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 851 ms
+Q06: plan differs
+Q07 all off: first 4006 ms
+Q07 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 4409 ms
+Q07: plan differs
+Q08 all off: first 133626 ms
+Q08 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2524 ms
+Q08: plan differs
+Q09 all off: first 5214 ms
+Q09 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 3871 ms
+Q09: plan differs
+Q10 all off: first 3734 ms
+Q10 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 3831 ms
+Q10: plan differs
+Q11 all off: first 7855 ms
+Q11 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1521 ms
+Q11: plan differs
+Q12 all off: first 3502 ms
+Q12 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1149 ms
+Q12: plan differs
+Q13 all off: first 2497 ms
+Q13 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1565 ms
+Q13: plan differs
+Q14 all off: first 1988 ms
+Q14 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1087 ms
+Q14: plan differs
+Q15 all off: first 2148 ms
+Q15 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1289 ms
+Q15: plan differs
+Q16 all off: first 3279 ms
+Q16 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2639 ms
+Q16: plan differs
+Q17 all off: first 14067 ms NOT AS DUCKDB (row count 2, expected 1)  Error: Socket unexpectedly closed while trying to read the next message from the client. Retrying command...   SE Shell could not connect to the SE node with URL: jdbc:se://172.31.39.75:9123?continueBatchOnError=true Please check if SE node is running at the address mentioned.
+a node died on Q17 all off
+Traceback (most recent call last):
+  File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 392, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 305, in main
+    save()
+  File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 232, in save
+    text = report(r, cfgs)
+           ^^^^^^^^^^^^^^^
+  File "/data/tpch/repo/tests/tpch_sf1_correctness/aws/tag_ab.py", line 128, in report
+    best = [d['cfg'][i].get('best_ms') for i in range(len(lab))]
+            ~~~~~~~~^^^
+IndexError: list index out of range
