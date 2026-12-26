@@ -433,7 +433,7 @@ static int buf_json_str(buf_t *b, const char *s, size_t n) {
 /* ------------------------------------------------------------------ */
 /* OST: striped-lock hash map, semantics of storage_engine/memory_engine */
 /* ------------------------------------------------------------------ */
-#define OST_STRIPES 64
+#define OST_STRIPES 1024
 /* Delete watermarks (roce/protocol.py VTOKEN): a key's versions are never
  * reused across delete/recreate -- a new object starts above its bucket's
  * watermark, and an absent key's version token is that watermark. Bucket b
@@ -649,6 +649,7 @@ typedef struct kv_entry {
     /* write-back on a durable OST (wb_*): */
     uint8_t wb_list;      /* in line to be written: 1 dirty, 2 full */
     uint8_t flushing;     /* being written from a copy: not freed, its slab not changed (ent_settle) */
+    uint16_t pins;        /* writers copying into its RAM copy without the stripe's lock (ent_settle) */
     uint8_t logged;       /* the log has a record of it, as lsize / lver: what the tier holds */
     size_t filled;        /* bytes written since it was last clean */
     uint64_t wb_seq, wb_ns, lver;
@@ -1131,7 +1132,7 @@ static void ost_evict_to(ost_store *s, uint64_t target) {
             pthread_mutex_unlock(&s->lru_lock);
             continue;
         }
-        if (s->wb_threads && (e->tier_dirty || e->flushing)) {
+        if (s->wb_threads && (e->tier_dirty || e->flushing || e->pins)) {
             /* dirty again since: not a candidate (lru_touch). Being written:
              * its flusher puts it back */
             attempts--;
@@ -1564,11 +1565,11 @@ static void wb_mark(ost_store *s, kv_entry *e, size_t n) {
     pthread_mutex_unlock(&s->wb_lk);
 }
 /* An entry whose slab, record or existence is about to change: once no
- * flush of it is under way. Its stripe is let go meanwhile, so it is looked
+ * flush of it is under way and no writer copies into it. Its stripe is let go meanwhile, so it is looked
  * up again. */
 static kv_entry **ent_settle(ost_store *s, kv_stripe *st, uint64_t h, const char *key, size_t kl) {
     kv_entry **pp;
-    while (*(pp = kv_find(st, h, key, kl)) && s->wb_threads && (*pp)->flushing) pthread_cond_wait(&st->cv, &st->lock);
+    while (*(pp = kv_find(st, h, key, kl)) && s->wb_threads && ((*pp)->flushing || (*pp)->pins)) pthread_cond_wait(&st->cv, &st->lock);
     return pp;
 }
 /* a settled dirty entry, written whole under its stripe's lock; the caller logs it */
@@ -1595,7 +1596,7 @@ static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
             if (x->wb_seq > upto) continue;
             kv_stripe *xs = ost_stripe(s, x->hash);
             if (pthread_mutex_trylock(&xs->lock)) { busy = 1; continue; }
-            if (x->flushing) { pthread_mutex_unlock(&xs->lock); busy = 1; continue; }
+            if (x->flushing || x->pins) { pthread_mutex_unlock(&xs->lock); busy = 1; continue; }
             e = x;
             st = xs;
             break;
@@ -2361,8 +2362,34 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         int wb = tl_wb_ok && s->wb_threads && !atomic_load(&s->writeback_failed), waits = 0;
         kv_entry **pp = wb ? kv_find(st, h, f->key, f->key_len) : ent_settle(s, st, h, f->key, f->key_len);
         kv_entry *e = *pp;
+        if (wb && e && e->pins && (size_t)off + dlen > e->data_cap) {  /* its RAM copy is about to move */
+            pp = ent_settle(s, st, h, f->key, f->key_len);
+            e = *pp;
+        }
         size_t old_size = e ? e->size : 0, end = (size_t)off + dlen;
         size_t new_size = end > old_size ? end : old_size;
+        /* A piece that fills a gap (zeroed already) of a stripe that waits
+         * for its write-back: copied without the lock, or the ranks whose
+         * pieces share the stripe queue behind each other's copies. The pin
+         * keeps the RAM copy where it is; until the reply a reader may see
+         * either bytes, as with any write under way. */
+        if (wb && e && e->data && e->tier_dirty && end <= old_size && dlen >= 4096 && e->pins < 1000) {
+            if (!e->pins++) obj_begin(e->data);
+            uint8_t *to = e->data + off;
+            pthread_mutex_unlock(&st->lock);
+            memcpy(to, src, dlen);
+            pthread_mutex_lock(&st->lock);
+            e->version++;
+            e->updated_at = t;
+            if (!--e->pins) {
+                obj_publish(&s->arena, e->data, e->size);
+                pthread_cond_broadcast(&st->cv);
+            }
+            wb_mark(s, e, dlen);
+            waits = 1;
+            old_size = new_size = e->size;
+            goto written;
+        }
         if (!e) {
             e = calloc(1, sizeof(*e));
             if (e) e->uid = atomic_fetch_add(&g_ent_uid, 1) + 1;
@@ -2471,6 +2498,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             return frame_error(f, "STORAGE_ERROR", "object not on the tier", out_len);
         }
         if (!waits) ost_log_set(s, e);
+    written:;
         uint64_t version = e->version;
         pthread_mutex_unlock(&st->lock);
         atomic_fetch_add(&s->bytes, new_size - old_size);
