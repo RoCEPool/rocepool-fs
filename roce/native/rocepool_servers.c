@@ -1045,9 +1045,12 @@ static void lru_unlink(ost_store *s, kv_entry *e) {  /* caller holds lru_lock */
     if (e->lru_next) e->lru_next->lru_prev = e->lru_prev; else if (s->lru_tail == e) s->lru_tail = e->lru_prev;
     e->lru_prev = e->lru_next = NULL;
 }
-static void lru_touch(ost_store *s, kv_entry *e) {  /* e is resident: to the head */
+/* e is resident: to the head. One whose bytes wait for their write-back
+ * (wb_*) is on none: only what can be dropped now is a candidate. */
+static void lru_touch(ost_store *s, kv_entry *e) {
     pthread_mutex_lock(&s->lru_lock);
     lru_unlink(s, e);
+    if (s->wb_threads && e->tier_dirty) { pthread_mutex_unlock(&s->lru_lock); return; }
     e->lru_next = s->lru_head;
     if (s->lru_head) s->lru_head->lru_prev = e;
     s->lru_head = e;
@@ -1068,7 +1071,6 @@ static void lru_drop(ost_store *s, kv_entry *e) {
 static int ent_sync(ost_store *s, kv_entry *e, uint64_t off, size_t len, size_t reserve);
 static void lru_touch(ost_store *s, kv_entry *e);
 static void ost_evict_to(ost_store *s, uint64_t target);
-static void wb_hurry(ost_store *s, kv_entry *e);
 static void *ost_evictor(void *arg) {
     ost_store *s = arg;
     pthread_setname_np(pthread_self(), "ost-evict");
@@ -1130,14 +1132,10 @@ static void ost_evict_to(ost_store *s, uint64_t target) {
             continue;
         }
         if (s->wb_threads && (e->tier_dirty || e->flushing)) {
-            /* a flusher's, now; the next candidate meanwhile */
+            /* dirty again since: not a candidate (lru_touch). Being written:
+             * its flusher puts it back */
             attempts--;
-            wb_hurry(s, e);
             lru_unlink(s, e);
-            e->lru_next = s->lru_head;
-            if (s->lru_head) s->lru_head->lru_prev = e;
-            s->lru_head = e;
-            if (!s->lru_tail) s->lru_tail = e;
             pthread_mutex_unlock(&s->lru_lock);
             pthread_mutex_unlock(&st->lock);
             continue;
@@ -1536,16 +1534,6 @@ static void wb_link(ost_store *s, kv_entry *e, int l) {  /* at the tail; caller 
     s->wb[l].tail = e;
     e->wb_list = (uint8_t)l;
 }
-/* the cache is short of room: e is to be written now (caller holds its stripe) */
-static void wb_hurry(ost_store *s, kv_entry *e) {
-    pthread_mutex_lock(&s->wb_lk);
-    if (e->wb_list == 1) {
-        wb_unlink(s, e);
-        wb_link(s, e, 2);
-        pthread_cond_signal(&s->wb_cv);
-    }
-    pthread_mutex_unlock(&s->wb_lk);
-}
 /* e's bytes are on the tier, or no longer wanted (caller holds its stripe; it is settled) */
 static void wb_forget(ost_store *s, kv_entry *e) {
     e->tier_dirty = 0;
@@ -1666,6 +1654,7 @@ static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
     }
     tl_wal_lsn = keep;
     e->flushing = 0;
+    int clean = !rc && !e->tier_dirty;
     pthread_mutex_lock(&s->wb_lk);
     if (rc) {  /* its bytes are only in RAM: dirty as it was, first in line */
         if (!atomic_exchange(&s->writeback_failed, 1))
@@ -1686,6 +1675,7 @@ static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
     s->wb_fly[slot] = 0;
     pthread_cond_broadcast(&s->wb_done);
     pthread_mutex_unlock(&s->wb_lk);
+    if (clean && e->data) lru_touch(s, e);  /* can be dropped from now on */
     pthread_cond_broadcast(&st->cv);
     pthread_mutex_unlock(&st->lock);
     return rc ? -1 : 1;
@@ -2484,8 +2474,13 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         uint64_t version = e->version;
         pthread_mutex_unlock(&st->lock);
         atomic_fetch_add(&s->bytes, new_size - old_size);
-        /* RAM full of what is not written yet: this writer helps, at the drives' pace */
-        if (waits && atomic_load(&s->ram_bytes) > s->ram_budget) wb_flush_one(s, UINT64_MAX, UINT64_MAX);
+        /* RAM full of what is not written yet: this writer helps, at the
+         * drives' pace -- with a full stripe if there is one. One still being
+         * filled would have to be written again (2.4 times each, 12 ranks
+         * and a 64 MiB cache): the oldest, only past the hard limit. */
+        if (waits && atomic_load(&s->ram_bytes) > s->ram_budget && !wb_flush_one(s, UINT64_MAX, 0) &&
+            atomic_load(&s->ram_bytes) > s->ram_budget + s->ram_budget / 8)
+            wb_flush_one(s, UINT64_MAX, UINT64_MAX);
         ost_evict(s);
         uint8_t ok[16];
         wr_u64be(ok, version);
@@ -2548,6 +2543,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
                         atomic_fetch_sub(&s->bytes, freed);
                         return tier_error(f, "write", rc, out_len);
                     }
+                    if (e->data) lru_touch(s, e);
                 }
                 ost_log_set(s, e);
             }
