@@ -2160,7 +2160,9 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
             pthread_mutex_lock(&s->rq_lk);
             if (s->rq_tail) s->rq_tail->next = rd; else s->rq_head = rd;
             s->rq_tail = &rd[k - 1];
-            pthread_cond_broadcast(&s->rq_cv);
+            /* one thread each: all of them woken for every batch fought over
+             * the lock and the cores */
+            for (size_t i = 0; i < k && i < (size_t)s->rd_threads; i++) pthread_cond_signal(&s->rq_cv);
             pthread_mutex_unlock(&s->rq_lk);
             atomic_fetch_add(&s->data_out, moved);
             return out;

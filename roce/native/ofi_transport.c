@@ -2760,7 +2760,13 @@ static void *worker_main(void *arg) {
              * then wait for the oldest one's commit -- spinning took the
              * cores the commit and the clients need (2-core host: every
              * fdatasync 3x longer) */
-            if (tl_dq_n) {
+            if (tl_dq_big) {
+                /* tier reads, not one commit for all: they end in any order,
+                 * each milliseconds of its own. Waiting for the oldest kept
+                 * the others' finished replies, and the requests arriving
+                 * meanwhile, behind it */
+                if (ep_wait(e, 0, -1) == 0) { struct timespec ts = {0, 20 * 1000}; nanosleep(&ts, NULL); }
+            } else if (tl_dq_n) {
                 if (ep_wait(e, 0, -1) == 0 && tl_dq_n) {
                     struct deferred *d = tl_dq[0];
                     d->ready(d->obj, d->token, 1);

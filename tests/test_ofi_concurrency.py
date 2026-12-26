@@ -316,6 +316,30 @@ print("RESULT " + json.dumps({"bad": bad, "seconds": round(dt, 2), "async_tier_r
 '''
 
 
+BEHIND_CLIENT = r'''
+import json, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+ost = sys.argv[2]
+e = RemoteEngine(ost, RoCETransport())
+for i in range(16):
+    e.put(f"o{i}", b"x" * (1 << 20))
+stop = False
+def slow():
+    ee, i = RemoteEngine(ost, RoCETransport()), 0
+    while not stop:
+        ee.read_at(f"o{i % 8}", 0, 1 << 20); i += 1     # 40 ms at the tier
+t = threading.Thread(target=slow); t.start()
+time.sleep(0.2)
+ms = []
+for i in range(40):
+    t0 = time.time(); e.stat("o3"); ms.append((time.time() - t0) * 1e3); time.sleep(0.003)
+stop = True; t.join()
+print("RESULT " + json.dumps({"median_ms": sorted(ms)[20]}))
+'''
+
+
 @unittest.skipUnless(shutil.which("gcc"), "needs gcc")
 class OfiLargeTierReadTests(unittest.TestCase):
     """A READ_AT of a megabyte only on the tier is read by the OST's tier
@@ -371,6 +395,15 @@ class OfiLargeTierReadTests(unittest.TestCase):
             self.assertEqual(r["bad"], [])
             self.assertGreater(r["refused"], 0)
             self.assertLess(r["seconds"], 5.0)
+
+    def test_a_held_read_keeps_nobody_waiting(self):
+        """with nothing else to do the endpoint's thread slept until the
+        oldest held read was in, and what arrived meanwhile waited behind it
+        (2 x hpc6id, ior-hard-read: 1.45 ms queued per request, the threads
+        16% busy)"""
+        r = self.run_once(23655, {}, BEHIND_CLIENT)
+        print(f"\n    a stat while a 40 ms read is held: {r}", file=sys.stderr)
+        self.assertLess(r["median_ms"], 10)
 
     def test_a_batch_of_reads_from_the_tier(self):
         """a BATCH of READ_ATs (stride readahead, the KV cache's batched

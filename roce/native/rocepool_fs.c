@@ -2412,8 +2412,15 @@ int fs_read_direct(const char *path, const attr_t *a, uint64_t off, size_t len, 
  * program copies the current one. Nothing is kept beyond the open file: the
  * pieces are read from the OSTs after the open, a write or truncate through
  * this fd (or any on this client) drops them, and a broken pattern ends it. */
-#define RA_SLOTS 64
-int g_stride_ra = -1;  /* env ROCEPOOL_STRIDE_RA: pieces read ahead, 0 = off; default 64 in batches, 16 one by one */
+#define RA_SLOTS 256
+/* More than 64 pieces only within this many bytes. A rank's rate is its
+ * window over the round trip: with 64 (3 MB) and half of it asked for at a
+ * time, a rank of 2 x hpc6id had 0.85 MB under way on average, 5.3 ms each:
+ * 10.2 GiB/s of ior-hard-read from the drives, whether there were 4, 12 or
+ * 24 of them (gh-51867326195). */
+#define RA_WINDOW (16u << 20)
+#define RA_BATCH_BYTES (1u << 20)
+int g_stride_ra = -1;  /* env ROCEPOOL_STRIDE_RA: pieces read ahead, 0 = off; default 128 in batches, 16 one by one */
 int g_stride_ra_batch = 1;  /* env ROCEPOOL_STRIDE_RA_BATCH=0: one request per piece, as before */
 static atomic_ullong g_ra_issued, g_ra_hits, g_ra_wasted, g_ra_batches;
 
@@ -2469,7 +2476,7 @@ static void ra_task(void *arg) {
  * and a reply for 47 KB -- on a node whose ranks keep every core busy that
  * was more than the waiting it saved. */
 typedef struct { ra_slot_t *s; uint64_t idx, lo; uint32_t len; uint8_t *dst; } ra_part_t;
-typedef struct { stride_ra_t *ra; int ost, n, cap; ra_part_t *p; } ra_batch_t;
+typedef struct { stride_ra_t *ra; int ost, n, cap; size_t bytes; ra_part_t *p; } ra_batch_t;
 
 static void ra_batch_task(void *arg) {
     ra_batch_t *t = arg;
@@ -2521,7 +2528,7 @@ static void ra_batch_task(void *arg) {
     free(t);
 }
 
-/* caller holds ra->lk: the n pieces claimed, one batch per OST */
+/* caller holds ra->lk: the n pieces claimed, a batch per OST and RA_BATCH_BYTES */
 static void ra_submit(stride_ra_t *ra, ra_slot_t **want, int n) {
     ra_batch_t **per = calloc((size_t)cfg.nost, sizeof(*per));
     if (!per) {
@@ -2549,6 +2556,11 @@ static void ra_submit(stride_ra_t *ra, ra_slot_t **want, int n) {
             }
             t->p[t->n++] = (ra_part_t){s, idx, lo - s0, (uint32_t)(hi - lo), s->buf + (lo - s->off)};
             s->parts++;
+            if ((t->bytes += hi - lo) >= RA_BATCH_BYTES) {  /* its replies wait for ra->lk to count their parts */
+                ra->inflight++;
+                pool_submit(ra_batch_task, t);
+                per[o] = NULL;
+            }
         }
     }
     for (int o = 0; o < cfg.nost; o++)
@@ -2605,7 +2617,8 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
     }
     stride_ra_t *ra = h->ra;
     int depth = g_stride_ra < RA_SLOTS ? g_stride_ra : RA_SLOTS;
-    /* one-sided reads have no request to share; else half a window at a time */
+    if (depth > 64 && (size_t)depth > RA_WINDOW / len) depth = RA_WINDOW / len > 64 ? (int)(RA_WINDOW / len) : 64;
+    /* one-sided reads have no request to share; else a quarter of the window at a time */
     int batch = g_stride_ra_batch && !cfg.direct_read && depth >= 4;
     pthread_mutex_lock(&ra->lk);
     int64_t st = (int64_t)(off - ra->last_off);
@@ -2636,7 +2649,7 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
         }
         ra_slot_t *want[RA_SLOTS];
         int nwant = 0;
-        if (batch && ra->next > from && (ra->next - off) / (uint64_t)ra->stride > (uint64_t)depth / 2) lim = 0;
+        if (batch && ra->next > from && (ra->next - off) / (uint64_t)ra->stride > (uint64_t)(depth - depth / 4)) lim = 0;
         for (int i = 0; i < RA_SLOTS && ra->next <= lim && ra->next < a->size; i++) {
             ra_slot_t *s = &ra->s[i];
             if (s->busy) continue;
@@ -3448,7 +3461,7 @@ int rpfs_init(void) {
     const char *sra = getenv("ROCEPOOL_STRIDE_RA");
     const char *srb = getenv("ROCEPOOL_STRIDE_RA_BATCH");
     if (srb && *srb) g_stride_ra_batch = atoi(srb);
-    g_stride_ra = sra && *sra ? atoi(sra) : g_stride_ra_batch ? 64 : 16;
+    g_stride_ra = sra && *sra ? atoi(sra) : g_stride_ra_batch ? 128 : 16;
     const char *wbk = getenv("ROCEPOOL_WRITE_BATCH_KIB");
     if (wbk && *wbk) g_write_batch_kib = atoi(wbk) > 0 ? atoi(wbk) : 0;
     const char *wbl = getenv("ROCEPOOL_WRITE_BATCH_LANES");
