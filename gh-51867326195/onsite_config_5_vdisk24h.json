@@ -1,0 +1,5280 @@
+{
+ "benchmark": "IO500 (official app, github.com/IO500/io500)",
+ "cluster": "real RoCE: 2 hosts 172.31.20.171, 172.31.25.189",
+ "nodes": 2,
+ "ranks": 64,
+ "ranks_per_node": 32,
+ "layout": "2c",
+ "client_nodes": [
+  0,
+  1
+ ],
+ "storage_nodes": [
+  0,
+  1
+ ],
+ "dedicated_storage": false,
+ "mdts_per_node": 2,
+ "osts_per_node": 2,
+ "mdts": 4,
+ "osts": 4,
+ "stonewall_s": 60,
+ "valid_procedure": false,
+ "cpu_cores_here": 64,
+ "reference": {
+  "WEKA_Afton_10node": {
+   "score": 105.94,
+   "bw_gib_s": 33.28,
+   "md_kiops": 337.29
+  }
+ },
+ "io500_build": {
+  "tag": "io500-sc26",
+  "pristine": true,
+  "commit": "5c2237df56ceca7157fd041ea8ff53b744203a9c",
+  "version": "io500-sc26_v4",
+  "ior": "e4e457852b2f1173bb6dc73376b48ad342e729b5",
+  "pfind": "27427343bb66f525b93d225d1f124cbed440d0b5"
+ },
+ "name_resolution": {
+  "before": {
+   "0": {
+    "ip-172-31-20-171": "172.31.20.171",
+    "ip-172-31-25-189": "172.31.25.189"
+   },
+   "1": {
+    "ip-172-31-20-171": "172.31.20.171",
+    "ip-172-31-25-189": "172.31.25.189"
+   }
+  },
+  "broken": {}
+ },
+ "clock_offsets_s": {
+  "1": 0.116
+ },
+ "ost_tier": {
+  "mode": "file:/dev/shm/rocepool_vd_{n}.tier:160",
+  "nodes": {}
+ },
+ "mdtest_hard_reserve_gib": 0.0,
+ "capacity": {
+  "budget_gib": 576.0,
+  "bounded_by": {
+   "ost": "172.31.20.171:19951",
+   "kind": "tier",
+   "gib": 160.0
+  },
+  "ior_easy_gib": 432.0,
+  "ior_hard_gib": 115.2,
+  "split": "no measured speeds: 75% ior-easy, 20% ior-hard"
+ },
+ "mdt_slots": 67108864,
+ "durable": {
+  "on": true,
+  "logs": 8,
+  "nodes_without_tier": [],
+  "log_dirs": {
+   "0": "/nvmedata",
+   "1": "/nvmedata"
+  },
+  "mdt_async": true,
+  "mdt_async_data": true,
+  "mdt_commit": "creates and unlinks, and small files created with their bytes, are acknowledged before their log record is durable; the client keeps each until the MDT reports it committed (a barrier twice a second, at fsync / sync and at exit) and replays it after an MDT restart",
+  "ost_async": true,
+  "ost_commit": "stripe writes are acknowledged once on the OST's tier and in its log, and made durable at fsync / close (a commit barrier on every OST written), inside the phase's measured time"
+ },
+ "mdt_inline_budget_mib": 152371,
+ "numa_nodes_per_host": 2,
+ "rails_per_host": 2,
+ "queue_pairs": {
+  "hosts": {
+   "0": {
+    "max_qp": 256,
+    "servers_per_rail": 4,
+    "ranks": 64,
+    "server_eps": 16,
+    "client_eps": 2,
+    "need": 208,
+    "fits": true,
+    "changed": []
+   },
+   "1": {
+    "max_qp": 256,
+    "servers_per_rail": 4,
+    "ranks": 64,
+    "server_eps": 16,
+    "client_eps": 2,
+    "need": 208,
+    "fits": true,
+    "changed": []
+   }
+  },
+  "lines": [
+   "fits on every host (the tightest: 208 of 256 per device)"
+  ],
+  "fits": true,
+  "client_eps": 2
+ },
+ "defer_create": true,
+ "agent": false,
+ "readdir_dtype": "unknown",
+ "rank_binding": "numa",
+ "mpi_polls_before_yield": "10",
+ "client": "intercept",
+ "direct_read": false,
+ "fuse_channel": "none",
+ "hardware": [
+  {
+   "hostname": "ip-172-31-20-171",
+   "instance_type": "hpc6id.32xlarge",
+   "os": "Ubuntu 24.04.5 LTS",
+   "kernel": "Linux 7.0.0-1021-aws",
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+   "sockets": 2,
+   "cores_per_socket": 32,
+   "threads_per_core": 1,
+   "cpus": 64,
+   "cpu_max_mhz": null,
+   "numa_nodes": 2,
+   "mem_bytes": 1065136611328,
+   "nvme_drives": 5,
+   "nvme_models": {
+    "Amazon Elastic Block Store": 1,
+    "Amazon EC2 NVMe Instance Storage": 4
+   },
+   "data_filesystems": [
+    {
+     "device": "tmpfs",
+     "type": "tmpfs",
+     "size_bytes": 532568305664,
+     "used_bytes": 0,
+     "avail_bytes": 532568305664,
+     "mount": "/dev/shm"
+    },
+    {
+     "device": "/dev/md0",
+     "type": "xfs",
+     "size_bytes": 15197320249344,
+     "used_bytes": 291294314496,
+     "avail_bytes": 14906025934848,
+     "mount": "/nvmedata"
+    }
+   ],
+   "rdma_devices": [
+    "rdmap0s26",
+    "rdmap0s27"
+   ],
+   "nics": [
+    {
+     "name": "ens5",
+     "driver": "ena",
+     "speed_gbps": null
+    }
+   ],
+   "libfabric": null,
+   "node": 0,
+   "nic_gbps": 200.0,
+   "nic_gbps_source": "AWS: 200 Gigabit",
+   "cluster_ip": "172.31.20.171"
+  },
+  {
+   "hostname": "ip-172-31-25-189",
+   "instance_type": "hpc6id.32xlarge",
+   "os": "Ubuntu 24.04.5 LTS",
+   "kernel": "Linux 7.0.0-1021-aws",
+   "cpu_model": "Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz",
+   "sockets": 2,
+   "cores_per_socket": 32,
+   "threads_per_core": 1,
+   "cpus": 64,
+   "cpu_max_mhz": null,
+   "numa_nodes": 2,
+   "mem_bytes": 1065136619520,
+   "nvme_drives": 5,
+   "nvme_models": {
+    "Amazon Elastic Block Store": 1,
+    "Amazon EC2 NVMe Instance Storage": 4
+   },
+   "data_filesystems": [
+    {
+     "device": "tmpfs",
+     "type": "tmpfs",
+     "size_bytes": 532568309760,
+     "used_bytes": 0,
+     "avail_bytes": 532568309760,
+     "mount": "/dev/shm"
+    },
+    {
+     "device": "/dev/md0",
+     "type": "xfs",
+     "size_bytes": 15197320249344,
+     "used_bytes": 291294314496,
+     "avail_bytes": 14906025934848,
+     "mount": "/nvmedata"
+    }
+   ],
+   "rdma_devices": [
+    "rdmap0s26",
+    "rdmap0s27"
+   ],
+   "nics": [
+    {
+     "name": "ens5",
+     "driver": "ena",
+     "speed_gbps": null
+    }
+   ],
+   "libfabric": null,
+   "node": 1,
+   "nic_gbps": 200.0,
+   "nic_gbps_source": "AWS: 200 Gigabit",
+   "cluster_ip": "172.31.25.189"
+  }
+ ],
+ "mpi_node_check": {
+  "ok": false,
+  "world": 64,
+  "nodes": 64,
+  "min": 1,
+  "max": 1,
+  "why": "MPI groups the 64 ranks into 64 nodes of 1..1 ranks; the run places 2 x 32. IOR/mdtest would shift the read-back by 1 rank(s), not one node"
+ },
+ "ost_latency_ms": {
+  "172.31.20.171:19951": 14.11,
+  "172.31.25.189:19951": 3.69,
+  "172.31.20.171:19952": 6.26,
+  "172.31.25.189:19952": 1.65
+ },
+ "validity": {
+  "valid": false,
+  "reasons": [
+   "PAUSING BETWEEN RUNS ACTIVATED",
+   "stonewall-time 60s != 300s"
+  ],
+  "unexpected": [],
+  "find_found": null,
+  "find_ranks": null,
+  "diagnosis": []
+ },
+ "returncode": 255,
+ "phases": {},
+ "unscored_phases": {},
+ "score": {},
+ "wall_s": 40.0,
+ "io500_output_tail": [
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "ofi: provider efa fabric efa domain rdmap0s27-rdm rail 1",
+  "rocepool: 172.31.20.171:19951 op 1 key io500data/ior-easy/ior_file_easy.00000059.stripe.00001049: server could not handle the request (status 2)",
+  "WARNING: write(50, 0x7001e4b3d000, 2097152) failed Input/output error",
+  "WARNING: task 59, partial write(), -1 of 2097152 bytes at offset 1105199104",
+  "",
+  "ERROR: cannot write to file, (ior.c:1721)",
+  "application called MPI_Abort(MPI_COMM_WORLD, -1) - process 59"
+ ],
+ "config": {
+  "paused_between_phases": true,
+  "ior_easy_block_mib_per_rank": 6912,
+  "ior_hard_segments_per_rank": 41115,
+  "mdtest_easy_n": 1080000,
+  "mdtest_hard_n": 1080000,
+  "client_threads": 16,
+  "attr_ttl_s": 3.0,
+  "client": "intercept",
+  "intercept_io_threads": 16,
+  "client_eps": null,
+  "ost_tier": "file:/dev/shm/rocepool_vd_{n}.tier:160",
+  "ost_ram_cache_mib": 4096
+ },
+ "servers": [
+  {
+   "kind": "mdt",
+   "node": 0,
+   "addr": "172.31.20.171:19901",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_0.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "numa_node": 0,
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt0_19901.log",
+   "cmd": [
+    "python3",
+    "-u",
+    "/root/rocepool/tools/crossover_node.py",
+    "mdt-native",
+    "172.31.20.171:19901"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_0.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "mdt",
+   "node": 1,
+   "addr": "172.31.25.189:19901",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_1.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "numa_node": 0,
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt1_19901.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.25.189",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=hpc6id.32xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 200 Gigabit' ROCEPOOL_CONFIGS=mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=200 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCE_OFI_SMALL_KIB=64 ROCE_OFI_SMALL_REPLY_KIB=64 ROCEPOOL_DEFER_CREATE=1 ROCEPOOL_OST_ASYNC=1 ROCEPOOL_WRITE_BATCH_KIB=1024 ROCEPOOL_READDIR_DTYPE=unknown ROCEPOOL_MDT_ASYNC_DATA=1 ROCEPOOL_STRIDE_RA_BATCH=1 ROCEPOOL_TEST_TIER_DISKS=24:582:1150 ROCEPOOL_LOG_DIR=/nvmedata ROCE_OFI_HANDLER_THREADS=32 ROCEPOOL_FORCE_ENV=ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_MDT_SLOTS=67108864 ROCEPOOL_MDT_LOG=/nvmedata/rocepool_mdt_1.log ROCEPOOL_MDT_INLINE_BUDGET_MIB=152371 ROCEPOOL_NUMA_NODE=0 ROCE_OFI_RAIL=numa PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py mdt-native 172.31.25.189:19901"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_1.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "mdt",
+   "node": 0,
+   "addr": "172.31.20.171:19902",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_2.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "numa_node": 1,
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt0_19902.log",
+   "cmd": [
+    "python3",
+    "-u",
+    "/root/rocepool/tools/crossover_node.py",
+    "mdt-native",
+    "172.31.20.171:19902"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_2.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "mdt",
+   "node": 1,
+   "addr": "172.31.25.189:19902",
+   "env": {
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_3.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "numa_node": 1,
+   "log": "/root/rocepool/.bench_cache/io500_run/mdt1_19902.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.25.189",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=hpc6id.32xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 200 Gigabit' ROCEPOOL_CONFIGS=mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=200 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCE_OFI_SMALL_KIB=64 ROCE_OFI_SMALL_REPLY_KIB=64 ROCEPOOL_DEFER_CREATE=1 ROCEPOOL_OST_ASYNC=1 ROCEPOOL_WRITE_BATCH_KIB=1024 ROCEPOOL_READDIR_DTYPE=unknown ROCEPOOL_MDT_ASYNC_DATA=1 ROCEPOOL_STRIDE_RA_BATCH=1 ROCEPOOL_TEST_TIER_DISKS=24:582:1150 ROCEPOOL_LOG_DIR=/nvmedata ROCE_OFI_HANDLER_THREADS=32 ROCEPOOL_FORCE_ENV=ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_MDT_SLOTS=67108864 ROCEPOOL_MDT_LOG=/nvmedata/rocepool_mdt_3.log ROCEPOOL_MDT_INLINE_BUDGET_MIB=152371 ROCEPOOL_NUMA_NODE=1 ROCE_OFI_RAIL=numa PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py mdt-native 172.31.25.189:19902"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_MDT_SLOTS": "67108864",
+    "ROCEPOOL_MDT_LOG": "/nvmedata/rocepool_mdt_3.log",
+    "ROCEPOOL_MDT_INLINE_BUDGET_MIB": "152371",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 0,
+   "addr": "172.31.20.171:19951",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_0.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_0.log",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "tier": "file:/dev/shm/rocepool_vd_0.tier:160",
+   "numa_node": 0,
+   "log": "/root/rocepool/.bench_cache/io500_run/ost0_19951.log",
+   "cmd": [
+    "python3",
+    "-u",
+    "/root/rocepool/tools/crossover_node.py",
+    "ost-native",
+    "172.31.20.171:19951"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_0.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_0.log",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 1,
+   "addr": "172.31.25.189:19951",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_1.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_1.log",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "tier": "file:/dev/shm/rocepool_vd_1.tier:160",
+   "numa_node": 0,
+   "log": "/root/rocepool/.bench_cache/io500_run/ost1_19951.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.25.189",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=hpc6id.32xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 200 Gigabit' ROCEPOOL_CONFIGS=mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=200 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCE_OFI_SMALL_KIB=64 ROCE_OFI_SMALL_REPLY_KIB=64 ROCEPOOL_DEFER_CREATE=1 ROCEPOOL_OST_ASYNC=1 ROCEPOOL_WRITE_BATCH_KIB=1024 ROCEPOOL_READDIR_DTYPE=unknown ROCEPOOL_MDT_ASYNC_DATA=1 ROCEPOOL_STRIDE_RA_BATCH=1 ROCEPOOL_TEST_TIER_DISKS=24:582:1150 ROCEPOOL_LOG_DIR=/nvmedata ROCE_OFI_HANDLER_THREADS=32 ROCEPOOL_FORCE_ENV=ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_OST_TIER=file:/dev/shm/rocepool_vd_1.tier:160 ROCEPOOL_OST_RAM_CACHE_MIB=4096 ROCEPOOL_OST_LOG=/nvmedata/rocepool_ost_1.log ROCEPOOL_NUMA_NODE=0 ROCE_OFI_RAIL=numa PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py ost-native 172.31.25.189:19951"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_1.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_1.log",
+    "ROCEPOOL_NUMA_NODE": "0",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 0,
+   "addr": "172.31.20.171:19952",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_2.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_2.log",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "tier": "file:/dev/shm/rocepool_vd_2.tier:160",
+   "numa_node": 1,
+   "log": "/root/rocepool/.bench_cache/io500_run/ost0_19952.log",
+   "cmd": [
+    "python3",
+    "-u",
+    "/root/rocepool/tools/crossover_node.py",
+    "ost-native",
+    "172.31.20.171:19952"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_2.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_2.log",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  },
+  {
+   "kind": "ost",
+   "node": 1,
+   "addr": "172.31.25.189:19952",
+   "env": {
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_3.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_3.log",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   },
+   "tier": "file:/dev/shm/rocepool_vd_3.tier:160",
+   "numa_node": 1,
+   "log": "/root/rocepool/.bench_cache/io500_run/ost1_19952.log",
+   "cmd": [
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "StrictHostKeyChecking=accept-new",
+    "-o",
+    "ConnectTimeout=15",
+    "-o",
+    "ServerAliveInterval=60",
+    "-o",
+    "ServerAliveCountMax=5",
+    "root@172.31.25.189",
+    "cd /root/rocepool && { [ -f roce_env.sh ] && . ./roce_env.sh; true; } && exec env ROCEPOOL_INSTANCE_TYPE=hpc6id.32xlarge ROCEPOOL_NIC_GBPS_SOURCE='AWS: 200 Gigabit' ROCEPOOL_CONFIGS=mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior ROCEPOOL_BENCH=configs ROCEPOOL_CONFIG_STONEWALL=60 ROCEPOOL_NIC_GBPS=200 ROCE_TRANSPORT_LIB=/root/rocepool/roce/native/libroce_transport.so ROCE_OFI_SMALL_KIB=64 ROCE_OFI_SMALL_REPLY_KIB=64 ROCEPOOL_DEFER_CREATE=1 ROCEPOOL_OST_ASYNC=1 ROCEPOOL_WRITE_BATCH_KIB=1024 ROCEPOOL_READDIR_DTYPE=unknown ROCEPOOL_MDT_ASYNC_DATA=1 ROCEPOOL_STRIDE_RA_BATCH=1 ROCEPOOL_TEST_TIER_DISKS=24:582:1150 ROCEPOOL_LOG_DIR=/nvmedata ROCE_OFI_HANDLER_THREADS=32 ROCEPOOL_FORCE_ENV=ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL ROCEPOOL_CLUSTER=/root/rocepool/onsite_cluster.json ROCEPOOL_MDT_ASYNC=1 ROCEPOOL_OST_TIER=file:/dev/shm/rocepool_vd_3.tier:160 ROCEPOOL_OST_RAM_CACHE_MIB=4096 ROCEPOOL_OST_LOG=/nvmedata/rocepool_ost_3.log ROCEPOOL_NUMA_NODE=1 ROCE_OFI_RAIL=numa PYTHONPATH=/root/rocepool python3 -u /root/rocepool/tools/crossover_node.py ost-native 172.31.25.189:19952"
+   ],
+   "cmd_env": {
+    "SHELL": "/bin/bash",
+    "ROCEPOOL_INSTANCE_TYPE": "hpc6id.32xlarge",
+    "PWD": "/root/rocepool",
+    "LOGNAME": "root",
+    "XDG_SESSION_TYPE": "tty",
+    "HOME": "/root",
+    "LANG": "C.UTF-8",
+    "ROCEPOOL_NIC_GBPS_SOURCE": "AWS: 200 Gigabit",
+    "ROCEPOOL_CONFIGS": "mdad,vdisk4,vdisk12,vdisk24,vdisk24h@ior",
+    "SSH_CONNECTION": "20.106.183.54 46114 172.31.20.171 22",
+    "ROCEPOOL_BENCH": "configs",
+    "XDG_SESSION_CLASS": "user",
+    "USER": "root",
+    "SHLVL": "2",
+    "XDG_SESSION_ID": "10",
+    "ROCEPOOL_CONFIG_STONEWALL": "60",
+    "XDG_RUNTIME_DIR": "/run/user/0",
+    "SSH_CLIENT": "20.106.183.54 46114 22",
+    "ROCEPOOL_NIC_GBPS": "200",
+    "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin",
+    "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/0/bus",
+    "OLDPWD": "/root/rocepool",
+    "_": "/usr/bin/python3",
+    "PYTHONPATH": "/root/rocepool",
+    "ROCE_BACKEND": "ofi",
+    "ROCE_OFI_PROVIDER": "efa",
+    "ROCE_POLL_SPIN_US": "0",
+    "ROCE_TRANSPORT_LIB": "/root/rocepool/roce/native/libroce_transport.so",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCEPOOL_TEST_TIER_DISKS": "24:582:1150",
+    "ROCEPOOL_LOG_DIR": "/nvmedata",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCEPOOL_FORCE_ENV": "ROCE_OFI_SMALL_KIB,ROCE_OFI_SMALL_REPLY_KIB,ROCE_OFI_HANDLER_THREADS,ROCE_OFI_RAIL",
+    "ROCEPOOL_CLUSTER": "/root/rocepool/onsite_cluster.json",
+    "ROCEPOOL_MDT_ASYNC": "1",
+    "ROCEPOOL_OST_TIER": "file:/dev/shm/rocepool_vd_3.tier:160",
+    "ROCEPOOL_OST_RAM_CACHE_MIB": "4096",
+    "ROCEPOOL_OST_LOG": "/nvmedata/rocepool_ost_3.log",
+    "ROCEPOOL_NUMA_NODE": "1",
+    "ROCE_OFI_RAIL": "numa"
+   }
+  }
+ ],
+ "snapshots": [
+  {
+   "phase": "start",
+   "t": 1725.064951842,
+   "servers": {
+    "172.31.20.171:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 131858,
+       "direct": 146117,
+       "direct_4": 144678,
+       "append_4k": 96555,
+       "direct_4k": 153125
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 45108,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 4096,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 484,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 50535642884,
+      "admit_ns": 545,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 12354
+     },
+     "rss_bytes": 17526988800,
+     "numa_free_bytes": 503389704192
+    },
+    "172.31.25.189:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 129242,
+       "direct": 148705,
+       "direct_4": 145782,
+       "append_4k": 97924,
+       "direct_4k": 156467
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 44051,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 4096,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 2033,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 43806058658,
+      "admit_ns": 618,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 11490
+     },
+     "rss_bytes": 17524416512,
+     "numa_free_bytes": 504308121600
+    },
+    "172.31.20.171:19902": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 128455,
+       "direct": 142648,
+       "direct_4": 143390,
+       "append_4k": 95920,
+       "direct_4k": 155490
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 44546,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 4096,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 671,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 45882532805,
+      "admit_ns": 224,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 11490
+     },
+     "rss_bytes": 17527398400,
+     "numa_free_bytes": 504880635904
+    },
+    "172.31.25.189:19902": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 130964,
+       "direct": 150471,
+       "direct_4": 144377,
+       "append_4k": 96480,
+       "direct_4k": 154651
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 40443,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 4096,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 374,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 49002877694,
+      "admit_ns": 236,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 12354
+     },
+     "rss_bytes": 17525080064,
+     "numa_free_bytes": 504651423744
+    },
+    "172.31.20.171:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 733,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 55821023660,
+      "admit_ns": 296,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342507520,
+     "numa_free_bytes": 503296839680
+    },
+    "172.31.25.189:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 425,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 53959342563,
+      "admit_ns": 104,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342564864,
+     "numa_free_bytes": 504308121600
+    },
+    "172.31.20.171:19952": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 378,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 55680225095,
+      "admit_ns": 89,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342450176,
+     "numa_free_bytes": 504882442240
+    },
+    "172.31.25.189:19952": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 0,
+      "queue_ns": 1733,
+      "busy_ns": 0,
+      "reply_wait_ns": 0,
+      "async_replies": 0,
+      "reply_ring_full": 0,
+      "thread_ns": 53760197847,
+      "admit_ns": 326,
+      "handler_ns": 0,
+      "send_ns": 0,
+      "repost_ns": 0,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 0,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342495232,
+     "numa_free_bytes": 504651423744
+    }
+   },
+   "procs": [
+    {
+     "pid": 117375,
+     "role": "mdt",
+     "addr": "172.31.20.171:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 4.14
+      },
+      "server": {
+       "user": 0.02,
+       "sys": 0.09999999999999999
+      },
+      "exited": {
+       "user": 0.6000000000000001,
+       "sys": 1.290000000000001
+      }
+     },
+     "rss_kb": 17116204,
+     "node": 0
+    },
+    {
+     "pid": 117377,
+     "role": "mdt",
+     "addr": "172.31.20.171:19902",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.07,
+       "sys": 4.12
+      },
+      "server": {
+       "user": 0.01,
+       "sys": 0.08
+      },
+      "exited": {
+       "user": 0.52,
+       "sys": 1.4100000000000001
+      }
+     },
+     "rss_kb": 17116604,
+     "node": 0
+    },
+    {
+     "pid": 117379,
+     "role": "ost",
+     "addr": "172.31.20.171:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.1
+      },
+      "server": {
+       "user": 0.01,
+       "sys": 0.09
+      },
+      "exited": {
+       "user": 0.05,
+       "sys": 0.04999999999999999
+      }
+     },
+     "rss_kb": 334488,
+     "node": 0
+    },
+    {
+     "pid": 117381,
+     "role": "ost",
+     "addr": "172.31.20.171:19952",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.11
+      },
+      "server": {
+       "user": 0.02,
+       "sys": 0.09
+      },
+      "exited": {
+       "user": 0.05,
+       "sys": 0.04999999999999999
+      }
+     },
+     "rss_kb": 334432,
+     "node": 0
+    },
+    {
+     "pid": 56796,
+     "role": "mdt",
+     "addr": "172.31.25.189:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 4.16
+      },
+      "server": {
+       "user": 0.08,
+       "sys": 0.18000000000000005
+      },
+      "exited": {
+       "user": 0.6,
+       "sys": 1.2999999999999998
+      }
+     },
+     "rss_kb": 17113692,
+     "node": 1
+    },
+    {
+     "pid": 56797,
+     "role": "mdt",
+     "addr": "172.31.25.189:19902",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.07,
+       "sys": 4.11
+      },
+      "server": {
+       "user": 0.07999999999999999,
+       "sys": 0.15
+      },
+      "exited": {
+       "user": 0.58,
+       "sys": 1.259999999999999
+      }
+     },
+     "rss_kb": 17114340,
+     "node": 1
+    },
+    {
+     "pid": 56798,
+     "role": "ost",
+     "addr": "172.31.25.189:19952",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.11
+      },
+      "server": {
+       "user": 0.10999999999999999,
+       "sys": 0.17000000000000004
+      },
+      "exited": {
+       "user": 0.04000000000000001,
+       "sys": 0.03999999999999998
+      }
+     },
+     "rss_kb": 334476,
+     "node": 1
+    },
+    {
+     "pid": 56799,
+     "role": "ost",
+     "addr": "172.31.25.189:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.12
+      },
+      "server": {
+       "user": 0.08,
+       "sys": 0.13999999999999999
+      },
+      "exited": {
+       "user": 0.06,
+       "sys": 0.06
+      }
+     },
+     "rss_kb": 334544,
+     "node": 1
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 17902.43,
+     "nice": 3.38,
+     "system": 27325.15,
+     "idle": 63551.28,
+     "iowait": 576.02,
+     "irq": 0.0,
+     "softirq": 1.83,
+     "steal": 1.64,
+     "cores": 64
+    },
+    "1": {
+     "user": 17503.82,
+     "nice": 3.27,
+     "system": 27015.72,
+     "idle": 64174.33,
+     "iowait": 681.1,
+     "irq": 0.0,
+     "softirq": 2.28,
+     "steal": 1.75,
+     "cores": 64
+    }
+   }
+  },
+  {
+   "phase": "ior-easy-write",
+   "t": 1726.026242467,
+   "servers": {
+    "172.31.20.171:19901": {
+     "kind": "mdt",
+     "reqs": 2,
+     "handler_cpu_ns": 26217,
+     "handler_wall_ns": 25818,
+     "bytes_in": 71,
+     "bytes_out": 135,
+     "inflight_max": 1,
+     "lock_wait_ns": 5644,
+     "lock_hold_ns": 5080,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 1,
+     "slots_published": 1,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 1,
+      "2": 1
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 131858,
+       "direct": 146117,
+       "direct_4": 144678,
+       "append_4k": 96555,
+       "direct_4k": 153125
+      },
+      "records": 2,
+      "commits": 2,
+      "bytes": 8192,
+      "sync_ns": 134870,
+      "append_failures": 0,
+      "replies_held": 1,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 8192,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 3,
+      "queue_ns": 2445,
+      "busy_ns": 139488,
+      "reply_wait_ns": 0,
+      "async_replies": 3,
+      "reply_ring_full": 0,
+      "thread_ns": 57913042884,
+      "admit_ns": 1109,
+      "handler_ns": 130780,
+      "send_ns": 5789,
+      "repost_ns": 2162,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 2,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 1,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 12354
+     },
+     "rss_bytes": 17527017472,
+     "numa_free_bytes": 503054946304
+    },
+    "172.31.25.189:19901": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 129242,
+       "direct": 148705,
+       "direct_4": 145782,
+       "append_4k": 97924,
+       "direct_4k": 156467
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 44051,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 4096,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1,
+      "queue_ns": 2471,
+      "busy_ns": 208606,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 51058440866,
+      "admit_ns": 884,
+      "handler_ns": 197467,
+      "send_ns": 6881,
+      "repost_ns": 2490,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 11490
+     },
+     "rss_bytes": 17524420608,
+     "numa_free_bytes": 504302743552
+    },
+    "172.31.20.171:19902": {
+     "kind": "mdt",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "lock_wait_ns": 0,
+     "lock_hold_ns": 0,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 0,
+     "slots_published": 0,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 128455,
+       "direct": 142648,
+       "direct_4": 143390,
+       "append_4k": 95920,
+       "direct_4k": 155490
+      },
+      "records": 1,
+      "commits": 1,
+      "bytes": 4096,
+      "sync_ns": 44546,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 4096,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1,
+      "queue_ns": 1079,
+      "busy_ns": 88006,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 52992513029,
+      "admit_ns": 424,
+      "handler_ns": 84533,
+      "send_ns": 2022,
+      "repost_ns": 802,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 11490
+     },
+     "rss_bytes": 17527402496,
+     "numa_free_bytes": 504859176960
+    },
+    "172.31.25.189:19902": {
+     "kind": "mdt",
+     "reqs": 4,
+     "handler_cpu_ns": 25582,
+     "handler_wall_ns": 25068,
+     "bytes_in": 178,
+     "bytes_out": 324,
+     "inflight_max": 1,
+     "lock_wait_ns": 9397,
+     "lock_hold_ns": 4420,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 2,
+     "slots_published": 2,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 2,
+      "2": 2
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 130964,
+       "direct": 150471,
+       "direct_4": 144377,
+       "append_4k": 96480,
+       "direct_4k": 154651
+      },
+      "records": 3,
+      "commits": 3,
+      "bytes": 12288,
+      "sync_ns": 169645,
+      "append_failures": 0,
+      "replies_held": 2,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 12288,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 0,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 5,
+      "queue_ns": 1872,
+      "busy_ns": 81992,
+      "reply_wait_ns": 0,
+      "async_replies": 5,
+      "reply_ring_full": 0,
+      "thread_ns": 55999936030,
+      "admit_ns": 630,
+      "handler_ns": 74922,
+      "send_ns": 4755,
+      "repost_ns": 1684,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 4,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 2,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 12354
+     },
+     "rss_bytes": 17525112832,
+     "numa_free_bytes": 504615931904
+    },
+    "172.31.20.171:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1,
+      "queue_ns": 1150,
+      "busy_ns": 69207,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 62939645388,
+      "admit_ns": 592,
+      "handler_ns": 65657,
+      "send_ns": 1663,
+      "repost_ns": 793,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342515712,
+     "numa_free_bytes": 503054946304
+    },
+    "172.31.25.189:19951": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1,
+      "queue_ns": 955,
+      "busy_ns": 51685,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 60980792611,
+      "admit_ns": 341,
+      "handler_ns": 48757,
+      "send_ns": 1773,
+      "repost_ns": 688,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342573056,
+     "numa_free_bytes": 504302743552
+    },
+    "172.31.20.171:19952": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1,
+      "queue_ns": 856,
+      "busy_ns": 72833,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 62930557543,
+      "admit_ns": 312,
+      "handler_ns": 69091,
+      "send_ns": 2096,
+      "repost_ns": 748,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342458368,
+     "numa_free_bytes": 504859176960
+    },
+    "172.31.25.189:19952": {
+     "kind": "ost",
+     "reqs": 0,
+     "handler_cpu_ns": 0,
+     "handler_wall_ns": 0,
+     "bytes_in": 0,
+     "bytes_out": 0,
+     "inflight_max": 0,
+     "objects": 0,
+     "bytes": 0,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 0,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 0,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 0,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {},
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 0,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 0,
+      "commits": 0,
+      "bytes": 0,
+      "sync_ns": 0,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 0,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 0,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1,
+      "queue_ns": 2127,
+      "busy_ns": 78034,
+      "reply_wait_ns": 0,
+      "async_replies": 1,
+      "reply_ring_full": 0,
+      "thread_ns": 61012976935,
+      "admit_ns": 531,
+      "handler_ns": 73331,
+      "send_ns": 2481,
+      "repost_ns": 942,
+      "ep_reqs_min": 0,
+      "ep_reqs_max": 1,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 342503424,
+     "numa_free_bytes": 504615931904
+    }
+   },
+   "procs": [
+    {
+     "pid": 117375,
+     "role": "mdt",
+     "addr": "172.31.20.171:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 4.14
+      },
+      "server": {
+       "user": 0.3,
+       "sys": 0.4700000000000001
+      },
+      "exited": {
+       "user": 0.61,
+       "sys": 1.290000000000001
+      }
+     },
+     "rss_kb": 17116228,
+     "node": 0
+    },
+    {
+     "pid": 117377,
+     "role": "mdt",
+     "addr": "172.31.20.171:19902",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.07,
+       "sys": 4.12
+      },
+      "server": {
+       "user": 0.21,
+       "sys": 0.32000000000000006
+      },
+      "exited": {
+       "user": 0.53,
+       "sys": 1.4099999999999993
+      }
+     },
+     "rss_kb": 17116604,
+     "node": 0
+    },
+    {
+     "pid": 117379,
+     "role": "ost",
+     "addr": "172.31.20.171:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.1
+      },
+      "server": {
+       "user": 0.18,
+       "sys": 0.3500000000000001
+      },
+      "exited": {
+       "user": 0.06,
+       "sys": 0.04999999999999993
+      }
+     },
+     "rss_kb": 334488,
+     "node": 0
+    },
+    {
+     "pid": 117381,
+     "role": "ost",
+     "addr": "172.31.20.171:19952",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.11
+      },
+      "server": {
+       "user": 0.19,
+       "sys": 0.37000000000000005
+      },
+      "exited": {
+       "user": 0.04999999999999999,
+       "sys": 0.04999999999999999
+      }
+     },
+     "rss_kb": 334432,
+     "node": 0
+    },
+    {
+     "pid": 118189,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.01,
+       "sys": 0.08
+      },
+      "fuse_io": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 220916,
+     "client": {
+      "small_reqs": 6,
+      "small_prep_ns": 35086958,
+      "small_wait_ns": 43573448,
+      "bulk_reqs": 0,
+      "bulk_prep_ns": 0,
+      "bulk_wait_ns": 0,
+      "wait_loops": 1016,
+      "sleeps": 4,
+      "sleep_ns": 23288,
+      "spin_ns": 630
+     },
+     "node": 0
+    },
+    {
+     "pid": 118190,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12860,
+     "node": 0
+    },
+    {
+     "pid": 118191,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12840,
+     "node": 0
+    },
+    {
+     "pid": 118192,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12932,
+     "node": 0
+    },
+    {
+     "pid": 118193,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12852,
+     "node": 0
+    },
+    {
+     "pid": 118194,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12884,
+     "node": 0
+    },
+    {
+     "pid": 118195,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12900,
+     "node": 0
+    },
+    {
+     "pid": 118196,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12864,
+     "node": 0
+    },
+    {
+     "pid": 118197,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12924,
+     "node": 0
+    },
+    {
+     "pid": 118198,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12904,
+     "node": 0
+    },
+    {
+     "pid": 118199,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12936,
+     "node": 0
+    },
+    {
+     "pid": 118200,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12848,
+     "node": 0
+    },
+    {
+     "pid": 118201,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12880,
+     "node": 0
+    },
+    {
+     "pid": 118202,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12808,
+     "node": 0
+    },
+    {
+     "pid": 118203,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12824,
+     "node": 0
+    },
+    {
+     "pid": 118204,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12860,
+     "node": 0
+    },
+    {
+     "pid": 118205,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12832,
+     "node": 0
+    },
+    {
+     "pid": 118206,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12880,
+     "node": 0
+    },
+    {
+     "pid": 118207,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12896,
+     "node": 0
+    },
+    {
+     "pid": 118208,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12908,
+     "node": 0
+    },
+    {
+     "pid": 118209,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12876,
+     "node": 0
+    },
+    {
+     "pid": 118210,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12876,
+     "node": 0
+    },
+    {
+     "pid": 118211,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12824,
+     "node": 0
+    },
+    {
+     "pid": 118212,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12880,
+     "node": 0
+    },
+    {
+     "pid": 118213,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12796,
+     "node": 0
+    },
+    {
+     "pid": 118214,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12888,
+     "node": 0
+    },
+    {
+     "pid": 118215,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12772,
+     "node": 0
+    },
+    {
+     "pid": 118216,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12904,
+     "node": 0
+    },
+    {
+     "pid": 118217,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12988,
+     "node": 0
+    },
+    {
+     "pid": 118218,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12888,
+     "node": 0
+    },
+    {
+     "pid": 118219,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12888,
+     "node": 0
+    },
+    {
+     "pid": 118220,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12936,
+     "node": 0
+    },
+    {
+     "pid": 56796,
+     "role": "mdt",
+     "addr": "172.31.25.189:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 4.16
+      },
+      "server": {
+       "user": 0.26,
+       "sys": 0.44000000000000006
+      },
+      "exited": {
+       "user": 0.6000000000000001,
+       "sys": 1.2999999999999998
+      }
+     },
+     "rss_kb": 17113692,
+     "node": 1
+    },
+    {
+     "pid": 56797,
+     "role": "mdt",
+     "addr": "172.31.25.189:19902",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.07,
+       "sys": 4.11
+      },
+      "server": {
+       "user": 0.43000000000000005,
+       "sys": 0.5800000000000001
+      },
+      "exited": {
+       "user": 0.6000000000000001,
+       "sys": 1.25
+      }
+     },
+     "rss_kb": 17114368,
+     "node": 1
+    },
+    {
+     "pid": 56798,
+     "role": "ost",
+     "addr": "172.31.25.189:19952",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.11
+      },
+      "server": {
+       "user": 0.31000000000000005,
+       "sys": 0.4700000000000001
+      },
+      "exited": {
+       "user": 0.04999999999999993,
+       "sys": 0.039999999999999925
+      }
+     },
+     "rss_kb": 334476,
+     "node": 1
+    },
+    {
+     "pid": 56799,
+     "role": "ost",
+     "addr": "172.31.25.189:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 0.12
+      },
+      "server": {
+       "user": 0.27,
+       "sys": 0.4100000000000001
+      },
+      "exited": {
+       "user": 0.03999999999999998,
+       "sys": 0.05999999999999994
+      }
+     },
+     "rss_kb": 334544,
+     "node": 1
+    },
+    {
+     "pid": 57776,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12828,
+     "node": 1
+    },
+    {
+     "pid": 57777,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12808,
+     "node": 1
+    },
+    {
+     "pid": 57778,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12800,
+     "node": 1
+    },
+    {
+     "pid": 57779,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 1
+    },
+    {
+     "pid": 57780,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12824,
+     "node": 1
+    },
+    {
+     "pid": 57781,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12772,
+     "node": 1
+    },
+    {
+     "pid": 57782,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12812,
+     "node": 1
+    },
+    {
+     "pid": 57783,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12860,
+     "node": 1
+    },
+    {
+     "pid": 57784,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12744,
+     "node": 1
+    },
+    {
+     "pid": 57785,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12896,
+     "node": 1
+    },
+    {
+     "pid": 57786,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 1
+    },
+    {
+     "pid": 57787,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12832,
+     "node": 1
+    },
+    {
+     "pid": 57788,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12844,
+     "node": 1
+    },
+    {
+     "pid": 57789,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12764,
+     "node": 1
+    },
+    {
+     "pid": 57790,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12844,
+     "node": 1
+    },
+    {
+     "pid": 57791,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12820,
+     "node": 1
+    },
+    {
+     "pid": 57792,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12900,
+     "node": 1
+    },
+    {
+     "pid": 57793,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12828,
+     "node": 1
+    },
+    {
+     "pid": 57794,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12868,
+     "node": 1
+    },
+    {
+     "pid": 57795,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12820,
+     "node": 1
+    },
+    {
+     "pid": 57796,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12808,
+     "node": 1
+    },
+    {
+     "pid": 57797,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12876,
+     "node": 1
+    },
+    {
+     "pid": 57798,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 1
+    },
+    {
+     "pid": 57799,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12896,
+     "node": 1
+    },
+    {
+     "pid": 57800,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12720,
+     "node": 1
+    },
+    {
+     "pid": 57801,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12784,
+     "node": 1
+    },
+    {
+     "pid": 57802,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12804,
+     "node": 1
+    },
+    {
+     "pid": 57803,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12804,
+     "node": 1
+    },
+    {
+     "pid": 57804,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12884,
+     "node": 1
+    },
+    {
+     "pid": 57805,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12884,
+     "node": 1
+    },
+    {
+     "pid": 57806,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12836,
+     "node": 1
+    },
+    {
+     "pid": 57807,
+     "role": "io500",
+     "addr": "",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.0,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 12828,
+     "node": 1
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 17903.53,
+     "nice": 3.38,
+     "system": 27326.52,
+     "idle": 63604.89,
+     "iowait": 576.02,
+     "irq": 0.0,
+     "softirq": 1.84,
+     "steal": 1.64,
+     "cores": 64
+    },
+    "1": {
+     "user": 17504.92,
+     "nice": 3.27,
+     "system": 27017.2,
+     "idle": 64228.05,
+     "iowait": 681.1,
+     "irq": 0.0,
+     "softirq": 2.28,
+     "steal": 1.75,
+     "cores": 64
+    }
+   }
+  },
+  {
+   "phase": "end",
+   "t": 1765.156546146,
+   "servers": {
+    "172.31.20.171:19901": {
+     "kind": "mdt",
+     "reqs": 1039,
+     "handler_cpu_ns": 7386286,
+     "handler_wall_ns": 21282613,
+     "bytes_in": 76713,
+     "bytes_out": 134414,
+     "inflight_max": 2,
+     "lock_wait_ns": 679367,
+     "lock_hold_ns": 10108868,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 17,
+     "slots_published": 969,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 54,
+      "2": 17,
+      "3": 936,
+      "14": 16
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 131858,
+       "direct": 146117,
+       "direct_4": 144678,
+       "append_4k": 96555,
+       "direct_4k": 153125
+      },
+      "records": 970,
+      "commits": 952,
+      "bytes": 3899392,
+      "sync_ns": 95502071,
+      "append_failures": 0,
+      "replies_held": 969,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 3899392,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 16,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1042,
+      "queue_ns": 1265688,
+      "busy_ns": 25081568,
+      "reply_wait_ns": 0,
+      "async_replies": 1042,
+      "reply_ring_full": 0,
+      "thread_ns": 370957392828,
+      "admit_ns": 297333,
+      "handler_ns": 22837868,
+      "send_ns": 27590315,
+      "repost_ns": 13975973,
+      "ep_reqs_min": 119,
+      "ep_reqs_max": 148,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 969,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 12354
+     },
+     "rss_bytes": 17527242752,
+     "numa_free_bytes": 478153957376
+    },
+    "172.31.25.189:19901": {
+     "kind": "mdt",
+     "reqs": 1444,
+     "handler_cpu_ns": 9927633,
+     "handler_wall_ns": 23404428,
+     "bytes_in": 106782,
+     "bytes_out": 187106,
+     "inflight_max": 6,
+     "lock_wait_ns": 634186,
+     "lock_hold_ns": 4825088,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 21,
+     "slots_published": 1350,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 73,
+      "2": 21,
+      "3": 1308,
+      "14": 21
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 129242,
+       "direct": 148705,
+       "direct_4": 145782,
+       "append_4k": 97924,
+       "direct_4k": 156467
+      },
+      "records": 1351,
+      "commits": 1333,
+      "bytes": 5459968,
+      "sync_ns": 86258527,
+      "append_failures": 0,
+      "replies_held": 1350,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 5459968,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 21,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 1447,
+      "queue_ns": 2827967,
+      "busy_ns": 27171606,
+      "reply_wait_ns": 0,
+      "async_replies": 1447,
+      "reply_ring_full": 0,
+      "thread_ns": 364094490330,
+      "admit_ns": 302214,
+      "handler_ns": 25305901,
+      "send_ns": 15582969,
+      "repost_ns": 6055343,
+      "ep_reqs_min": 143,
+      "ep_reqs_max": 230,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 1350,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 11490
+     },
+     "rss_bytes": 17524727808,
+     "numa_free_bytes": 480556175360
+    },
+    "172.31.20.171:19902": {
+     "kind": "mdt",
+     "reqs": 883,
+     "handler_cpu_ns": 6954716,
+     "handler_wall_ns": 18683908,
+     "bytes_in": 65278,
+     "bytes_out": 114399,
+     "inflight_max": 4,
+     "lock_wait_ns": 453569,
+     "lock_hold_ns": 2372787,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 13,
+     "slots_published": 824,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 46,
+      "2": 13,
+      "3": 798,
+      "14": 13
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 128455,
+       "direct": 142648,
+       "direct_4": 143390,
+       "append_4k": 95920,
+       "direct_4k": 155490
+      },
+      "records": 825,
+      "commits": 814,
+      "bytes": 3334144,
+      "sync_ns": 79346959,
+      "append_failures": 0,
+      "replies_held": 824,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 3334144,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 13,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 886,
+      "queue_ns": 1644418,
+      "busy_ns": 21940575,
+      "reply_wait_ns": 0,
+      "async_replies": 886,
+      "reply_ring_full": 0,
+      "thread_ns": 366040202557,
+      "admit_ns": 187697,
+      "handler_ns": 20886083,
+      "send_ns": 6707927,
+      "repost_ns": 5558676,
+      "ep_reqs_min": 61,
+      "ep_reqs_max": 153,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 824,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 11490
+     },
+     "rss_bytes": 17527668736,
+     "numa_free_bytes": 481246035968
+    },
+    "172.31.25.189:19902": {
+     "kind": "mdt",
+     "reqs": 996,
+     "handler_cpu_ns": 7265796,
+     "handler_wall_ns": 16880521,
+     "bytes_in": 71547,
+     "bytes_out": 126447,
+     "inflight_max": 2,
+     "lock_wait_ns": 569408,
+     "lock_hold_ns": 2208328,
+     "lock_stripes": 64,
+     "table_slots": 67108864,
+     "table_registered": true,
+     "table_used": 16,
+     "slots_published": 868,
+     "slots_unpublished": 0,
+     "inline_bytes": 0,
+     "inline_budget": 159772573696,
+     "readdir_copied": 0,
+     "readdir_snapshots": 0,
+     "by_op": {
+      "1": 114,
+      "2": 16,
+      "3": 838,
+      "14": 14
+     },
+     "durable": true,
+     "log": {
+      "direct": true,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 67108864,
+      "calibration_records_s": {
+       "append": 130964,
+       "direct": 150471,
+       "direct_4": 144377,
+       "append_4k": 96480,
+       "direct_4k": 154651
+      },
+      "records": 869,
+      "commits": 858,
+      "bytes": 3514368,
+      "sync_ns": 52375963,
+      "append_failures": 0,
+      "replies_held": 868,
+      "handler_waits": 0
+     },
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 3514368,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "ckpt_skipped": 0,
+     "mdt_async": {
+      "early_replies": 14,
+      "replays_applied": 0,
+      "replays_skipped": 0,
+      "replays_late": 0,
+      "recovering": false
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 999,
+      "queue_ns": 2929767,
+      "busy_ns": 21112828,
+      "reply_wait_ns": 0,
+      "async_replies": 999,
+      "reply_ring_full": 0,
+      "thread_ns": 369036433950,
+      "admit_ns": 245037,
+      "handler_ns": 18316636,
+      "send_ns": 6542251,
+      "repost_ns": 6309144,
+      "ep_reqs_min": 70,
+      "ep_reqs_max": 151,
+      "pull_local_n": 0,
+      "pull_local_ns": 0,
+      "pull_local_bytes": 0,
+      "pull_remote_n": 0,
+      "pull_remote_ns": 0,
+      "pull_remote_bytes": 0,
+      "deferred_replies": 868,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 0,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 0,
+      "offload_queue_ns": 0,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 12354
+     },
+     "rss_bytes": 17525379072,
+     "numa_free_bytes": 482318360576
+    },
+    "172.31.20.171:19951": {
+     "kind": "ost",
+     "reqs": 15942,
+     "handler_cpu_ns": 23043565047,
+     "handler_wall_ns": 224927328948,
+     "bytes_in": 16716784730,
+     "bytes_out": 1801373,
+     "inflight_max": 33,
+     "objects": 15941,
+     "bytes": 16715350016,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 16715350016,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 15941,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 16715350016,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 15941,
+      "46": 1
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 15941,
+      "commits": 6965,
+      "bytes": 1562218,
+      "sync_ns": 3528889318,
+      "append_failures": 0,
+      "replies_held": 1,
+      "handler_waits": 0
+     },
+     "async_writes": 15941,
+     "commit_barriers": 1,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 1562218,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 15946,
+      "queue_ns": 538292832859,
+      "busy_ns": 246041429035,
+      "reply_wait_ns": 0,
+      "async_replies": 15946,
+      "reply_ring_full": 0,
+      "thread_ns": 375978215404,
+      "admit_ns": 2236869,
+      "handler_ns": 224964502611,
+      "send_ns": 41416959,
+      "repost_ns": 14938011,
+      "ep_reqs_min": 1932,
+      "ep_reqs_max": 2064,
+      "pull_local_n": 7975,
+      "pull_local_ns": 38276466270,
+      "pull_local_bytes": 8362393600,
+      "pull_remote_n": 7966,
+      "pull_remote_ns": 7749720590,
+      "pull_remote_bytes": 8352956416,
+      "deferred_replies": 1,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 4,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 15941,
+      "offload_queue_ns": 489264071853,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 2899718144,
+     "numa_free_bytes": 478187503616
+    },
+    "172.31.25.189:19951": {
+     "kind": "ost",
+     "reqs": 15925,
+     "handler_cpu_ns": 12206327006,
+     "handler_wall_ns": 58736964025,
+     "bytes_in": 16698957408,
+     "bytes_out": 1799452,
+     "inflight_max": 32,
+     "objects": 15924,
+     "bytes": 16697524224,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 16697524224,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 15924,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 16697524224,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 15924,
+      "46": 1
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 15924,
+      "commits": 10588,
+      "bytes": 1560552,
+      "sync_ns": 3281257763,
+      "append_failures": 0,
+      "replies_held": 1,
+      "handler_waits": 0
+     },
+     "async_writes": 15924,
+     "commit_barriers": 1,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 1560552,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 15929,
+      "queue_ns": 8683355940,
+      "busy_ns": 5704244960,
+      "reply_wait_ns": 0,
+      "async_replies": 15928,
+      "reply_ring_full": 0,
+      "thread_ns": 373995219971,
+      "admit_ns": 2333970,
+      "handler_ns": 58847111475,
+      "send_ns": 139102792,
+      "repost_ns": 28871989,
+      "ep_reqs_min": 1929,
+      "ep_reqs_max": 2039,
+      "pull_local_n": 7965,
+      "pull_local_ns": 5329342830,
+      "pull_local_bytes": 8351907840,
+      "pull_remote_n": 7959,
+      "pull_remote_ns": 3396628164,
+      "pull_remote_bytes": 8345616384,
+      "deferred_replies": 1,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 4,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 15924,
+      "offload_queue_ns": 32368373755,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 2362744832,
+     "numa_free_bytes": 480564432896
+    },
+    "172.31.20.171:19952": {
+     "kind": "ost",
+     "reqs": 15930,
+     "handler_cpu_ns": 14239573336,
+     "handler_wall_ns": 99694452923,
+     "bytes_in": 16704200738,
+     "bytes_out": 1800017,
+     "inflight_max": 32,
+     "objects": 15929,
+     "bytes": 16702767104,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 16702767104,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 15929,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 16702767104,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 15929,
+      "46": 1
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 15929,
+      "commits": 8870,
+      "bytes": 1561042,
+      "sync_ns": 3460307474,
+      "append_failures": 0,
+      "replies_held": 1,
+      "handler_waits": 0
+     },
+     "async_writes": 15929,
+     "commit_barriers": 1,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 1561042,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 15933,
+      "queue_ns": 8912040226,
+      "busy_ns": 6771776176,
+      "reply_wait_ns": 0,
+      "async_replies": 15933,
+      "reply_ring_full": 0,
+      "thread_ns": 375971127207,
+      "admit_ns": 2355790,
+      "handler_ns": 99738502349,
+      "send_ns": 52440283,
+      "repost_ns": 17741338,
+      "ep_reqs_min": 1900,
+      "ep_reqs_max": 2109,
+      "pull_local_n": 7966,
+      "pull_local_ns": 7107904202,
+      "pull_local_bytes": 8352956416,
+      "pull_remote_n": 7963,
+      "pull_remote_ns": 5507869383,
+      "pull_remote_bytes": 8349810688,
+      "deferred_replies": 1,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 4,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 15929,
+      "offload_queue_ns": 49722497033,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 2228359168,
+     "numa_free_bytes": 481252745216
+    },
+    "172.31.25.189:19952": {
+     "kind": "ost",
+     "reqs": 15932,
+     "handler_cpu_ns": 8828142683,
+     "handler_wall_ns": 26265319352,
+     "bytes_in": 16707346712,
+     "bytes_out": 1800316,
+     "inflight_max": 28,
+     "objects": 15932,
+     "bytes": 16705912832,
+     "leases": 0,
+     "lease_misses": 0,
+     "arena_bytes": 0,
+     "tier_read_threads": 32,
+     "async_tier_reads": 0,
+     "async_tier_rereads": 0,
+     "tier_direct_reads": 0,
+     "tier": "file",
+     "tier_capacity": 171798691840,
+     "tier_used": 16705912832,
+     "tier_direct": true,
+     "ram_cache_bytes": 0,
+     "ram_cache_budget": 4294967296,
+     "direct_writes": 15932,
+     "tier_reads": 0,
+     "evictions": 0,
+     "tier_bytes_written": 16705912832,
+     "writebacks": 0,
+     "inline_evictions": 0,
+     "by_op": {
+      "1": 15932
+     },
+     "durable": true,
+     "log": {
+      "direct": false,
+      "pipeline": 1,
+      "inflight_max": 1,
+      "prefill_bytes": 0,
+      "calibration_records_s": {
+       "append": 0,
+       "direct": 0,
+       "direct_4": 0,
+       "append_4k": 0,
+       "direct_4k": 0
+      },
+      "records": 15932,
+      "commits": 10761,
+      "bytes": 1561336,
+      "sync_ns": 3319495544,
+      "append_failures": 0,
+      "replies_held": 0,
+      "handler_waits": 0
+     },
+     "async_writes": 15932,
+     "commit_barriers": 0,
+     "checkpoint": {
+      "enabled": false,
+      "segment": 0,
+      "segment_bytes": 1561336,
+      "checkpoints": 0,
+      "failures": 0,
+      "last_s": 0.0,
+      "last_entries": 0,
+      "last_bytes": 0,
+      "last_cut": 0,
+      "segments_deleted": 0,
+      "rotations": 0
+     },
+     "transport": {
+      "endpoints": 8,
+      "threads": 8,
+      "reqs": 15935,
+      "queue_ns": 3414649209,
+      "busy_ns": 3650432239,
+      "reply_wait_ns": 0,
+      "async_replies": 15935,
+      "reply_ring_full": 0,
+      "thread_ns": 374048552767,
+      "admit_ns": 2350145,
+      "handler_ns": 26386521808,
+      "send_ns": 132910575,
+      "repost_ns": 27161685,
+      "ep_reqs_min": 1900,
+      "ep_reqs_max": 2085,
+      "pull_local_n": 7971,
+      "pull_local_ns": 3548370290,
+      "pull_local_bytes": 8358199296,
+      "pull_remote_n": 7961,
+      "pull_remote_ns": 2358303575,
+      "pull_remote_bytes": 8347713536,
+      "deferred_replies": 0,
+      "defer_full": 0,
+      "pull_pipeline": 4,
+      "pull_pipeline_max": 4,
+      "big_replies": 4,
+      "big_replies_async": 0,
+      "progress_thread": 0,
+      "progress_ns": 0,
+      "progress_completions": 0,
+      "handler_threads": 32,
+      "offloaded": 15932,
+      "offload_queue_ns": 953248328,
+      "pool_registrations_refused": 0,
+      "huge_pages": 1,
+      "huge_free_mib_at_start": 14082
+     },
+     "rss_bytes": 1087270912,
+     "numa_free_bytes": 482318360576
+    }
+   },
+   "procs": [
+    {
+     "pid": 117375,
+     "role": "mdt",
+     "addr": "172.31.20.171:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06,
+       "sys": 4.1499999999999995
+      },
+      "server": {
+       "user": 46.59,
+       "sys": 107.19000000000001
+      },
+      "exited": {
+       "user": 0.6199999999999974,
+       "sys": 1.279999999999987
+      }
+     },
+     "rss_kb": 17116452,
+     "node": 0
+    },
+    {
+     "pid": 117377,
+     "role": "mdt",
+     "addr": "172.31.20.171:19902",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.07,
+       "sys": 4.12
+      },
+      "server": {
+       "user": 47.57,
+       "sys": 106.35000000000001
+      },
+      "exited": {
+       "user": 0.5499999999999972,
+       "sys": 1.3999999999999915
+      }
+     },
+     "rss_kb": 17116864,
+     "node": 0
+    },
+    {
+     "pid": 117379,
+     "role": "ost",
+     "addr": "172.31.20.171:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06999999999999999,
+       "sys": 0.29000000000000004
+      },
+      "server": {
+       "user": 38.75,
+       "sys": 110.45000000000005
+      },
+      "exited": {
+       "user": 0.0,
+       "sys": 0.41999999999994486
+      }
+     },
+     "rss_kb": 2831792,
+     "node": 0
+    },
+    {
+     "pid": 117381,
+     "role": "ost",
+     "addr": "172.31.20.171:19952",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06999999999999999,
+       "sys": 0.34
+      },
+      "server": {
+       "user": 42.98,
+       "sys": 107.25999999999999
+      },
+      "exited": {
+       "user": 0.07000000000000028,
+       "sys": 0.28000000000000114
+      }
+     },
+     "rss_kb": 2176160,
+     "node": 0
+    },
+    {
+     "pid": 56796,
+     "role": "mdt",
+     "addr": "172.31.25.189:19901",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06999999999999999,
+       "sys": 4.18
+      },
+      "server": {
+       "user": 45.96,
+       "sys": 110.75999999999999
+      },
+      "exited": {
+       "user": 0.6299999999999955,
+       "sys": 1.2999999999999972
+      }
+     },
+     "rss_kb": 17114000,
+     "node": 1
+    },
+    {
+     "pid": 56797,
+     "role": "mdt",
+     "addr": "172.31.25.189:19902",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.07,
+       "sys": 4.13
+      },
+      "server": {
+       "user": 45.98,
+       "sys": 110.96000000000001
+      },
+      "exited": {
+       "user": 0.6099999999999994,
+       "sys": 1.2299999999999898
+      }
+     },
+     "rss_kb": 17114632,
+     "node": 1
+    },
+    {
+     "pid": 56798,
+     "role": "ost",
+     "addr": "172.31.25.189:19952",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.06999999999999999,
+       "sys": 0.41
+      },
+      "server": {
+       "user": 44.24999999999999,
+       "sys": 108.95999999999998
+      },
+      "exited": {
+       "user": 0.4200000000000088,
+       "sys": 0.0
+      }
+     },
+     "rss_kb": 1061816,
+     "node": 1
+    },
+    {
+     "pid": 56799,
+     "role": "ost",
+     "addr": "172.31.25.189:19951",
+     "mntns": "mnt:[4026531832]",
+     "cpu": {
+      "other": {
+       "user": 0.08,
+       "sys": 0.39
+      },
+      "server": {
+       "user": 43.57,
+       "sys": 110.22000000000001
+      },
+      "exited": {
+       "user": 0.19000000000000483,
+       "sys": 0.12999999999998124
+      }
+     },
+     "rss_kb": 2307396,
+     "node": 1
+    }
+   ],
+   "hosts": {
+    "0": {
+     "user": 18813.9,
+     "nice": 3.38,
+     "system": 28798.61,
+     "idle": 63719.82,
+     "iowait": 576.24,
+     "irq": 0.0,
+     "softirq": 1.87,
+     "steal": 1.65,
+     "cores": 64
+    },
+    "1": {
+     "user": 18419.49,
+     "nice": 3.27,
+     "system": 28493.83,
+     "idle": 64334.33,
+     "iowait": 681.41,
+     "irq": 0.0,
+     "softirq": 2.36,
+     "steal": 1.79,
+     "cores": 64
+    }
+   }
+  }
+ ],
+ "profiles": {},
+ "server_endpoints_check": {
+  "ok": true,
+  "mismatches": []
+ },
+ "node_facts": [
+  {
+   "cores": 64,
+   "mem_gib": 992.0,
+   "mem_avail_gib": 971.1,
+   "nic_gbps": null,
+   "netdev": "ens5",
+   "nvme_count": 5,
+   "nvme_gib": 14556.1,
+   "numa_nodes": 2,
+   "huge_pages": {
+    "total": 7041,
+    "free": 7041,
+    "rsvd": 0,
+    "surp": 0,
+    "size_kib": 2048
+   },
+   "leftover_procs": {},
+   "efa_max_qp": 256,
+   "efa_qp_by_device": {
+    "rdmap0s26": 256,
+    "rdmap0s27": 256
+   },
+   "efa_generation": "efa1",
+   "efa_max_mr": 262144,
+   "efa_max_mr_size": 103079215104,
+   "efa_devices": 2
+  },
+  {
+   "cores": 64,
+   "mem_gib": 992.0,
+   "mem_avail_gib": 971.2,
+   "nic_gbps": null,
+   "netdev": "ens5",
+   "nvme_count": 5,
+   "nvme_gib": 14556.1,
+   "numa_nodes": 2,
+   "huge_pages": {
+    "total": 7041,
+    "free": 7041,
+    "rsvd": 0,
+    "surp": 0,
+    "size_kib": 2048
+   },
+   "leftover_procs": {},
+   "efa_max_qp": 256,
+   "efa_qp_by_device": {
+    "rdmap0s26": 256,
+    "rdmap0s27": 256
+   },
+   "efa_generation": "efa1",
+   "efa_max_mr": 262144,
+   "efa_max_mr_size": 103079215104,
+   "efa_devices": 2
+  }
+ ],
+ "node_facts_end": [
+  {
+   "huge_pages": {
+    "total": 7041,
+    "free": 21,
+    "rsvd": 18446744073709546540,
+    "surp": 0,
+    "size_kib": 2048
+   },
+   "leftover_procs": {
+    "io500": 32
+   }
+  },
+  {
+   "huge_pages": {
+    "total": 7041,
+    "free": 21,
+    "rsvd": 18446744073709546324,
+    "surp": 0,
+    "size_kib": 2048
+   },
+   "leftover_procs": {
+    "io500": 32
+   }
+  }
+ ],
+ "analysis": {
+  "measured_per_op": {},
+  "profile": {
+   "nodes": 2,
+   "cores": 64,
+   "cpu_speed": 1.0,
+   "nic_gbps": 100,
+   "ram_gib": 992.0,
+   "ranks_per_node": 32,
+   "client_threads": 16,
+   "rtt_us": 6.0,
+   "rdma_msg_cpu_us": 2.0,
+   "memcpy_gb_s": 10.0,
+   "cpu_util": 0.85,
+   "nic_eff": 0.85,
+   "mem_usable": 0.6,
+   "fuse_mount_kops": 150.0,
+   "fuse_mount_gib_s": 4.0,
+   "fuse_req_overhead_us": 25.0,
+   "lock_convoy": 1.5,
+   "nvme_gib": 14556.1,
+   "nvme_gib_s": 12.5,
+   "name": "these hosts",
+   "intercept": true
+  },
+  "projection": {
+   "phases": {},
+   "bw_gib_s": 0.0,
+   "md_kiops": 0.0,
+   "score": 0.0
+  },
+  "score_band": {
+   "pessimistic": 0.0,
+   "optimistic": 0.0
+  },
+  "sensitivity": {
+   "fuse_mount_kops": [
+    0.0,
+    0.0
+   ],
+   "fuse_mount_gib_s": [
+    0.0,
+    0.0
+   ],
+   "fuse_req_overhead_us": [
+    0.0,
+    0.0
+   ],
+   "nvme_gib_s": [
+    0.0,
+    0.0
+   ],
+   "lock_convoy": [
+    0.0,
+    0.0
+   ],
+   "rdma_msg_cpu_us": [
+    0.0,
+    0.0
+   ],
+   "cpu_speed": [
+    0.0,
+    0.0
+   ],
+   "rtt_us": [
+    0.0,
+    0.0
+   ]
+  },
+  "scenarios": [
+   {
+    "key": "as_is",
+    "text": "as measured, valid 300 s run",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   },
+   {
+    "key": "dir_sharding",
+    "text": "+ one directory's entries spread over all MDTs (name hash), finer MDT locks (done: ROCEPOOL_DIR_STRIPE=1 + MD_BUCKETS; a no-op on a run that already has them)",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   },
+   {
+    "key": "parallel_writes",
+    "text": "+ FOPEN_PARALLEL_DIRECT_WRITES: no per-node inode lock on a shared file",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   },
+   {
+    "key": "fuse_uring",
+    "text": "+ FUSE over io_uring (per-core queues, Linux 6.14+): ~3x per-mount rate, less wake-up cost (implemented: io500_run.py probes it against /dev/fuse on the hosts and uses the faster; a no-op on a run that already used it)",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   },
+   {
+    "key": "intercept",
+    "text": "+ the LD_PRELOAD interception library in every rank (no FUSE channel, no kernel on the I/O path; implemented: io500_run.py --client auto probes it against FUSE and uses the faster; a no-op on a run that already used it)",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   },
+   {
+    "key": "one_sided",
+    "text": "+ one-sided reads and lookups (client RDMA READs stripes and MDT entries; implemented: io500_run.py --direct-read auto probes it; a no-op on a run that already used it -- its effect is in the measured per-op server CPU)",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   },
+   {
+    "key": "nvme_tier",
+    "text": "+ the OST's NVMe tier for the 300 s write phases (implemented: roce/native/ost_tier.c, io500_run.py --ost-tier auto; a no-op on a run that already had it -- its limits are then the drives' capacity and write bandwidth)",
+    "score": 0.0,
+    "bw_gib_s": 0.0,
+    "md_kiops": 0.0,
+    "bottlenecks": {}
+   }
+  ],
+  "vs_weka": {
+   "score_ratio": null,
+   "bw_ratio": null,
+   "md_ratio": null
+  }
+ },
+ "client_wait": {},
+ "submission": {
+  "dir": "/root/rocepool/.bench_cache/io500_run/submission",
+  "tarball": "/root/rocepool/.bench_cache/io500_run/submission.tgz",
+  "verify_ok": false,
+  "verify_hashes_ok": false,
+  "verify_tail": "version         = io500-sc26_v4",
+  "system_information": true,
+  "io500_version": "io500-sc26_v4",
+  "io500_pristine": true
+ },
+ "tier_fragmentation": {
+  "node0": "/dev/shm/rocepool_vd_0.tier: FIBMAP/FIEMAP unsupported",
+  "node1": "/dev/shm/rocepool_vd_1.tier: FIBMAP/FIEMAP unsupported"
+ }
+}
