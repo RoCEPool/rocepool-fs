@@ -1467,7 +1467,7 @@ def main() -> int:
         # simulated: every node's servers, clients and ranks share this host's
         # few cores -- small write caps, and an RPC timeout that outlasts a
         # scheduling stall of a thousand threads on two cores
-        env = cluster.env() if cluster.real else cluster.env({"ROCEPOOL_DIRTY_CAP_MIB": os.environ.get("ROCEPOOL_DIRTY_CAP_MIB", "4"), "ROCE_BUFPOOL_MAX": "48",
+        env = cluster.env() if cluster.real else cluster.env({"ROCEPOOL_DIRTY_CAP_MIB": os.environ.get("ROCEPOOL_DIRTY_CAP_MIB", "4"), "ROCE_BUFPOOL_MAX": os.environ.get("ROCE_BUFPOOL_MAX", "48"),
                                                               "ROCEPOOL_RPC_TIMEOUT_MS": "60000",
                                                               "ROCEPOOL_SCACHE_SLOTS": "8"})
         # MPI treats two hosts with the same name as one machine, and finds
@@ -1684,6 +1684,11 @@ def main() -> int:
         # (gh-51437116082): ior-hard-write 4.70 / 5.13 -> 6.79 / 6.74 GiB/s.
         # ROCEPOOL_OST_ASYNC=0: every write synced before its reply, as the
         # accepted SC26 run did (configuration "untyped").
+        # a large write's handler on a thread of its own, not on the endpoint's
+        # (8 per OST: all of them standing at the drives was the ceiling of
+        # ior-easy-write with more drives than 4); =0 is SC26's
+        env.setdefault("ROCE_OFI_HANDLER_THREADS", os.environ.get("ROCE_OFI_HANDLER_THREADS") or "32")
+        report["ofi_handler_threads"] = env["ROCE_OFI_HANDLER_THREADS"]
         if report["durable"]["on"] and os.environ.get("ROCEPOOL_OST_ASYNC", "1") != "0":
             env["ROCEPOOL_OST_ASYNC"] = "1"
             report["durable"]["ost_async"] = True

@@ -562,11 +562,11 @@ class LayoutTests(unittest.TestCase):
         self.assertTrue(all("ROCEPOOL_DURABLE" not in c[1] and "--ost-tier" not in c[2] and
                             "ROCEPOOL_TEST_TIER_DISKS" not in c[1]
                             for n, c in CONFIGS.items() if n not in roce_onsite.CONFIG_MEASURE_ONLY))
-        for n, disks in (("vdisk4", "4"), ("vdisk12", "12"), ("vdisk24", "24"), ("vdisk24h", "24")):
+        for n, disks in (("vdisk4", "4"), ("vdisk12", "12"), ("vdisk24", "24")):
             self.assertEqual(CONFIGS[n][1]["ROCEPOOL_TEST_TIER_DISKS"].split(":")[0], disks)
             self.assertEqual(config_phases(n, None), ior)
             self.assertIn("MEASUREMENT ONLY", CONFIGS[n][0])
-        self.assertEqual(CONFIGS["vdisk24h"][1]["ROCE_OFI_HANDLER_THREADS"], "32")
+        self.assertEqual(CONFIGS["vdisk24"][1]["ROCE_OFI_HANDLER_THREADS"], "32")
         calls, steps = [], {}
 
         def run(cmd, **kw):

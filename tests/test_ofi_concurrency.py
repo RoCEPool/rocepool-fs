@@ -384,6 +384,18 @@ class OfiLargeTierReadTests(unittest.TestCase):
                 self.assertGreaterEqual(r["async"], 16)
                 self.assertLess(r["seconds"], 0.4)   # 17 reads of 40 ms, one after another: 0.7 s
 
+    def test_whole_stripes_overlap_too(self):
+        """a GET of a stripe (ior-easy-read) only on the tier is held like a
+        READ_AT -- it stood at the drive in the endpoint's thread, none of
+        230000 on 2 x hpc6id async -- and read straight into its reply"""
+        r = self.run_once(23690, {}, GETREAD_CLIENT)
+        self.assertEqual((r["bad"], r["kv"]), ([], 0))
+        self.assertGreaterEqual(r["async"], 16)  # up to ROCE_OFI_DEFER_BIG (8) held at once, past it read as before
+        self.assertLess(r["seconds"], 0.7)      # 24 reads of 40 ms, one after another: 0.96 s and more
+        r = self.run_once(23700, {"ROCEPOOL_OST_READ_THREADS": "0"}, GETREAD_CLIENT)
+        self.assertEqual((r["bad"], r["async"]), ([], 0))
+        self.assertGreater(r["seconds"], 0.9)
+
     def test_large_tier_reads_overlap(self):
         held = self.run_once(23600, {})
         waited = self.run_once(23610, {"ROCE_OFI_DEFER_BIG": "0"})
@@ -395,6 +407,45 @@ class OfiLargeTierReadTests(unittest.TestCase):
         # 36 megabytes read 40 ms each: one after another >= 1.4 s on the one thread
         self.assertGreater(waited["seconds"], 1.4)
         self.assertLess(held["seconds"], waited["seconds"] / 2)
+
+
+GETREAD_CLIENT = r'''
+import json, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from roce.roce_transport import RoCETransport
+from roce.remote_engine import RemoteEngine
+from roce.protocol import Frame, Op
+ost, tr = sys.argv[2], RoCETransport()
+e = RemoteEngine(ost, tr)
+def body(k): return bytes((k * 7 + i // 97) & 255 for i in range(1 << 20))
+N = 24
+key = lambda k: f"d/f.{k:08d}.stripe.{0:08d}"
+for k in range(N): e.put(key(k), body(k))
+e.put("kv", b"v" * 400000)                    # not a stripe: read by the handler, whole or NOT_FOUND
+for k in range(4): e.put(f"fill{k}", b"f" * 1048576)
+def stats(): return json.loads(tr.send_request(ost, Frame(op=Op.STATS, request_id=1, key="", value=b"")).value)
+a0, bad = stats()["async_tier_reads"], []
+def rd(t):
+    x = RemoteEngine(ost, RoCETransport())
+    for k in range(t, N, 12):
+        seen[k] = x.get(key(k))
+seen = {}
+t0 = time.time()
+ts = [threading.Thread(target=rd, args=(t,)) for t in range(12)]
+[t.start() for t in ts]; [t.join() for t in ts]
+secs, asyncs = time.time() - t0, stats()["async_tier_reads"] - a0
+bad += [k for k in range(N) if seen.get(k) != body(k)]
+if e.get("kv") != b"v" * 400000: bad.append("kv")
+kv = stats()["async_tier_reads"] - a0 - asyncs
+# deleted while its bytes are on their way: the old bytes or a hole, never another file's
+def gone():
+    try: v = RemoteEngine(ost, RoCETransport()).get(key(0))
+    except Exception: return
+    if v != body(0) and v.strip(b"\0"): bad.append("mixed")
+t = threading.Thread(target=gone); t.start(); time.sleep(0.02)
+e.delete(key(0)); e.put(key(99), b"n" * (1 << 20)); t.join()
+print("RESULT " + json.dumps({"bad": bad, "seconds": round(secs, 3), "async": asyncs, "kv": kv}))
+'''
 
 
 BATCHREAD_CLIENT = r'''
@@ -600,6 +651,15 @@ class OfiClientStatsTests(unittest.TestCase):
     def test_off_there_is_no_file(self):
         self.assertIsNone(self.run_client(23850))
         self.assertEqual([f for f in os.listdir("/dev/shm") if f.startswith("rocepool-client-")], [])
+
+    def test_a_wait_object_that_does_not_wait(self):
+        """hpc6id: every wait on the completion queue returned at once, and a
+        client waiting for a bulk transfer went round 8000-9600 times per
+        request, a core each; now it sleeps between looks"""
+        d = self.run_client(23870, ROCEPOOL_CLIENT_STATS="1", ROCE_OFI_CQ_WAIT="hot", ROCEPOOL_TEST_OST_WRITE_DELAY_MS="20")
+        self.assertGreaterEqual(d["bulk_reqs"], 5)
+        self.assertGreater(d["sleeps"], 100)                 # 5 x 20 ms in steps of 50 us
+        self.assertLess(d["wait_loops"], 40 * d["sleeps"])
 
     def test_requests_and_waits_are_counted(self):
         d = self.run_client(23860, ROCEPOOL_CLIENT_STATS="1")

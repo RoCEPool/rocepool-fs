@@ -1548,6 +1548,8 @@ typedef struct tier_rd {
     pthread_mutex_t lk;
     pthread_cond_t cv;
     int state;               /* 0 pending, 1 done, -1 failed */
+    uint8_t *dst;            /* where the bytes go: v + 8, or the reply itself (direct) */
+    int direct;
     struct tier_rdv *grp;    /* one of a batch's reads (ost_read_batch): lk, cv and state are not used */
 } tier_rd_t;
 
@@ -1577,7 +1579,7 @@ static int tier_read_at(ost_store *s, const tier_ext_t *ext, uint64_t off, void 
 
 static void tier_rd_run(tier_rd_t *r) {
     ost_store *s = r->s;
-    int rc = tier_read_at(s, &r->ext, r->from, r->v + 8, r->n);
+    int rc = tier_read_at(s, &r->ext, r->from, r->dst, r->n);
     atomic_fetch_add(&s->tier_reads, 1);
     pthread_mutex_lock(&r->st->lock);
     kv_entry *e = *kv_find(r->st, r->h, r->key, r->key_len);
@@ -1586,10 +1588,10 @@ static void tier_rd_run(tier_rd_t *r) {
         rc = 0;
         size_t have = e && r->from < e->size ? e->size - (size_t)r->from : 0;
         if (have > r->n) have = r->n;
-        if (have && e->data) memcpy(r->v + 8, e->data + r->from, have);
-        else if (have) { rc = ost_tier_read(s->tier, &e->ext, r->from, r->v + 8, have); atomic_fetch_add(&s->tier_reads, 1); }
-        if (have < r->n) memset(r->v + 8 + have, 0, r->n - have);
-        wr_u64be(r->v, e ? e->version : 0);
+        if (have && e->data) memcpy(r->dst, e->data + r->from, have);
+        else if (have) { rc = ost_tier_read(s->tier, &e->ext, r->from, r->dst, have); atomic_fetch_add(&s->tier_reads, 1); }
+        if (have < r->n) memset(r->dst + have, 0, r->n - have);
+        if (!r->direct) wr_u64be(r->v, e ? e->version : 0);
     }
     pthread_mutex_unlock(&r->st->lock);
     if (r->grp) {
@@ -1634,7 +1636,8 @@ static int tier_rd_ready(void *obj, uint64_t token, int block) {
 
 static void tier_rd_fill(void *obj, uint8_t *reply, size_t len) {
     tier_rd_t *r = obj;
-    if (reply && r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
+    if (r->direct) tier_rd_ready(r, 0, 1);   /* the reply goes once this returns */
+    else if (reply && r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
     pthread_mutex_destroy(&r->lk);
     pthread_cond_destroy(&r->cv);
     free(r->v);
@@ -1674,7 +1677,34 @@ static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t
     memcpy(k, f->key, f->key_len);
     memcpy(buf, v, 8);  /* the version, as of now */
     *r = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = from, .key = k,
-                     .key_len = f->key_len, .n = n, .ext = e->ext, .voff = (size_t)(v - reply), .v = buf};
+                     .key_len = f->key_len, .n = n, .ext = e->ext, .voff = (size_t)(v - reply), .v = buf, .dst = buf + 8};
+    pthread_mutex_init(&r->lk, NULL);
+    pthread_cond_init(&r->cv, NULL);
+    pthread_mutex_lock(&s->rq_lk);
+    if (s->rq_tail) s->rq_tail->next = r; else s->rq_head = r;
+    s->rq_tail = r;
+    pthread_cond_signal(&s->rq_cv);
+    pthread_mutex_unlock(&s->rq_lk);
+    atomic_fetch_add(&s->async_reads, 1);
+    return 0;
+}
+
+/* The same for a GET of a file's stripe, read straight into the reply. Only
+ * where that reply stays in place until it is sent (a large one: 256 KiB is
+ * past any small frame), and only for stripes: one deleted or cut meanwhile
+ * reads as the hole it is then, where a GET of a KV object must give a
+ * whole version or NOT_FOUND. */
+#define GET_ASYNC_MIN (256u << 10)
+static int tier_get_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t *f, kv_entry *e, uint8_t *v,
+                           size_t reply_len) {
+    if (!s->rd_threads || tl_in_batch || e->size < GET_ASYNC_MIN || !memmem(f->key, f->key_len, ".stripe.", 8)) return -1;
+    tier_rd_t *r = calloc(1, sizeof(*r));
+    char *k = r ? malloc(f->key_len) : NULL;
+    if (!k || roce_server_defer_reply(tier_rd_ready, r, 0, reply_len) != 0) { free(r); free(k); return -1; }
+    roce_server_defer_fill(tier_rd_fill);
+    memcpy(k, f->key, f->key_len);
+    *r = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .key = k, .key_len = f->key_len,
+                     .n = e->size, .ext = e->ext, .dst = v, .direct = 1};
     pthread_mutex_init(&r->lk, NULL);
     pthread_cond_init(&r->cv, NULL);
     pthread_mutex_lock(&s->rq_lk);
@@ -1795,7 +1825,7 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
                         memcpy(buf, v, 8);
                         g->rd[g->n++] = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = at,
                                                     .key = k, .key_len = kl, .n = m, .ext = e->ext,
-                                                    .voff = (size_t)(v - out), .v = buf, .grp = g};
+                                                    .voff = (size_t)(v - out), .v = buf, .dst = buf + 8, .grp = g};
                     } else if (!rc) {
                         free(k);
                         rc = tier_read_at(s, &e->ext, at, v + 8, m);
@@ -1946,7 +1976,13 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         int rc = 0;
         size_t sent = v ? e->size : 0;   /* e may go once the lock is released */
         if (v && e->data) { memcpy(v, e->data, e->size); if (s->tier) lru_touch(s, e); }
-        else if (v && e->size) { rc = ost_tier_read(s->tier, &e->ext, 0, v, e->size); atomic_fetch_add(&s->tier_reads, 1); }
+        /* else: 8 endpoint threads per OST, each standing at the drive for
+         * its 1 MiB, were all of ior-easy-read (gh-51867326195: none of
+         * 229888 reads async, threads 83% busy, 8.8 ms queued for one) */
+        else if (v && e->size && tier_get_submit(s, st, h, f, e, v, *out_len) != 0) {
+            rc = tier_read_at(s, &e->ext, 0, v, e->size);
+            atomic_fetch_add(&s->tier_reads, 1);
+        }
         pthread_mutex_unlock(&st->lock);
         if (rc) { roce_reply_free(out); return tier_error(f, "read", rc, out_len); }
         atomic_fetch_add(&s->data_out, sent);

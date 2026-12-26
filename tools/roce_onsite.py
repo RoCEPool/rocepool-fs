@@ -864,7 +864,8 @@ CONFIGS["asyncb"] = ("untyped + ior-hard's batched pieces durable at fsync / clo
 # defaults today
 CONFIGS["mdad"] = ("asyncb + small files with their bytes replied to before their commit, kept by the clients for a "
                    "replay (ROCEPOOL_MDT_ASYNC_DATA=1): today's IO500 defaults",
-                   dict(CONFIGS["asyncb"][1], ROCEPOOL_MDT_ASYNC_DATA="1", ROCEPOOL_STRIDE_RA_BATCH="1"), [])
+                   dict(CONFIGS["asyncb"][1], ROCEPOOL_MDT_ASYNC_DATA="1", ROCEPOOL_STRIDE_RA_BATCH="1",
+                        ROCE_OFI_HANDLER_THREADS="32"), [])
 # ior-hard-read: the pieces read ahead one request each, as before the batches
 CONFIGS["rapiece"] = ("mdad with ior-hard-read's readahead one request per piece (ROCEPOOL_STRIDE_RA_BATCH=0)",
                       dict(CONFIGS["mdad"][1], ROCEPOOL_STRIDE_RA_BATCH="0"), [])
@@ -908,15 +909,14 @@ CONFIGS["nodisk"] = ("MEASUREMENT ONLY, not a valid result: mdad with the OSTs' 
 # say whether servers, network and clients keep up with more of them. A
 # server has 8 threads for its endpoints: with 24 drives those may be what
 # waits (locally, 32 slow drives: 8 at a time wrote 0.22 GiB/s, unbounded
-# 0.41), hence vdisk24h. Logs stay on the real drives.
+# 0.41), hence mdad's handler threads. Logs stay on the real drives.
 VDISK = "582:1150:null"
 _VDISK_ARGS = ["--ost-tier", "file:/dev/shm/rocepool_vd_{n}.tier:400", "--ost-ram-cache-mib", "4096"]
-for _n, _h in ((4, 0), (12, 0), (24, 0), (24, 32)):
-    CONFIGS[f"vdisk{_n}" + ("h" if _h else "")] = (
+for _n in (4, 12, 24):
+    CONFIGS[f"vdisk{_n}"] = (
         f"MEASUREMENT ONLY, not a valid result: mdad on {_n} virtual drives per host (RAM, held to the speed of hpc6id's "
-        f"NVMe)" + (f" + {_h} handler threads per server" if _h else "") + ": the IOR phases",
-        dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR="/nvmedata",
-             **({"ROCE_OFI_HANDLER_THREADS": str(_h)} if _h else {})), _VDISK_ARGS)
+        f"NVMe): the IOR phases",
+        dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR="/nvmedata"), _VDISK_ARGS)
 CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
                        **{n: "data on virtual drives in RAM: not valid under IO500's rules"
                           for n in CONFIGS if n.startswith("vdisk")}}
