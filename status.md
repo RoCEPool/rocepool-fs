@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.12xlarge, run 51897216677 (perf-batch-1226 against tags:join_bloom_chain.sort_keep.topn_late.wire_pack)
 
-Elapsed 10 min, updated 2026-12-26 04:43:47 UTC
+Elapsed 12 min, updated 2026-12-26 04:46:21 UTC
 
 ```
 04:33:27 [survey] begin machine survey
@@ -47,8 +47,21 @@ Elapsed 10 min, updated 2026-12-26 04:43:47 UTC
 04:43:33 [tags] Q02: plan differs
 04:43:44 [tags] Q03 all off: first 11443 ms
 04:43:47 [tags] Q03 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2205 ms
+04:43:47 [tags] Q03: plan differs
+04:43:51 [tags] Q04 all off: first 3650 ms
+04:43:53 [tags] Q04 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 1044 ms
+04:43:53 [tags] Q04: plan differs
+04:44:04 [tags] Q05 all off: first 10564 ms
+04:44:07 [tags] Q05 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 2005 ms
+04:44:07 [tags] Q05: plan differs
+04:44:09 [tags] Q06 all off: first 1388 ms
+04:44:10 [tags] Q06 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 851 ms
+04:44:10 [tags] Q06: plan differs
+04:44:15 [tags] Q07 all off: first 4006 ms
+04:44:25 [tags] Q07 +join_bloom_chain.sort_keep.topn_late.wire_pack: first 4409 ms
+04:44:25 [tags] Q07: plan differs
 
-04:42:36 mem_used_gb=49 shm_used=43G load=19.16 disk_used=112G rapidsse_rss_gb=43.2 node2: mem_used_gb=44 load=0.35
-04:43:07 mem_used_gb=62 shm_used=55G load=17.82 disk_used=112G rapidsse_rss_gb=55.4 node2: mem_used_gb=57 load=0.27
-04:43:37 mem_used_gb=95 shm_used=56G load=16.97 disk_used=112G rapidsse_rss_gb=89.3 node2: mem_used_gb=92 load=6.17
+04:45:08 mem_used_gb=118 shm_used=63G load=6.19 disk_used=112G rapidsse_rss_gb=112.6 node2: mem_used_gb=114 load=3.69
+04:45:39 mem_used_gb=121 shm_used=65G load=7.15 disk_used=112G rapidsse_rss_gb=115.6 node2: mem_used_gb=117 load=4.48
+04:46:09 mem_used_gb=127 shm_used=71G load=13.18 disk_used=112G rapidsse_rss_gb=121.4 node2: mem_used_gb=123 load=8.05
 ```
