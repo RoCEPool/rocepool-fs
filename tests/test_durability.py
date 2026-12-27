@@ -839,7 +839,7 @@ print("ok")
 '''
         self.assertEqual(self.done(self.client(srv, rd)), "ok")
         st = self.ost_stats(srv)
-        self.assertEqual(st["tier_read_threads"], 2 * 32, st)
+        self.assertEqual(st["tier_read_threads"], 2 * 64, st)
         # past the page cache (O_DIRECT), as the writes: unaligned pieces included
         if env is None:
             self.assertGreater(st["tier_direct_reads"] - before["tier_direct_reads"], 100, st)
