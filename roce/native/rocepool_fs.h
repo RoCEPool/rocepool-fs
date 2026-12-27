@@ -70,9 +70,11 @@ typedef struct {
 /* per open file: whole stripes, LRU, readahead (fs/posix_api.py StripeReadCache) */
 typedef struct {
     int64_t idx;       /* -1 = free */
-    int state;         /* 1 in flight, 2 ready */
+    int state;         /* 1 in flight, 2 ready, 3 dropped while a reader copies from it */
+    int pins;          /* readers copying from it (without the lock) */
     uint64_t gen;
     uint8_t *data;
+    rp_resp_t resp;    /* resp.raw: data is in this reply's buffer */
     size_t len;
     uint64_t lru;
 } sc_slot;
@@ -86,6 +88,8 @@ typedef struct {
     int n;
     char *path;
     attr_t a;          /* layout snapshot for readahead */
+    uint64_t ra_next;  /* the stripe after the last one read, */
+    int ra;            /* and how many are read ahead of it */
 } scache_t;
 
 typedef struct {

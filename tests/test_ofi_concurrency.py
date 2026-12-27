@@ -692,7 +692,7 @@ class OfiClientStatsTests(unittest.TestCase):
         d = self.run_client(23870, ROCEPOOL_CLIENT_STATS="1", ROCE_OFI_CQ_WAIT="hot", ROCEPOOL_TEST_OST_WRITE_DELAY_MS="20")
         self.assertGreaterEqual(d["bulk_reqs"], 5)
         self.assertGreater(d["sleeps"], 100)                 # 5 x 20 ms in steps of 50 us
-        self.assertLess(d["wait_loops"], 40 * d["sleeps"])
+        self.assertLess(d["wait_loops"], 80 * d["sleeps"])   # the sleeps grow with the wait: fewer of them
 
     def test_requests_and_waits_are_counted(self):
         d = self.run_client(23860, ROCEPOOL_CLIENT_STATS="1")

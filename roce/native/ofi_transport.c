@@ -55,6 +55,8 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <linux/futex.h>
+#include <sys/syscall.h>
 #include <pthread.h>
 #include <sched.h>
 #include <sys/prctl.h>
@@ -229,6 +231,8 @@ struct ofi_dom {
     int nceps;
     int ceps_cap;                 /* endpoint creation failed at this count (device out of QPs); 0 = none yet */
     struct ofi_ep *cfree;
+    struct bufpool *onepool;      /* lanes: the pool last received into, how often that changed */
+    int pools;
     atomic_ullong gen;
 };
 static struct ofi_dom *g_doms[MAX_DOMS];
@@ -887,11 +891,28 @@ struct op {
     size_t len;
     uint64_t seq;              /* server request slots: arrival order */
     uint64_t t_ns;             /* server request slots: when it arrived */
+    struct ofi_ep *lane;       /* a client lane's: whom to wake */
 };
 #define OP_TX 1
 #define OP_RX 2
 #define OP_RMA 3
 #define OP_SLOT 4
+#define OP_RXL 5               /* a reply on an endpoint with lanes: whose is in its tag */
+
+/* ---- lanes ----
+ * A client endpoint is a queue pair, of which EFA has a few hundred per
+ * device for all of a host's ranks: two per rank. With one request at a time
+ * on each, a rank had two requests in flight whatever its readahead and
+ * write-behind asked for; the rest waited for an endpoint -- 12.6 of the
+ * 25.4 ms a 1 MiB write took on 2 x hpc6id (gh-51867326195). With lanes
+ * (ROCE_OFI_CLIENT_LANES > 1) an endpoint carries that many requests. A lane
+ * is what the endpoint was to its one request: a request buffer, an order of
+ * its own at the server (tag's top byte, busy_key). Receives are the
+ * endpoint's: any reply may land in any of them, its tag says whose it is.
+ * One waiting thread reads the completion queue, the others sleep on their
+ * lane's futex: without a wait object (EFA) each of them polled on its own. */
+#define MAX_LANES 16
+struct rxp { struct op op; struct ofi_ep *base; struct rbuf *rb; struct bufpool *pool; int used; };
 
 struct ofi_ep {
     int counted;                  /* in g_live_eps */
@@ -919,7 +940,29 @@ struct ofi_ep {
     struct op *slots;
     int nslots;
     uint64_t arrivals;
+    /* a lane */
+    struct ofi_ep *base;       /* the endpoint it is on; NULL: no lane */
+    int ix, taken;
+    uint64_t want;             /* the tag whose reply it waits for */
+    struct rxp *got;
+    size_t got_len;
+    int got_done;
+    struct op ltx;
+    struct rbuf *held;         /* a failed request's payload, until the endpoint is closed */
+    uint32_t wake;             /* futex */
+    int asleep;
+    /* an endpoint with lanes */
+    struct ofi_ep *lanes[MAX_LANES];
+    int nout, nrx;             /* lanes taken, those with a reply to come (d->lk) */
+    struct bufpool *rxpool;    /* whose buffers are posted */
+    int retire;                /* no new requests; closed when the last is out (d->lk) */
+    int broken, leader, stale;
+    pthread_mutex_t rx_lk;
+    struct rxp rx[3 * MAX_LANES];
 };
+static void pool_put(struct bufpool *p, struct rbuf *b);
+static void lane_signal(struct ofi_ep *l);
+static void lane_rx(struct rxp *r, size_t len, int err);
 
 /* ROCE_OFI_TEST_EP_LIMIT=n: this process gets at most n endpoints, the next
  * fails as an EFA device out of queue pairs does (CREATE_QP -ENOMEM; 2 x
@@ -933,9 +976,22 @@ static int test_ep_limit(void) {
 }
 static void ep_destroy(struct ofi_ep *e) {
     if (!e) return;
+    if (e->base) e = e->base;
     if (e->counted) atomic_fetch_sub(&g_live_eps, 1);
     if (e->ep) { int r = fi_close(&e->ep->fid); if (r && getenv("ROCE_OFI_DEBUG")) fprintf(stderr, "fi_close(ep) %d\n", r); }
     if (e->cq) { int r = fi_close(&e->cq->fid); if (r && getenv("ROCE_OFI_DEBUG")) fprintf(stderr, "fi_close(cq) %d\n", r); }
+    for (int i = 0; i < MAX_LANES; i++) {
+        struct ofi_ep *l = e->lanes[i];
+        struct bufpool *bp;
+        if (!l) continue;
+        if (l->small_mr) fi_close(&l->small_mr->fid);
+        if (l->held && pool_find_any(l->held->addr, &bp)) pool_put(bp, l->held);
+        free(l->small);
+        free(l);
+    }
+    if (e->rxpool)
+        for (int i = 0; i < 3 * MAX_LANES; i++)
+            if (e->rx[i].used && e->rx[i].rb) pool_put(e->rx[i].pool, e->rx[i].rb);  /* posted, never filled */
     if (e->small_mr) fi_close(&e->small_mr->fid);
     if (e->slab_mr) fi_close(&e->slab_mr->fid);
     free(e->small);
@@ -1042,10 +1098,13 @@ static int spin_us(void) {
 static void dispatch(struct ofi_ep *e, const struct fi_cq_data_entry *ent) {
     struct op *o = ent->op_context;
     if (!o) return;
+    if (o->kind == OP_RXL) { lane_rx((struct rxp *)o, ent->len, 0); return; }
+    struct ofi_ep *lane = o->lane;  /* the op may be gone once it is done */
     o->len = ent->len;
     o->err = 0;
     if (o->kind == OP_SLOT) { o->seq = __atomic_add_fetch(&e->arrivals, 1, __ATOMIC_RELAXED); o->t_ns = now_ns(); }
     __atomic_store_n(&o->done, 1, __ATOMIC_RELEASE);  /* several threads may drain one CQ */
+    if (lane) lane_signal(lane);
 }
 
 /* Read and dispatch completions. Returns the number handled, or -1 on a
@@ -1060,13 +1119,17 @@ static int ep_drain(struct ofi_ep *e) {
             struct fi_cq_err_entry err = {0};
             if (fi_cq_readerr(e->cq, &err, 0) > 0 && err.op_context) {
                 struct op *o = err.op_context;
-                o->err = err.err ? err.err : FI_EIO;
+                if (o->kind == OP_RXL) { lane_rx((struct rxp *)o, 0, err.err ? err.err : FI_EIO); handled++; continue; }
+                struct ofi_ep *lane = o->lane;
+                int oerr = err.err ? err.err : FI_EIO;
+                o->err = oerr;
                 o->len = err.len;
                 if (o->kind == OP_SLOT) { o->seq = __atomic_add_fetch(&e->arrivals, 1, __ATOMIC_RELAXED); o->t_ns = now_ns(); }
                 __atomic_store_n(&o->done, 1, __ATOMIC_RELEASE);
+                if (lane) lane_signal(lane);
                 /* a receive we cancelled ourselves: keep the error that made us cancel it */
-                if (o->err != FI_ECANCELED)
-                    set_error("completion error: %s (prov %d%s%s)", fi_strerror(o->err), err.prov_errno,
+                if (oerr != FI_ECANCELED)
+                    set_error("completion error: %s (prov %d%s%s)", fi_strerror(oerr), err.prov_errno,
                               err.err_data_size ? ": " : "",
                               err.err_data_size ? fi_cq_strerror(e->cq, err.prov_errno, err.err_data, NULL, 0) : "");
                 handled++;
@@ -1105,8 +1168,23 @@ static int sock_dead(int sock) {
     }
     return 0;
 }
+/* How long to sleep between two looks at a queue nothing wakes us for, after
+ * t us of waiting: an eighth of that (what a sleep may add to the wait),
+ * 50 us at least. A look costs ~5-10 us of a core whatever the wait: 50 us
+ * sleeps through waits of milliseconds kept 7 of a hpc6id's 64 cores in MDTs
+ * with nothing to do, and here (2 cores, 0.28 GiB/s) half of both. */
+static long nap_max_us(void) {
+    static long v = -1;
+    if (v < 0) { const char *s = getenv("ROCE_POLL_NAP_MAX_US"); v = s && *s ? atol(s) : 200; if (v < 50) v = 50; }
+    return v;
+}
+static struct timespec nap_ts(long waited_us) {
+    long us = waited_us / 8, top = nap_max_us();
+    us = us < 50 ? 50 : us > top ? top : us;
+    return (struct timespec){0, us * 1000};
+}
 static int ep_wait(struct ofi_ep *e, int ms, int sock) {
-    static __thread int slack_set;
+    static __thread int slack_set, idle;  /* idle: this server thread's last wait ended with nothing */
     if (!slack_set && !e->wait_fid && !e->sread) {
         /* the sleep below is 50 us; the default 50 us timer slack made it ~100 */
         prctl(PR_SET_TIMERSLACK, 1000UL, 0, 0, 0);
@@ -1118,6 +1196,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
     if (tl_bulk_wait && bulk_spin_us() > sp) sp = bulk_spin_us();
     long until = now_us() + sp;
     uint64_t cl_s0 = tl_server_thread ? 0 : now_ns();
+    if (idle) until = 0;
     while (now_us() < until) {
         h = ep_drain(e);
         if (h) { if (cl_s0) cl_add(CL_SPIN_NS, now_ns() - cl_s0); return h > 0 ? 1 : -1; }
@@ -1154,11 +1233,11 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
             dead_at = t_loop + 100;
         }
         long left = end - now_ms();
-        if (left <= 0) return 0;
+        if (left <= 0) { idle = tl_server_thread && ms >= 50; return 0; }
         int chunk = left > 20 ? 20 : (int)left;
         uint64_t cl_b0 = tl_server_thread ? 0 : now_ns();
-        if (empty >= 8 && (tl_bulk_wait || t_loop - t_wait > yield_us())) {
-            struct timespec ts = {0, 50000};
+        if (empty >= 8 && (tl_bulk_wait || idle || t_loop - t_wait > yield_us())) {
+            struct timespec ts = nap_ts(idle ? nap_max_us() * 8 : t_loop - t_wait);
             if (!slack_set) { prctl(PR_SET_TIMERSLACK, 1000UL, 0, 0, 0); slack_set = 1; }
             nanosleep(&ts, NULL);
         } else if (empty >= 8) {
@@ -1183,7 +1262,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
              * sched_yield returns at once when nobody else wants it. */
             sched_yield();
         } else {
-            struct timespec ts = {0, 50000};
+            struct timespec ts = nap_ts(idle ? nap_max_us() * 8 : t_loop - t_wait);
             nanosleep(&ts, NULL);
         }
         if ((e->wait_fid || e->sread) && empty < 8) empty = now_us() - t_loop < 20 ? empty + 1 : 0;
@@ -1194,14 +1273,114 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
         }
         h = ep_drain(e);
         if (h) {
+            idle = 0;
             if (h > 0) wait_note(now_us() - t_wait);
             return h > 0 ? 1 : -1;
         }
     }
 }
 
+static void futex_wake(uint32_t *a) { syscall(SYS_futex, a, FUTEX_WAKE_PRIVATE, 1, NULL, NULL, 0); }
+static void lane_signal(struct ofi_ep *l) {
+    __atomic_add_fetch(&l->wake, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&l->asleep, __ATOMIC_SEQ_CST)) futex_wake(&l->wake);
+}
+static void lanes_signal(struct ofi_ep *b) {
+    for (int i = 0; i < MAX_LANES; i++) {
+        struct ofi_ep *l = __atomic_load_n(&b->lanes[i], __ATOMIC_ACQUIRE);
+        if (l) lane_signal(l);
+    }
+}
+static void lane_break(struct ofi_ep *b) {
+    __atomic_store_n(&b->broken, 1, __ATOMIC_SEQ_CST);
+    lanes_signal(b);
+}
+#define LANE_TAG(ix, seq) ((uint64_t)((ix) + 1) << 56 | ((seq) & 0xffffffffffffffull))
+/* a receive completed: hand it to the lane its tag names */
+static void lane_rx(struct rxp *r, size_t len, int err) {
+    struct ofi_ep *b = r->base;
+    if (err) {
+        if (err == FI_ECANCELED) return;  /* the endpoint is closing */
+        set_error("receive error: %s", fi_strerror(err));
+        lane_break(b);
+        return;
+    }
+    struct rep_hdr *h = (struct rep_hdr *)r->rb->addr;
+    if (len >= REP_HDR && h->magic == REP_MAGIC) {
+        uint32_t ix = (uint32_t)(h->tag >> 56);
+        struct ofi_ep *l = ix && ix <= MAX_LANES ? __atomic_load_n(&b->lanes[ix - 1], __ATOMIC_ACQUIRE) : NULL;
+        uint64_t want = h->tag;
+        if (l && __atomic_compare_exchange_n(&l->want, &want, 0, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+            l->got = r;
+            l->got_len = len;
+            __atomic_store_n(&l->got_done, 1, __ATOMIC_RELEASE);
+            lane_signal(l);
+            return;
+        }
+    }
+    /* a reply nobody waits for any more (its request timed out): the
+     * receive it took goes back (lane_wait) */
+    pthread_mutex_lock(&b->rx_lk);
+    struct rbuf *rb = r->rb;
+    r->rb = NULL;
+    r->used = 0;
+    pthread_mutex_unlock(&b->rx_lk);
+    pool_put(r->pool, rb);
+    __atomic_add_fetch(&b->stale, 1, __ATOMIC_RELAXED);
+}
+
+/* ep_wait_ops for a lane, and (rx) until its reply is there */
+static int lane_wait(struct ofi_ep *l, struct op **ops, int n, int rx, int timeout_ms, int sock) {
+    struct ofi_ep *b = l->base;
+    long end = timeout_ms < 0 ? -1 : now_ms() + timeout_ms, dead_at = now_ms() + 100;
+    int rc = 0, led = 0;
+    for (;;) {
+        uint32_t w = __atomic_load_n(&l->wake, __ATOMIC_SEQ_CST);
+        int all = !rx || __atomic_load_n(&l->got_done, __ATOMIC_ACQUIRE);
+        for (int i = 0; i < n && !rc; i++) {
+            if (!__atomic_load_n(&ops[i]->done, __ATOMIC_ACQUIRE)) all = 0;
+            else if (ops[i]->err) rc = -1;
+        }
+        if (rc || all) break;
+        if (__atomic_load_n(&b->broken, __ATOMIC_SEQ_CST)) { set_error("the endpoint failed"); rc = -1; break; }
+        long now = now_ms(), left = end < 0 ? 1000 : end - now;
+        if (left <= 0) { set_error("timed out waiting for completion"); rc = -3; break; }
+        __atomic_store_n(&l->asleep, 1, __ATOMIC_SEQ_CST);
+        int no = 0;
+        if (__atomic_compare_exchange_n(&b->leader, &no, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {
+            __atomic_store_n(&l->asleep, 0, __ATOMIC_SEQ_CST);
+            led = 1;
+            /* mine may have come between the look above and here */
+            int r = __atomic_load_n(&l->wake, __ATOMIC_SEQ_CST) != w ? 0 : ep_wait(l, (int)(left > 1000 ? 1000 : left), sock);
+            __atomic_store_n(&b->leader, 0, __ATOMIC_SEQ_CST);
+            if (r == -1) { lane_break(b); rc = -1; break; }
+            if (r == -2) { set_error("peer closed the connection (%s)", tl_dead_why); rc = -2; break; }
+        } else {
+            struct timespec ts = {0, (left > 20 ? 20 : left) * 1000000L};
+            uint64_t t0 = now_ns();
+            syscall(SYS_futex, &l->wake, FUTEX_WAIT_PRIVATE, w, &ts, NULL, 0);
+            __atomic_store_n(&l->asleep, 0, __ATOMIC_SEQ_CST);
+            cl_add(CL_LOOPS, 1);
+            cl_add(CL_SLEEPS, 1);
+            cl_add(CL_SLEEP_NS, now_ns() - t0);
+            if (now >= dead_at) {
+                if (sock_dead(sock)) { set_error("peer closed the connection (%s)", tl_dead_why); rc = -2; break; }
+                dead_at = now + 100;
+            }
+        }
+    }
+    /* the queue needs a reader: a lane still waiting takes over */
+    if (led && !__atomic_load_n(&b->leader, __ATOMIC_SEQ_CST))
+        for (int i = 0; i < MAX_LANES; i++) {
+            struct ofi_ep *o = __atomic_load_n(&b->lanes[i], __ATOMIC_ACQUIRE);
+            if (o && o != l && __atomic_load_n(&o->asleep, __ATOMIC_SEQ_CST)) { lane_signal(o); break; }
+        }
+    return rc;
+}
+
 /* wait until every op is done (or one failed). 0, -1 (error set), -2 peer gone, -3 timeout */
 static int ep_wait_ops(struct ofi_ep *e, struct op **ops, int n, int timeout_ms, int sock) {
+    if (e->base) return lane_wait(e, ops, n, 0, timeout_ms, sock);
     long end = timeout_ms < 0 ? -1 : now_ms() + timeout_ms;
     for (;;) {
         int all = 1;
@@ -1237,7 +1416,7 @@ static int post_retry_wait(struct ofi_ep *e, int tries, long *deadline) {
 }
 
 static int do_send(struct ofi_ep *e, const void *buf, size_t len, void *desc, fi_addr_t to, struct op *o) {
-    o->kind = OP_TX; o->done = 0; o->err = 0;
+    o->kind = OP_TX; o->done = 0; o->err = 0; o->lane = e->base ? e : NULL;
     long deadline = 0;
     for (int tries = 0;; tries++) {
         ssize_t rc = fi_send(e->ep, buf, len, desc, to, &o->ctx);
@@ -1247,7 +1426,7 @@ static int do_send(struct ofi_ep *e, const void *buf, size_t len, void *desc, fi
     }
 }
 static int do_recv(struct ofi_ep *e, void *buf, size_t len, void *desc, struct op *o, int kind) {
-    o->kind = kind; o->done = 0; o->err = 0;
+    o->kind = kind; o->done = 0; o->err = 0; o->lane = e->base ? e : NULL;
     long deadline = 0;
     for (int tries = 0;; tries++) {
         ssize_t rc = fi_recv(e->ep, buf, len, desc, FI_ADDR_UNSPEC, &o->ctx);
@@ -1258,7 +1437,7 @@ static int do_recv(struct ofi_ep *e, void *buf, size_t len, void *desc, struct o
 }
 static int do_read(struct ofi_ep *e, void *buf, size_t len, void *desc, fi_addr_t from, uint64_t raddr, uint64_t key,
                    struct op *o) {
-    o->kind = OP_RMA; o->done = 0; o->err = 0;
+    o->kind = OP_RMA; o->done = 0; o->err = 0; o->lane = e->base ? e : NULL;
     long deadline = 0;
     for (int tries = 0;; tries++) {
         ssize_t rc = fi_read(e->ep, buf, len, desc, from, raddr, key, &o->ctx);
@@ -1338,8 +1517,122 @@ static uint32_t client_eps(void) {
     return n > MAX_CEPS ? MAX_CEPS : n;
 }
 
+static int client_lanes(void) {
+    static int v;
+    if (!v) { uint32_t n = env_u32("ROCE_OFI_CLIENT_LANES", 1); v = n < 1 ? 1 : n > MAX_LANES ? MAX_LANES : (int)n; }
+    return v;
+}
+static struct ofi_ep *lane_new(struct ofi_ep *b, int ix) {
+    struct ofi_ep *l = calloc(1, sizeof(*l));
+    if (!l) { set_error("out of memory"); return NULL; }
+    l->d = b->d; l->ep = b->ep; l->cq = b->cq; l->wait_fid = b->wait_fid; l->waitfd = b->waitfd; l->hot = b->hot;
+    l->sread = b->sread; l->gen = b->gen; l->index = b->index; l->namelen = b->namelen;
+    memcpy(l->name, b->name, sizeof(l->name));
+    l->base = b;
+    l->ix = ix;
+    uint64_t key;
+    l->small = aligned_alloc(4096, SMALL_FRAME);
+    if (!l->small || mr_reg(b->d, l->small, SMALL_FRAME, &l->small_mr, &l->small_desc, &key)) { free(l->small); free(l); return NULL; }
+    return l;
+}
+/* a lane for one request, on the endpoint with the fewest; endpoints are
+ * created on demand up to E. pool: whose buffer its reply is received into
+ * (one pool per endpoint at a time: any of them may take any reply) */
+static struct ofi_ep *lane_checkout(struct ofi_dom *d, struct bufpool *pool) {
+    int max = (int)client_eps(), nl = client_lanes();
+    pthread_mutex_lock(&d->lk);
+    for (;;) {
+        struct ofi_ep *b = NULL;
+        for (int i = 0; i < max; i++) {
+            struct ofi_ep *x = d->ceps[i];
+            if (x && x->nout < nl && (!pool || !x->nrx || x->rxpool == pool) && (!b || x->nout < b->nout)) b = x;
+        }
+        if ((!b || b->nout) && d->nceps < max && (!d->ceps_cap || d->nceps < d->ceps_cap)) {
+            d->nceps++;
+            pthread_mutex_unlock(&d->lk);
+            struct ofi_ep *e = ep_create(d, d->av);
+            pthread_mutex_lock(&d->lk);
+            if (!e) {
+                d->nceps--;
+                if (!d->nceps) { pthread_cond_broadcast(&d->cv); pthread_mutex_unlock(&d->lk); return NULL; }
+                d->ceps_cap = d->nceps;  /* no queue pair left: share those there are */
+                continue;
+            }
+            pthread_mutex_init(&e->rx_lk, NULL);
+            e->gen = atomic_fetch_add(&d->gen, 1) + 1;
+            for (int i = 0; i < max; i++) if (!d->ceps[i]) { e->index = i; d->ceps[i] = e; break; }
+            continue;
+        }
+        if (!b) { pthread_cond_wait(&d->cv, &d->lk); continue; }
+        int ix = 0;
+        while (b->lanes[ix] && b->lanes[ix]->taken) ix++;
+        struct ofi_ep *l = b->lanes[ix];
+        if (!l) {
+            l = lane_new(b, ix);
+            if (!l) { pthread_mutex_unlock(&d->lk); return NULL; }
+            __atomic_store_n(&b->lanes[ix], l, __ATOMIC_RELEASE);
+        }
+        l->taken = pool ? 2 : 1;
+        b->nout++;
+        if (pool) {
+            if (d->onepool != pool) { d->onepool = pool; d->pools++; }
+            b->nrx++;
+            b->rxpool = pool;
+        }
+        pthread_mutex_unlock(&d->lk);
+        return l;
+    }
+}
+/* caller holds d->lk */
+static void lane_retire_locked(struct ofi_dom *d, struct ofi_ep *b) {
+    if (b->retire) return;
+    b->retire = 1;
+    d->ceps[b->index] = NULL;
+    d->nceps--;
+}
+static void lane_checkin(struct ofi_dom *d, struct ofi_ep *l) {
+    struct ofi_ep *b = l->base;
+    pthread_mutex_lock(&d->lk);
+    if (l->taken == 2) b->nrx--;
+    l->taken = 0;
+    b->nout--;
+    if (__atomic_load_n(&b->broken, __ATOMIC_SEQ_CST)) lane_retire_locked(d, b);
+    int last = b->retire && !b->nout;
+    /* waiters may want different pools, or the endpoint for themselves */
+    if (b->retire || d->pools > 1) pthread_cond_broadcast(&d->cv);
+    else pthread_cond_signal(&d->cv);
+    pthread_mutex_unlock(&d->lk);
+    if (last) ep_destroy(b);
+}
+/* the request on l failed: what it had in flight may still land. Its
+ * endpoint takes no new ones and is closed after the others on it */
+static void lane_fail(struct ofi_dom *d, struct ofi_ep *l) {
+    __atomic_store_n(&l->want, 0, __ATOMIC_SEQ_CST);
+    pthread_mutex_lock(&d->lk);
+    lane_retire_locked(d, l->base);
+    pthread_mutex_unlock(&d->lk);
+    lane_checkin(d, l);
+}
+/* one-sided reads on l are still in flight into the caller's memory: close
+ * the endpoint now, failing the other requests on it */
+static void lane_kill(struct ofi_dom *d, struct ofi_ep *l) {
+    struct ofi_ep *b = l->base;
+    lane_break(b);
+    pthread_mutex_lock(&d->lk);
+    lane_retire_locked(d, b);
+    while (b->nout > 1) {
+        pthread_mutex_unlock(&d->lk);
+        lanes_signal(b);
+        usleep(200);
+        pthread_mutex_lock(&d->lk);
+    }
+    pthread_mutex_unlock(&d->lk);
+    lane_checkin(d, l);
+}
+
 /* a pool endpoint for one request (created on demand up to E) */
 static struct ofi_ep *ep_checkout(struct ofi_dom *d) {
+    if (client_lanes() > 1) return lane_checkout(d, NULL);
     pthread_mutex_lock(&d->lk);
     for (;;) {
         if (d->cfree) {
@@ -1372,6 +1665,7 @@ static struct ofi_ep *ep_checkout(struct ofi_dom *d) {
     }
 }
 static void ep_checkin(struct ofi_dom *d, struct ofi_ep *e) {
+    if (e->base) { lane_checkin(d, e); return; }
     pthread_mutex_lock(&d->lk);
     e->next = d->cfree;
     d->cfree = e;
@@ -1381,6 +1675,7 @@ static void ep_checkin(struct ofi_dom *d, struct ofi_ep *e) {
 /* an endpoint in an unknown state (a receive we could not cancel): close
  * it -- no DMA after fi_close -- and put a fresh one in its slot */
 static struct ofi_ep *ep_replace(struct ofi_dom *d, struct ofi_ep *e) {
+    if (e->base) { lane_kill(d, e); return NULL; }
     int idx = e->index;
     ep_destroy(e);
     struct ofi_ep *n = ep_create(d, d->av);
@@ -1596,12 +1891,97 @@ static void release_bulk(struct roce_conn *c, struct rbuf *b) {
     (void)c;
 }
 
+/* a receive for a reply, on l's endpoint; 0 or -1 */
+static int lane_post_rx(struct ofi_ep *l, struct bufpool *pool, struct rbuf *rb) {
+    struct ofi_ep *b = l->base;
+    struct rxp *r = NULL;
+    pthread_mutex_lock(&b->rx_lk);
+    for (int i = 0; i < 3 * MAX_LANES && !r; i++) if (!b->rx[i].used) r = &b->rx[i];
+    if (r) { r->used = 1; r->base = b; r->rb = rb; r->pool = pool; }
+    pthread_mutex_unlock(&b->rx_lk);
+    if (!r) { set_error("no receive left on the endpoint"); return -1; }
+    if (do_recv(l, rb->addr, pool->frame, rb->desc, &r->op, OP_RXL) == 0) return 0;
+    pthread_mutex_lock(&b->rx_lk);
+    r->rb = NULL;
+    r->used = 0;
+    pthread_mutex_unlock(&b->rx_lk);
+    return -1;
+}
+
+/* shared_request on a lane */
+static int lane_request(struct roce_conn *c, const void *head, size_t head_len, const roce_seg_t *segs, int nsegs,
+                        roce_reply_t *reply, int timeout_ms, uint64_t cl_t0) {
+    struct ofi_ep *l = lane_checkout(c->d, c->pool);
+    if (!l) return ROCE_ERR_NOT_DELIVERED;
+    uint64_t rt;
+    if (conn_reply_to(c, l, &rt, timeout_ms)) { lane_checkin(c->d, l); return ROCE_ERR_NOT_DELIVERED; }
+    struct rbuf *two[2] = {NULL, NULL};
+    int nb = needs_bulk(c, head_len, segs, nsegs) ? 2 : 1;
+    if (pool_get_n(c->pool, nb, two, 30000)) { lane_checkin(c->d, l); return ROCE_ERR_NOT_DELIVERED; }
+    struct rbuf *bulk = two[1];
+    uint64_t tag = LANE_TAG(l->ix, ++l->next_tag);
+    size_t send_len;
+    l->got = NULL;
+    l->got_done = 0;
+    if (build_request(c, l, rt, tag, head, head_len, segs, nsegs, &bulk, &send_len) || lane_post_rx(l, c->pool, two[0])) {
+        pool_put(c->pool, two[0]);
+        release_bulk(c, bulk);
+        lane_checkin(c->d, l);
+        return ROCE_ERR_NOT_DELIVERED;
+    }
+    int again = __atomic_exchange_n(&l->base->stale, 0, __ATOMIC_RELAXED);
+    for (; again > 0; again--) {  /* receives that late replies used up */
+        struct rbuf *x[1] = {NULL};
+        if (pool_get_n(c->pool, 1, x, 0)) break;
+        if (lane_post_rx(l, c->pool, x[0])) { pool_put(c->pool, x[0]); break; }
+    }
+    __atomic_store_n(&l->want, tag, __ATOMIC_SEQ_CST);
+    if (do_send(l, l->small, send_len, l->small_desc, c->server, &l->ltx)) {
+        l->held = bulk;
+        lane_fail(c->d, l);  /* closes the receive with the endpoint */
+        return ROCE_ERR_NOT_DELIVERED;
+    }
+    tl_bulk_wait = ((struct req_hdr *)l->small)->nsrc > 0 || tl_last_reply_large;
+    int cl_bulk = tl_bulk_wait;
+    uint64_t cl_t1 = now_ns();
+    struct op *tx[1] = {&l->ltx};
+    int rc = lane_wait(l, tx, 1, 1, timeout_ms, c->sock);
+    tl_bulk_wait = 0;
+    if (rc) {
+        l->held = bulk;
+        lane_fail(c->d, l);
+        return -1;
+    }
+    uint64_t cl_t2 = now_ns();
+    cl_add(cl_bulk ? CL_BULK : CL_SMALL, 1);
+    cl_add(cl_bulk ? CL_BULK_PREP : CL_SMALL_PREP, cl_t1 - cl_t0);
+    cl_add(cl_bulk ? CL_BULK_WAIT : CL_SMALL_WAIT, cl_t2 - cl_t1);
+    struct rxp *r = l->got;
+    struct rbuf *rb = r->rb;
+    size_t len = l->got_len;
+    pthread_mutex_lock(&l->base->rx_lk);
+    r->rb = NULL;
+    r->used = 0;
+    pthread_mutex_unlock(&l->base->rx_lk);
+    tl_last_reply_large = len > small_rep();
+    release_bulk(c, bulk);  /* the server has read it (its reply came after) */
+    lane_checkin(c->d, l);
+    struct rep_hdr *rh = (struct rep_hdr *)rb->addr;
+    if (rh->status) { pool_put(c->pool, rb); set_error("server could not handle the request (status %u)", rh->status); return -1; }
+    reply->data = rb->addr + REP_HDR;
+    reply->len = len - REP_HDR;
+    reply->pool = c->pool;
+    reply->buf = rb;
+    return 0;
+}
+
 /* shared-pool request */
 static int shared_request(struct roce_conn *c, const void *head, size_t head_len, const roce_seg_t *segs, int nsegs,
                           roce_reply_t *reply, int timeout_ms) {
     pthread_once(&cl_once, cl_init);
     uint64_t cl_t0 = now_ns();
     if (sock_dead(c->sock)) { set_error("peer closed the connection (%s)", tl_dead_why); return ROCE_ERR_NOT_DELIVERED; }
+    if (client_lanes() > 1) return lane_request(c, head, head_len, segs, nsegs, reply, timeout_ms, cl_t0);
     struct ofi_ep *e = ep_checkout(c->d);
     if (!e) return ROCE_ERR_NOT_DELIVERED;
     uint64_t rt;
@@ -1846,6 +2226,8 @@ struct sconn { int sock; fi_addr_t *addrs; int naddrs; int w; };
 struct hjob;
 struct worker {
     struct roce_server *s;
+    uint32_t doorbell;         /* futex: a handed-off request is back (worker_nap) */
+    int napping;
     struct ofi_ep *e;
     pthread_t *threads;
     int nthreads;
@@ -1957,6 +2339,7 @@ static __thread int tl_npulls;
 #define BIG_TX_MAX 16
 struct bigtx {
     struct op op;
+    uint64_t tag;
     int end_busy;           /* the client's request this answers is the one marked busy */
     struct rbuf *own;       /* a pool frame this reply was copied into, or NULL */
     uint8_t *resp;          /* the handler's reply buffer, kept until sent, or NULL */
@@ -2091,14 +2474,17 @@ static void busy_end(struct worker *w, fi_addr_t a) {
         if (w->busy[i] == a) { w->busy[i] = w->busy[--w->nbusy]; break; }
     pthread_mutex_unlock(&w->pick);
 }
+/* whose requests are kept in order: a client endpoint's, or its lane's */
+static fi_addr_t busy_key(fi_addr_t a, uint64_t tag) { return a | (tag >> 56) << 32; }
 /* the client a received request is from, or FI_ADDR_NOTAVAIL (a request
  * that will be dropped as malformed: nobody to keep in order) */
 static fi_addr_t slot_client(struct ofi_ep *e, int i) {
     struct op *slot = &e->slots[i];
     if (slot->err || slot->len < REQ_HDR) return FI_ADDR_NOTAVAIL;
-    uint64_t rt;
+    uint64_t rt, tag;
     memcpy(&rt, e->slab + (size_t)i * SMALL_FRAME + offsetof(struct req_hdr, reply_to), sizeof(rt));
-    return (fi_addr_t)(rt & 0xffffffffu);
+    memcpy(&tag, e->slab + (size_t)i * SMALL_FRAME + offsetof(struct req_hdr, tag), sizeof(tag));
+    return busy_key((fi_addr_t)(rt & 0xffffffffu), tag);
 }
 
 static void big_reap(struct worker *w) {
@@ -2113,7 +2499,7 @@ static void big_reap(struct worker *w) {
         if (b->own) pool_put(w->pool, b->own);
         if (b->resp) roce_reply_free(b->resp);
         peer_release(w->s, b->to);
-        if (b->end_busy) busy_end(w, b->to);  /* its client's next request may go */
+        if (b->end_busy) busy_end(w, busy_key(b->to, b->tag));  /* its client's next request may go */
         free(b);
     }
     tl_nbig = k;
@@ -2200,6 +2586,7 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
             b->own = own;
             b->resp = pooled ? resp : NULL;
             b->to = to;
+            b->tag = tag;
             b->end_busy = !tl_in_defer;
             tl_big[tl_nbig++] = b;
             if (!tl_in_defer) tl_kept = 1;
@@ -2523,7 +2910,7 @@ static void pulls_reap(struct worker *w) {
         } else {
             send_reply(w, p->to, p->h.tag, 3, NULL, 0);
         }
-        if (!tl_kept) busy_end(w, p->to);  /* else its large reply ends it */
+        if (!tl_kept) busy_end(w, busy_key(p->to, p->h.tag));  /* else its large reply ends it */
         if (!p->ok) {
             /* timed out: a read may still complete into the frame and into
              * p->ops -- neither is reused (leaked, as the waiting path's frame) */
@@ -2606,6 +2993,8 @@ static void *handler_main(void *arg) {
         j->next = w->done;
         w->done = j;
         pthread_mutex_unlock(&w->done_lk);
+        __atomic_add_fetch(&w->doorbell, 1, __ATOMIC_SEQ_CST);
+        if (__atomic_load_n(&w->napping, __ATOMIC_SEQ_CST)) futex_wake(&w->doorbell);
     }
     return NULL;
 }
@@ -2639,7 +3028,7 @@ static void offload_reap(struct worker *w) {
         if (j->fb) pool_put(w->pool, j->fb);
         tl_kept = 0;
         answer(w, j->to, j->h.tag, j->resp, j->rlen, j->hold, j->fill, j->dobj, j->dtoken);
-        if (!tl_kept) busy_end(w, j->to);
+        if (!tl_kept) busy_end(w, busy_key(j->to, j->h.tag));
         atomic_fetch_sub(&w->noff, 1);
         free(j);
         j = nx;
@@ -2687,6 +3076,25 @@ static void *progress_main(void *arg) {
     return NULL;
 }
 
+/* Nothing to take on, requests out with the handler threads or at the drives:
+ * a look at the queue, and with nothing there a sleep that a handler
+ * thread's finished request ends (handler_main's doorbell). *since: when this began */
+static void worker_nap(struct worker *w, uint64_t *since) {
+    uint32_t g = __atomic_load_n(&w->doorbell, __ATOMIC_ACQUIRE);
+    if (ep_drain(w->e)) { *since = 0; return; }
+    pthread_mutex_lock(&w->done_lk);
+    int back = w->done != NULL;
+    pthread_mutex_unlock(&w->done_lk);
+    if (back) { *since = 0; return; }
+    uint64_t now = now_ns();
+    if (!*since) *since = now;
+    long us = (long)((now - *since) / 1000) / 4, top = nap_max_us() / 2;
+    struct timespec ts = {0, (us < 20 ? 20 : us > top ? top : us) * 1000};
+    __atomic_store_n(&w->napping, 1, __ATOMIC_SEQ_CST);
+    syscall(SYS_futex, &w->doorbell, FUTEX_WAIT_PRIVATE, g, &ts, NULL, 0);
+    __atomic_store_n(&w->napping, 0, __ATOMIC_SEQ_CST);
+}
+
 static void *worker_main(void *arg) {
     struct worker *w = arg;
     pthread_setname_np(pthread_self(), "rt-ofi");
@@ -2716,10 +3124,13 @@ static void *worker_main(void *arg) {
     }
     tl_tx = ring;
     tl_defer_ok = w;
+    uint64_t t_nap = 0;
     while (!atomic_load(&w->s->stopping)) {
         tx_reap(w);
         if (tl_nbig) big_reap(w);
-        if (tl_dq_n) defer_reap(w, 0);
+        int held = tl_dq_n;
+        if (held) defer_reap(w, 0);
+        if (tl_dq_n != held) t_nap = 0;  /* they come back: look again soon */
         if (tl_npulls) pulls_reap(w);
         if (atomic_load(&w->noff)) offload_reap(w);
         /* the oldest arrived request nobody has claimed -- unless this
@@ -2747,7 +3158,7 @@ static void *worker_main(void *arg) {
         if (best < 0 && atomic_load(&w->noff)) {
             /* handlers out on other threads: keep the endpoint moving and
              * look for their replies again shortly */
-            if (ep_wait(e, 0, -1) == 0) { struct timespec ts = {0, 20 * 1000}; nanosleep(&ts, NULL); }
+            worker_nap(w, &t_nap);
             continue;
         }
         if (best < 0 && (tl_npulls || tl_nbig)) {
@@ -2765,7 +3176,7 @@ static void *worker_main(void *arg) {
                  * each milliseconds of its own. Waiting for the oldest kept
                  * the others' finished replies, and the requests arriving
                  * meanwhile, behind it */
-                if (ep_wait(e, 0, -1) == 0) { struct timespec ts = {0, 20 * 1000}; nanosleep(&ts, NULL); }
+                worker_nap(w, &t_nap);
             } else if (tl_dq_n) {
                 if (ep_wait(e, 0, -1) == 0 && tl_dq_n) {
                     struct deferred *d = tl_dq[0];
@@ -2776,6 +3187,7 @@ static void *worker_main(void *arg) {
             }
             continue;
         }
+        t_nap = 0;
         uint64_t t_pick = now_ns();
         __atomic_add_fetch(&w->st_queue_ns, t_pick - e->slots[best].t_ns, __ATOMIC_RELAXED);
         tl_kept = 0;

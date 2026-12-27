@@ -1510,7 +1510,7 @@ def main() -> int:
         # scheduling stall of a thousand threads on two cores
         env = cluster.env() if cluster.real else cluster.env({"ROCEPOOL_DIRTY_CAP_MIB": os.environ.get("ROCEPOOL_DIRTY_CAP_MIB", "4"), "ROCE_BUFPOOL_MAX": os.environ.get("ROCE_BUFPOOL_MAX", "48"),
                                                               "ROCEPOOL_RPC_TIMEOUT_MS": "60000",
-                                                              "ROCEPOOL_SCACHE_SLOTS": "8"})
+                                                              "ROCEPOOL_SCACHE_SLOTS": os.environ.get("ROCEPOOL_SCACHE_SLOTS", "8")})
         # MPI treats two hosts with the same name as one machine, and finds
         # ranks by host name; a one-host run has neither problem (and a host
         # whose own name resolves to 127.0.1.1 -- Ubuntu's default -- is fine)
@@ -1934,7 +1934,8 @@ def main() -> int:
                    **{k: env[k] for k in ("ROCEPOOL_DIRTY_CAP_MIB", "ROCEPOOL_RPC_TIMEOUT_MS", "ROCEPOOL_SCACHE_SLOTS",
                                            "ROCE_BUFPOOL_MAX", "ROCE_TRANSPORT_LIB", "ROCEPOOL_MDT_ASYNC",
                                            "ROCEPOOL_MDT_ASYNC_DATA",
-                                           "ROCEPOOL_OST_ASYNC", "ROCEPOOL_WRITE_BATCH_KIB", "ROCEPOOL_WRITE_BATCH_LANES") if k in env}}
+                                           "ROCEPOOL_OST_ASYNC", "ROCEPOOL_WRITE_BATCH_KIB", "ROCEPOOL_WRITE_BATCH_LANES",
+                                           "ROCEPOOL_STRIDE_RA_BATCH", "ROCE_OFI_CLIENT_LANES") if k in env}}
         icp_genv = [a for k, v in icp_env.items() for a in ("-genv", k, v)]
 
         bind_args = []
