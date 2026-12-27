@@ -502,7 +502,7 @@ static int bounds(const ost_tier_t *t, const tier_ext_t *ext, uint64_t off, size
     return 0;
 }
 
-int ost_tier_write(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len) {
+static int tier_write(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len) {
     int rc = bounds(t, ext, off, len);
     if (rc || !len) return rc;
 #ifdef ROCEPOOL_SPDK
@@ -559,7 +559,7 @@ static int read_direct_any(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, v
     return rc;
 }
 
-int ost_tier_read(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len) {
+static int tier_read(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len) {
     int rc = bounds(t, ext, off, len);
     if (rc || !len) return rc;
 #ifdef ROCEPOOL_SPDK
@@ -585,7 +585,7 @@ static int aligned(const void *buf, uint64_t off, size_t len) {
     return ((uintptr_t)buf % TIER_PAGE) == 0 && off % TIER_PAGE == 0 && len % TIER_PAGE == 0;
 }
 
-int ost_tier_write_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len) {
+static int tier_write_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len) {
     int rc = bounds(t, ext, off, len);
     if (rc || !len) return rc;
     if (!aligned(buf, off, len)) return -EINVAL;
@@ -597,7 +597,7 @@ int ost_tier_write_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, co
     return rc == -EINVAL ? xpwrite(t->fd, buf, len, ext->off + off) : rc;  /* the fs refused direct I/O after all */
 }
 
-int ost_tier_read_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len) {
+static int tier_read_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len) {
     int rc = bounds(t, ext, off, len);
     if (rc || !len) return rc;
     if (!aligned(buf, off, len)) return -EINVAL;
@@ -607,6 +607,56 @@ int ost_tier_read_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, voi
     if (t->dfd < 0) return xpread(t->fd, buf, len, ext->off + off);
     rc = xpread(t->dfd, buf, len, ext->off + off);
     return rc == -EINVAL ? xpread(t->fd, buf, len, ext->off + off) : rc;
+}
+
+/* what the device did (reported: STATS "tier_io"): per direction the calls,
+ * bytes, the time inside them, and the time with at least one under way --
+ * bytes over that is the device's rate while it was asked for something,
+ * time over it the depth it saw */
+static struct { pthread_mutex_t lk; uint64_t n, bytes, ns, busy_ns, t0; int now, max; } g_io[2] = {
+    { .lk = PTHREAD_MUTEX_INITIALIZER }, { .lk = PTHREAD_MUTEX_INITIALIZER } };
+static uint64_t io_now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec; }
+static uint64_t io_begin(int w) {
+    uint64_t t = io_now();
+    pthread_mutex_lock(&g_io[w].lk);
+    if (!g_io[w].now++) g_io[w].t0 = t;
+    if (g_io[w].now > g_io[w].max) g_io[w].max = g_io[w].now;
+    pthread_mutex_unlock(&g_io[w].lk);
+    return t;
+}
+static int io_end(int w, uint64_t t0, size_t len, int rc) {
+    uint64_t t = io_now();
+    pthread_mutex_lock(&g_io[w].lk);
+    if (!--g_io[w].now && t > g_io[w].t0) g_io[w].busy_ns += t - g_io[w].t0;
+    g_io[w].n++;
+    g_io[w].bytes += len;
+    g_io[w].ns += t - t0;
+    pthread_mutex_unlock(&g_io[w].lk);
+    return rc;
+}
+void ost_tier_io_stats(int write, uint64_t v[5]) {
+    uint64_t t = io_now();
+    pthread_mutex_lock(&g_io[write].lk);
+    v[0] = g_io[write].n; v[1] = g_io[write].bytes; v[2] = g_io[write].ns;
+    v[3] = g_io[write].busy_ns + (g_io[write].now && t > g_io[write].t0 ? t - g_io[write].t0 : 0);
+    v[4] = (uint64_t)g_io[write].max;
+    pthread_mutex_unlock(&g_io[write].lk);
+}
+int ost_tier_write(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len) {
+    uint64_t t0 = io_begin(1);
+    return io_end(1, t0, len, tier_write(t, ext, off, buf, len));
+}
+int ost_tier_write_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len) {
+    uint64_t t0 = io_begin(1);
+    return io_end(1, t0, len, tier_write_direct(t, ext, off, buf, len));
+}
+int ost_tier_read(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len) {
+    uint64_t t0 = io_begin(0);
+    return io_end(0, t0, len, tier_read(t, ext, off, buf, len));
+}
+int ost_tier_read_direct(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len) {
+    uint64_t t0 = io_begin(0);
+    return io_end(0, t0, len, tier_read_direct(t, ext, off, buf, len));
 }
 
 void *ost_tier_buf_alloc(ost_tier_t *t, size_t size) {

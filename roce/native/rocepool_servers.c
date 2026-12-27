@@ -697,6 +697,8 @@ typedef struct {
     pthread_mutex_t wb_lk;
     pthread_cond_t wb_cv, wb_done;
     struct { kv_entry *head, *tail; } wb[3];  /* [1] dirty, oldest first; [2] full: to be written now */
+    atomic_ullong lock_waits, lock_wait_ns;   /* st_lock */
+    atomic_ullong wb_why[4];                  /* full, old, room needed, barrier */
     uint64_t wb_seq, wb_fly[64];              /* wb_fly: the wb_seq of each write-back under way, 0 none */
     obj_arena_t arena;              /* every RAM copy: registered, one-sided readable */
     /* durability (ROCEPOOL_OST_LOG): every object's slab, size and version
@@ -1032,6 +1034,14 @@ static ost_store *ost_new(void) {
 }
 
 static kv_stripe *ost_stripe(ost_store *s, uint64_t h) { return &s->stripes[h % OST_STRIPES]; }
+/* a request takes its stripe: what it waited for is counted (STATS "ost_lock") */
+static void st_lock(ost_store *s, kv_stripe *st) {
+    if (!pthread_mutex_trylock(&st->lock)) return;
+    uint64_t t0 = mono_ns();
+    pthread_mutex_lock(&st->lock);
+    atomic_fetch_add(&s->lock_wait_ns, mono_ns() - t0);
+    atomic_fetch_add(&s->lock_waits, 1);
+}
 
 /* ---- RAM copies and the tier (caller holds the entry's stripe lock) ---- */
 static uint8_t *ent_alloc_h(ost_store *s, size_t size, uint64_t keyhash, size_t *cap) {
@@ -1603,6 +1613,7 @@ static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
         }
     if (!e) { pthread_mutex_unlock(&s->wb_lk); return busy ? 2 : 0; }
     uint64_t seq = e->wb_seq, ns = e->wb_ns;
+    atomic_fetch_add(&s->wb_why[e->wb_list == 2 ? 0 : upto != UINT64_MAX ? 3 : older == UINT64_MAX ? 2 : 1], 1);
     wb_unlink(s, e);
     s->wb_fly[slot] = seq;
     pthread_mutex_unlock(&s->wb_lk);
@@ -2054,7 +2065,7 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
             uint32_t len = rd_u32le(f->val + off + 9 + kl + 8);
             uint64_t h = fnv1a((const char *)f->val + off + 9, kl);
             kv_stripe *st = ost_stripe(s, h);
-            pthread_mutex_lock(&st->lock);
+            st_lock(s, st);
             kv_entry *e = *kv_find(st, h, (const char *)f->val + off + 9, kl);
             size_t have = e && from < e->size ? e->size - (size_t)from : 0;
             pthread_mutex_unlock(&st->lock);
@@ -2086,7 +2097,7 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
             uint64_t from = rd_u64le(val), h = fnv1a(key, kl);
             size_t len = rd_u32le(val + 8);
             kv_stripe *st = ost_stripe(s, h);
-            pthread_mutex_lock(&st->lock);
+            st_lock(s, st);
             kv_entry *e = *kv_find(st, h, key, kl);
             if (!e) {
                 code = "NOT_FOUND";
@@ -2195,7 +2206,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             memcpy(data, src, dlen);  /* the one copy into the store, done outside the lock */
         }
         double t = now_s();
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry **pp = ent_settle(s, st, h, f->key, f->key_len);
         kv_entry *e = *pp;
         uint64_t cur = e ? e->version : by_token ? *wm : 0;
@@ -2259,7 +2270,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         return frame_simple(OP_PUT_OK, f, ok, 16, out_len);
     }
     case OP_GET: {
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
         if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
         /* copy under the lock: a concurrent PUT may free e->data; an
@@ -2283,7 +2294,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
     }
     case OP_STAT: {
         buf_t b = {0};
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
         int rc = e ? stat_json(&b, e, 0) : 1;
         pthread_mutex_unlock(&st->lock);
@@ -2293,7 +2304,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         return out;
     }
     case OP_DELETE: {
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry **pp = ent_settle(s, st, h, f->key, f->key_len);
         kv_entry *e = *pp;
         if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
@@ -2357,7 +2368,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         const uint8_t *src = f->val + 8;
         if (off > (1ull << 40)) return frame_error(f, "STORAGE_ERROR", "offset too large", out_len);
         double t = now_s();
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         /* its bytes may wait in RAM for one whole write (wb_*) */
         int wb = tl_wb_ok && s->wb_threads && !atomic_load(&s->writeback_failed), waits = 0;
         kv_entry **pp = wb ? kv_find(st, h, f->key, f->key_len) : ent_settle(s, st, h, f->key, f->key_len);
@@ -2378,7 +2389,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             uint8_t *to = e->data + off;
             pthread_mutex_unlock(&st->lock);
             memcpy(to, src, dlen);
-            pthread_mutex_lock(&st->lock);
+            st_lock(s, st);
             e->version++;
             e->updated_at = t;
             if (!--e->pins) {
@@ -2526,7 +2537,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
             off = rd_u64le(f->val);
             len = rd_u32le(f->val + 8);
         }
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
         if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
         size_t from = off < e->size ? (size_t)off : e->size;
@@ -2553,7 +2564,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         if (f->val_len < 8) return frame_error(f, "STORAGE_ERROR", "short TRUNCATE value", out_len);
         uint64_t size = rd_u64le(f->val);
         uint64_t version = 0, cur = 0, freed = 0;
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry *e = *ent_settle(s, st, h, f->key, f->key_len);
         if (e) {
             if (e->size > size) {
@@ -2590,7 +2601,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
          * u64 BE version, size, addr, seq, keyhash + u32 BE rkey.
          * NO_LEASE when the copy cannot be published (no server device yet,
          * registration refused): the client then reads by RPC. */
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
         if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
         int rc = s->tier ? ent_resident(s, e) : (e->data ? 0 : -ENOENT);
@@ -2630,7 +2641,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         return frame_simple(OP_LEASE_OK, f, ok, 44, out_len);
     }
     case OP_VTOKEN: {
-        pthread_mutex_lock(&st->lock);
+        st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
         uint64_t tok = e ? e->version : *wm;
         pthread_mutex_unlock(&st->lock);
@@ -5731,6 +5742,20 @@ static uint8_t *stats_frame(struct rocepool_native *n, const frame_t *f, size_t 
                             (unsigned long long)atomic_load(&n->ost->tier_bytes_written),
                             (unsigned long long)atomic_load(&n->ost->writebacks),
                             (unsigned long long)atomic_load(&n->ost->inline_evictions));
+        if (!rc && n->ost->tier) {
+            uint64_t r[5], w[5];
+            ost_tier_io_stats(0, r);
+            ost_tier_io_stats(1, w);
+            rc = buf_printf(&b, ", \"tier_io\": {\"reads\": %llu, \"read_bytes\": %llu, \"read_ns\": %llu, \"read_busy_ns\": %llu, \"read_max\": %llu, "
+                            "\"writes\": %llu, \"write_bytes\": %llu, \"write_ns\": %llu, \"write_busy_ns\": %llu, \"write_max\": %llu}",
+                            (unsigned long long)r[0], (unsigned long long)r[1], (unsigned long long)r[2], (unsigned long long)r[3], (unsigned long long)r[4],
+                            (unsigned long long)w[0], (unsigned long long)w[1], (unsigned long long)w[2], (unsigned long long)w[3], (unsigned long long)w[4]);
+        }
+        if (!rc) rc = buf_printf(&b, ", \"ost_lock\": {\"waits\": %llu, \"wait_ns\": %llu}, "
+                            "\"writeback_why\": {\"full\": %llu, \"old\": %llu, \"room\": %llu, \"barrier\": %llu}",
+                            (unsigned long long)atomic_load(&n->ost->lock_waits), (unsigned long long)atomic_load(&n->ost->lock_wait_ns),
+                            (unsigned long long)atomic_load(&n->ost->wb_why[0]), (unsigned long long)atomic_load(&n->ost->wb_why[1]),
+                            (unsigned long long)atomic_load(&n->ost->wb_why[2]), (unsigned long long)atomic_load(&n->ost->wb_why[3]));
         if (!rc) rc = buf_put(&b, ", \"by_op\": {", 12);
         int first = 1;
         for (int i = 0; i < 64 && !rc; i++) {

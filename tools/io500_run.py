@@ -410,6 +410,47 @@ class Snapshotter:
                 "hosts": hosts}
 
 
+class Timeline:
+    """Every OST's bytes, queue and drive time each few seconds: a phase's
+    ramp, its tail and a server that falls behind, which totals per phase
+    hide."""
+    KEYS = ("bytes_in", "bytes_out", "reqs", "ram_cache_bytes", "evictions", "writebacks")
+
+    def __init__(self, snap: Snapshotter, every_s: float):
+        self.snap, self.every, self.phase, self.points = snap, every_s, None, []
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self._loop, daemon=True)
+        if every_s > 0:
+            self.thread.start()
+
+    def _loop(self) -> None:
+        osts = [s for s in self.snap.servers if s["kind"] == "ost"]
+        with cf.ThreadPoolExecutor(8) as ex:
+            while not self.stop.wait(self.every):
+                ph = self.phase
+                if not ph or not ph.startswith("ior"):
+                    continue
+                t = time.monotonic()
+                got = {}
+                for s, v in zip(osts, ex.map(self.snap._server, osts)):
+                    if v.get("kind"):
+                        tr = v.get("transport") or {}
+                        got[s["addr"]] = {**{k: v.get(k, 0) for k in self.KEYS},
+                                          "queue_ns": tr.get("queue_ns", 0), "busy_ns": tr.get("busy_ns", 0),
+                                          "tier_read_busy_ns": (v.get("tier_io") or {}).get("read_busy_ns", 0),
+                                          "tier_write_busy_ns": (v.get("tier_io") or {}).get("write_busy_ns", 0),
+                                          "lock_wait_ns": (v.get("ost_lock") or {}).get("wait_ns", 0)}
+                if got and self.phase == ph:
+                    self.points.append({"t": t, "phase": ph, "osts": got})
+
+    def finish(self) -> list:
+        self.phase = None
+        self.stop.set()
+        if self.thread.is_alive():
+            self.thread.join(timeout=30)
+        return self.points
+
+
 def assign_rails(servers: list[dict], facts: list[dict], numa_nodes: int, forced: str | None = None) -> int:
     """Hosts with several EFA devices (hpc6id.32xlarge: one per network
     card): each server serves on one rail (ROCE_OFI_RAIL) -- the device on
@@ -2107,6 +2148,7 @@ def main() -> int:
         snap = Snapshotter(cluster, servers)
         profiler = PhaseProfiler(cluster, profile_phases(args.profile, cluster.real, args.valid), work, stonewall)
         snaps = [("start", snap.take())]
+        timeline = Timeline(snap, float(os.environ.get("ROCEPOOL_TIMELINE_S", "3") or 0))
         out_path = os.path.join(work, "io500.out")
         t0 = time.monotonic()
         with open(out_path, "w") as out:
@@ -2173,7 +2215,9 @@ def main() -> int:
                         # the phase header, as close as an untouched run allows
                         ph = os.path.basename(m.group(1).strip()) if m else h.group(1)
                         started = True
+                        timeline.phase = None
                         snaps.append((ph, snap.take()))
+                        timeline.phase = ph
                         profiler.phase_started(ph)
                         print(f"   [{time.monotonic() - t0:7.1f}s] phase {ph}", flush=True)
                         if m:
@@ -2184,6 +2228,7 @@ def main() -> int:
             if done:
                 break
             time.sleep(0.2)
+        points = timeline.finish()
         snaps.append(("end", snap.take()))
         # a server still running but no longer answering (the first EFA run:
         # an MDT missing from the final snapshot, its clients told "EOF")
@@ -2270,6 +2315,7 @@ def main() -> int:
                               "client_eps": args.client_eps or None,
                               "ost_tier": args.ost_tier, "ost_ram_cache_mib": ram_mib},
                       servers=servers, snapshots=[{"phase": p, **s} for p, s in snaps],
+                      timeline=points,
                       profiles=profiler.finish())
         # what the servers say they run with, against what they were given:
         # a setting dropped on its way to a host is a finding, not a silence
@@ -2302,6 +2348,12 @@ def main() -> int:
                                         for f in node_facts(cluster)]
         report["analysis"] = io500_model.analyze(report, prof)
         cw = report["client_wait"] = io500_model.client_waits(report)
+        try:
+            from tools.phase_breakdown import breakdown, lines
+            report["phase_breakdown"] = breakdown(report)
+            print("\n".join(["== where each IOR phase's time went"] + ["   " + x for x in lines(report["phase_breakdown"])]), flush=True)
+        except Exception as exc:  # noqa: BLE001 -- the numbers it reads stay in the report
+            report["phase_breakdown"] = {"error": repr(exc)}
         for ph, c in cw.items():
             k = c["small"] if c["small"]["requests"] >= c["bulk"]["requests"] else c["bulk"]
             print(f"== client wait, {ph}: {c['requests']} requests of {c['ranks']} ranks, {k['post_us']} us to post + "

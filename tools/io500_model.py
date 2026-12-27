@@ -136,7 +136,7 @@ def phase_deltas(report: dict) -> dict[str, dict]:
             if "error" in hb or not ha or "error" in ha:
                 d["missing"].append(f"node {h} processes")  # its CPU is not in this phase's costs
                 continue
-            d["hosts"][h] = {**{k: hb[k] - ha.get(k, 0) for k in hb if k != "cores"}, "cores": hb.get("cores", 1)}
+            d["hosts"][h] = {**{k: hb[k] - ha.get(k, 0) for k in hb if k != "cores" and isinstance(hb[k], (int, float))}, "cores": hb.get("cores", 1)}
         # PIDs repeat across hosts: a process is (node, pid)
         pa = {(p["node"], p["pid"]): p for p in a["procs"]}
         for p in b["procs"]:

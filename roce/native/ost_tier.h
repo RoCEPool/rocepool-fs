@@ -51,6 +51,8 @@ void ost_tier_free(ost_tier_t *t, const tier_ext_t *ext);
 /* write buf[0..len) at byte offset `off` of the object (within its slab);
  * any alignment -- the backend rounds to its LBA size, reading the edges
  * back when it must */
+/* write 0 | 1: calls, bytes, ns in them, ns with one under way, most at once */
+void ost_tier_io_stats(int write, uint64_t v[5]);
 int ost_tier_write(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, const void *buf, size_t len);
 int ost_tier_read(ost_tier_t *t, const tier_ext_t *ext, uint64_t off, void *buf, size_t len);
 /* page-aligned buffer, offset and length (multiples of TIER_PAGE): the

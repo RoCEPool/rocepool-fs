@@ -60,7 +60,23 @@ def host_cpu() -> dict:
     (kernel networking is often charged there, not to a process)."""
     f = open("/proc/stat").readline().split()[1:]
     names = ["user", "nice", "system", "idle", "iowait", "irq", "softirq", "steal"]
-    return {**{n: int(v) / TICK for n, v in zip(names, f)}, "cores": os.cpu_count()}  # (no dict | : peers may run python < 3.9)
+    return {**{n: int(v) / TICK for n, v in zip(names, f)}, "cores": os.cpu_count(),  # (no dict | : peers may run python < 3.9)
+            "disks": disk_stats()}
+
+
+def disk_stats() -> dict:
+    """each NVMe drive / md array since boot: bytes, calls, seconds busy, seconds in calls (/proc/diskstats)"""
+    out = {}
+    try:
+        for line in open("/proc/diskstats"):
+            f = line.split()
+            if len(f) > 13 and (f[2].startswith("md") or (f[2].startswith("nvme") and "p" not in f[2][4:])):
+                out[f[2]] = {"reads": int(f[3]), "read_bytes": int(f[5]) * 512, "read_s": int(f[6]) / 1e3,
+                             "writes": int(f[7]), "write_bytes": int(f[9]) * 512, "write_s": int(f[10]) / 1e3,
+                             "busy_s": int(f[12]) / 1e3}
+    except (OSError, ValueError):
+        pass
+    return out
 
 
 def snapshot() -> list[dict]:
