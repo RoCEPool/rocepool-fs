@@ -1104,6 +1104,14 @@ static long bulk_spin_us(void) {
 static __thread int tl_bulk_wait;       /* the thread is waiting on a bulk transfer */
 static __thread int tl_last_reply_large;  /* its previous reply was longer than a small frame */
 
+/* A sched_yield that took longer than this gave the core to somebody who
+ * needed it (ROCE_POLL_YIELD_LOST_US) */
+static long yield_lost_us(void) {
+    static long v = -1;
+    if (v < 0) { const char *s = getenv("ROCE_POLL_YIELD_LOST_US"); v = s && *s ? atol(s) : 100; if (v < 1) v = 1; }
+    return v;
+}
+
 static int spin_us(void) {
     static int v = -1;
     if (v < 0) { const char *s = getenv("ROCE_POLL_SPIN_US"); v = s && *s ? atoi(s) : 20; if (v < 0) v = 0; }
@@ -1269,7 +1277,11 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
             sched_yield();
             looked = 1;
             long t = now_us();
-            if (t - t_loop > 10) busy_until = t + 10000;
+            /* another's time slice, not a virtual machine's jitter: 10 us
+             * here sent waiters to sleep on a 12-thread PC with idle cores,
+             * and creates went from 15.3 to 14.0 thousand/s (12 ranks), 11.9
+             * to 7.7 (4) */
+            if (t - t_loop > yield_lost_us()) busy_until = t + 5000;
         } else if (e->wait_fid) {
             struct fid *f = e->wait_fid;
             if (fi_trywait(e->d->fabric, &f, 1) == FI_SUCCESS) {
