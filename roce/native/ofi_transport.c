@@ -923,6 +923,7 @@ struct ofi_ep {
     int waitfd;
     int hot;                   /* test: a wait object that returns at once */
     int sread;                 /* the CQ supports fi_cq_sread */
+    int intr;                  /* ... and is how to wait on it (efa) */
     uint8_t name[256];
     size_t namelen;
     uint64_t gen;              /* client pool endpoints: identity, bumped on replace */
@@ -1018,9 +1019,18 @@ static struct ofi_ep *ep_create(struct ofi_dom *d, struct fid_av *av) {
     /* ROCE_OFI_CQ_WAIT=none: no wait object, as on EFA ("wait objects are
      * not currently supported", fi_efa(7)) -- reproduces EFA's waiting on
      * the tcp provider. "hot": one whose fi_cq_sread returns at once with
-     * nothing, as on hpc6id (see ep_wait) */
+     * nothing, as on hpc6id (see ep_wait). "sread": fi_cq_sread as it is
+     * used on EFA */
     const char *cw = getenv("ROCE_OFI_CQ_WAIT");
     int hot = cw && !strcmp(cw, "hot");
+    /* The efa fabric (libfabric 2.6.0, efa_rdm_cq.c) takes the device's event
+     * off the channel and arms the next one in fi_cq_sread only; fi_trywait
+     * does neither. With poll() on the descriptor the first event stayed
+     * there for good and every later wait returned at once with nothing:
+     * what hpc6id was seen to do (gh-51867326195), with whole cores spent on
+     * waiting. */
+    int by_sread = (cw && !strcmp(cw, "sread")) ||
+                   (d->info->fabric_attr->prov_name && strstr(d->info->fabric_attr->prov_name, "efa") && !(cw && !strcmp(cw, "fd")));
     for (int i = cw && (hot || !strcmp(cw, "none")) ? 2 : 0; i < 3; i++) {
         struct fi_cq_attr ca = {.size = 1024, .format = FI_CQ_FORMAT_DATA, .wait_obj = objs[i]};
         if (fi_cq_open(d->domain, &ca, &e->cq, e) == 0) {
@@ -1028,6 +1038,11 @@ static struct ofi_ep *ep_create(struct ofi_dom *d, struct fid_av *av) {
             else e->waitfd = -1;
             e->sread = objs[i] != FI_WAIT_NONE || hot;
             e->hot = hot;
+            if (by_sread && e->sread && !hot) {
+                e->wait_fid = NULL;
+                e->waitfd = -1;
+                e->intr = 1;
+            }
             break;
         }
     }
@@ -1226,8 +1241,16 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
      * request (tens of microseconds: a sleep would double them). */
     int empty = 0;
     long dead_at = 0;
+    /* A wake-up through the device's interrupt costs a small request more
+     * than looking again does. While this thread's core is free it looks,
+     * and gives the core away in between (up to yield_us()); once somebody
+     * else ran meanwhile, looking would take the core from the very server
+     * it waits for: 16 clients on 2 cores created 3.0 thousand files a
+     * second that way, 2 clients 5.5. Then it sleeps, for a while. */
+    static __thread long busy_until;
     for (;;) {
         long t_loop = now_us();
+        int looked = 0;
         if (t_loop >= dead_at) {   /* two system calls: not every round */
             if (sock_dead(sock)) return -2;
             dead_at = t_loop + 100;
@@ -1242,6 +1265,11 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
             nanosleep(&ts, NULL);
         } else if (empty >= 8) {
             sched_yield();
+        } else if (e->intr && !tl_bulk_wait && !idle && t_loop - t_wait < yield_us() && t_loop >= busy_until) {
+            sched_yield();
+            looked = 1;
+            long t = now_us();
+            if (t - t_loop > 10) busy_until = t + 10000;
         } else if (e->wait_fid) {
             struct fid *f = e->wait_fid;
             if (fi_trywait(e->d->fabric, &f, 1) == FI_SUCCESS) {
@@ -1265,7 +1293,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
             struct timespec ts = nap_ts(idle ? nap_max_us() * 8 : t_loop - t_wait);
             nanosleep(&ts, NULL);
         }
-        if ((e->wait_fid || e->sread) && empty < 8) empty = now_us() - t_loop < 20 ? empty + 1 : 0;
+        if ((e->wait_fid || e->sread) && !looked && empty < 8) empty = now_us() - t_loop < 20 ? empty + 1 : 0;
         if (cl_b0) {
             uint64_t d = now_ns() - cl_b0;
             cl_add(CL_LOOPS, 1);
@@ -1526,7 +1554,7 @@ static struct ofi_ep *lane_new(struct ofi_ep *b, int ix) {
     struct ofi_ep *l = calloc(1, sizeof(*l));
     if (!l) { set_error("out of memory"); return NULL; }
     l->d = b->d; l->ep = b->ep; l->cq = b->cq; l->wait_fid = b->wait_fid; l->waitfd = b->waitfd; l->hot = b->hot;
-    l->sread = b->sread; l->gen = b->gen; l->index = b->index; l->namelen = b->namelen;
+    l->sread = b->sread; l->intr = b->intr; l->gen = b->gen; l->index = b->index; l->namelen = b->namelen;
     memcpy(l->name, b->name, sizeof(l->name));
     l->base = b;
     l->ix = ix;
