@@ -1739,6 +1739,24 @@ typedef struct {
     int async;     /* stripe writes: durable at fsync / close (RQF_ASYNC), as stripe_write_task's */
 } batch_task_t;
 
+/* a BATCH's reply, freed here: 0 or the first item's error */
+static int batch_reply(int ost, rp_resp_t *r, int ok_missing, int async) {
+    if (async && rp_last_tx_lsn) ot_note(ost, rp_last_tx_epoch, rp_last_tx_lsn);
+    size_t pos = 0;
+    uint8_t op;
+    const uint8_t *v;
+    uint32_t vl;
+    char code[32];
+    int rc = 0;
+    while (rp_batch_next(r, &pos, &op, &v, &vl, code, sizeof(code)) == 0)
+        if (op == RP_ERROR && !(ok_missing && !strcmp(code, "NOT_FOUND"))) {
+            rc = !strcmp(code, "NO_SPACE") ? -ENOSPC : -EIO;  /* a full tier is ENOSPC, as on a disk */
+            break;
+        }
+    rp_resp_free(r);
+    return rc;
+}
+
 static void batch_task(void *arg) {
     batch_task_t *t = arg;
     /* A huge file's truncate/unlink can list more stripes than fit in one
@@ -1769,19 +1787,7 @@ static void batch_task(void *arg) {
         rc = rp_batch_send(&g_osts[t->ost], &c, &r);
         rp_next_flags = 0;
         rp_batch_free(&c);
-        if (rc) break;
-        if (t->async && rp_last_tx_lsn) ot_note(t->ost, rp_last_tx_epoch, rp_last_tx_lsn);
-        size_t pos = 0;
-        uint8_t op;
-        const uint8_t *v;
-        uint32_t vl;
-        char code[32];
-        while (rp_batch_next(&r, &pos, &op, &v, &vl, code, sizeof(code)) == 0)
-            if (op == RP_ERROR && !(t->ok_missing && !strcmp(code, "NOT_FOUND"))) {
-                rc = !strcmp(code, "NO_SPACE") ? -ENOSPC : -EIO;  /* a full tier is ENOSPC, as on a disk */
-                break;
-            }
-        rp_resp_free(&r);
+        if (!rc) rc = batch_reply(t->ost, &r, t->ok_missing, t->async);
     }
     group_done(t->g, rc);
 }
@@ -1831,6 +1837,70 @@ static int run_batches_opt(rp_batch_t *per_ost, int ok_missing, size_t limit, in
     if (n) {
         group_init(&g, n);
         rc = run_all(batch_task, args, n, &g);
+    }
+    free(tasks);
+    free(args);
+    return rc;
+}
+
+/* BATCH frames assembled as they are sent: per OST a list, in arena memory.
+ * What went through a growing list of items, the frames cut from it, the
+ * request's head and the transport's buffer was copied five times. */
+typedef struct { rp_batch_t *f; int n, cap; } frames_t;
+
+typedef struct { group_t *g; int ost; frames_t *l; int from, step, async; } frames_task_t;
+
+static void frames_task(void *arg) {
+    frames_task_t *t = arg;
+    int rc = 0;
+    for (int i = t->from; i < t->l->n && !rc; i += t->step) {
+        rp_resp_t r;
+        if (t->async) rp_next_flags = RP_RQF_ASYNC;
+        rc = rp_batch_send(&g_osts[t->ost], &t->l->f[i], &r);
+        rp_next_flags = 0;
+        rp_batch_free(&t->l->f[i]);
+        if (!rc) rc = batch_reply(t->ost, &r, 0, t->async);
+    }
+    group_done(t->g, rc);
+}
+
+/* a WRITE_AT of t's bytes into its OST's current frame */
+static void frames_add(frames_t *l, size_t limit, const char *key, const stripe_io_t *t) {
+    size_t len = (size_t)(t->hi - t->lo), item = 9 + strlen(key) + 8 + len;
+    rp_batch_t *b = l->n ? &l->f[l->n - 1] : NULL;
+    if (!b || (b->n && b->len + item > limit)) {
+        if (l->n == l->cap) { l->cap = l->cap ? 2 * l->cap : 8; l->f = xrealloc(l->f, (size_t)l->cap * sizeof(*l->f)); }
+        b = &l->f[l->n++];
+        rp_batch_init_bulk(b, limit > item + 4 ? limit : item + 4);
+    }
+    uint64_t lo = t->lo;
+    if (t->nseg == 1) { rp_batch_add(b, RP_WRITE_AT, key, &lo, 8, t->seg[0].data, t->seg[0].len); return; }
+    uint8_t *tmp = xmalloc(len);
+    size_t o = 0;
+    for (int k = 0; k < t->nseg; k++) { memcpy(tmp + o, t->seg[k].data, t->seg[k].len); o += t->seg[k].len; }
+    rp_batch_add(b, RP_WRITE_AT, key, &lo, 8, tmp, len);
+    free(tmp);
+}
+
+/* sends every OST's frames, `lanes` at a time, and frees them */
+static int frames_run(frames_t *per, int lanes, int async) {
+    if (lanes < 1) lanes = 1;
+    frames_task_t *tasks = calloc((size_t)cfg.nost * (size_t)lanes, sizeof(*tasks));
+    void **args = xmalloc((size_t)cfg.nost * (size_t)lanes * sizeof(void *));
+    int n = 0, rc = 0;
+    group_t g;
+    for (int i = 0; i < cfg.nost; i++)
+        for (int k = 0; k < lanes && k < per[i].n; k++) {
+            tasks[n] = (frames_task_t){&g, i, &per[i], k, lanes, async};
+            args[n] = &tasks[n]; n++;
+        }
+    if (n) {
+        group_init(&g, n);
+        rc = run_all(frames_task, args, n, &g);
+    }
+    for (int i = 0; i < cfg.nost; i++) {
+        for (int k = 0; k < per[i].n; k++) if (per[i].f[k].buf) rp_batch_free(&per[i].f[k]);  /* not sent: an error before */
+        free(per[i].f);
     }
     free(tasks);
     free(args);
@@ -2110,8 +2180,9 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
      * Whole stripes and large pieces stay requests of their own (read in
      * place by the OST, no copy into a frame). */
     if (g_write_batch_kib && ntask > 1) {
-        rp_batch_t *per = calloc((size_t)cfg.nost, sizeof(*per));
-        size_t w = 0, nb = 0;
+        frames_t *per = calloc((size_t)cfg.nost, sizeof(*per));
+        size_t w = 0, nb = 0, limit = (size_t)g_write_batch_kib << 10;
+        if (limit > rp_frame_bytes / 2) limit = rp_frame_bytes / 2;
         for (size_t i = 0; per && i < ntask; i++) {
             stripe_io_t *t = &tasks[i];
             size_t len = (size_t)(t->hi - t->lo);
@@ -2119,27 +2190,15 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
             int oi = ost_for_stripe(&a, t->idx);
             char key[4200];
             stripe_key(key, sizeof(key), path, t->idx);
-            if (!per[oi].buf) rp_batch_init(&per[oi]);
-            uint64_t lo = t->lo;
-            if (t->nseg == 1) {
-                rp_batch_add(&per[oi], RP_WRITE_AT, key, &lo, 8, t->seg[0].data, t->seg[0].len);
-            } else {
-                uint8_t *tmp = xmalloc(8 + len);
-                size_t o = 8;
-                memcpy(tmp, &lo, 8);
-                for (int k2 = 0; k2 < t->nseg; k2++) { memcpy(tmp + o, t->seg[k2].data, t->seg[k2].len); o += t->seg[k2].len; }
-                rp_batch_add(&per[oi], RP_WRITE_AT, key, tmp, o, NULL, 0);
-                free(tmp);
-            }
+            frames_add(&per[oi], limit, key, t);
             rp_bulk_free(t->gathered);
             nb++;
         }
         if (per) {
             if (nb) {
-                rc = run_batches_opt(per, 0, (size_t)g_write_batch_kib << 10, g_write_batch_lanes, g_ost_async);
+                rc = frames_run(per, g_write_batch_lanes, g_ost_async);
                 atomic_fetch_add(&g_write_batched, nb);
             }
-            for (int i = 0; i < cfg.nost; i++) if (per[i].buf) rp_batch_free(&per[i]);
             free(per);
             ntask = w;  /* what is left: whole stripes and large pieces */
         }
