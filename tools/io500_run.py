@@ -439,6 +439,7 @@ class Timeline:
                                           "queue_ns": tr.get("queue_ns", 0), "busy_ns": tr.get("busy_ns", 0),
                                           "tier_read_busy_ns": (v.get("tier_io") or {}).get("read_busy_ns", 0),
                                           "tier_write_busy_ns": (v.get("tier_io") or {}).get("write_busy_ns", 0),
+                                          "tier_write_bytes": (v.get("tier_io") or {}).get("write_bytes", 0),
                                           "lock_wait_ns": (v.get("ost_lock") or {}).get("wait_ns", 0)}
                 if got and self.phase == ph:
                     self.points.append({"t": t, "phase": ph, "osts": got})

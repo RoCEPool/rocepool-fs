@@ -699,7 +699,7 @@ typedef struct {
     struct { kv_entry *head, *tail; } wb[3];  /* [1] dirty, oldest first; [2] full: to be written now */
     atomic_ullong lock_waits, lock_wait_ns;   /* st_lock */
     atomic_ullong wb_why[4];                  /* full, old, room needed, barrier */
-    uint64_t wb_seq, wb_fly[64];              /* wb_fly: the wb_seq of each write-back under way, 0 none */
+    uint64_t wb_seq, wb_fly[64], wb_target;              /* wb_fly: the wb_seq of each write-back under way, 0 none; wb_target: a commit waits for all up to it */
     obj_arena_t arena;              /* every RAM copy: registered, one-sided readable */
     /* durability (ROCEPOOL_OST_LOG): every object's slab, size and version
      * in a log, written through to the tier and synced before a reply */
@@ -1602,7 +1602,7 @@ static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
     if (slot == WB_FLY) { pthread_mutex_unlock(&s->wb_lk); return 2; }
     for (int l = 2; l >= 1 && !e; l--)
         for (kv_entry *x = s->wb[l].head; x; x = x->wb_next) {
-            if (l == 1 && (x->wb_seq > upto || x->wb_ns > older)) break;  /* in order of both */
+            if (l == 1 && (x->wb_seq > upto || (x->wb_ns > older && x->wb_seq > s->wb_target))) break;  /* in order of both */
             if (x->wb_seq > upto) continue;
             kv_stripe *xs = ost_stripe(s, x->hash);
             if (pthread_mutex_trylock(&xs->lock)) { busy = 1; continue; }
@@ -1613,7 +1613,7 @@ static int wb_flush_one(ost_store *s, uint64_t upto, uint64_t older) {
         }
     if (!e) { pthread_mutex_unlock(&s->wb_lk); return busy ? 2 : 0; }
     uint64_t seq = e->wb_seq, ns = e->wb_ns;
-    atomic_fetch_add(&s->wb_why[e->wb_list == 2 ? 0 : upto != UINT64_MAX ? 3 : older == UINT64_MAX ? 2 : 1], 1);
+    atomic_fetch_add(&s->wb_why[e->wb_list == 2 ? 0 : upto != UINT64_MAX || (older != UINT64_MAX && e->wb_ns > older) ? 3 : older == UINT64_MAX ? 2 : 1], 1);
     wb_unlink(s, e);
     s->wb_fly[slot] = seq;
     pthread_mutex_unlock(&s->wb_lk);
@@ -1698,6 +1698,10 @@ static int wb_barrier(ost_store *s) {
     if (!s->wb_threads) return 0;
     pthread_mutex_lock(&s->wb_lk);
     uint64_t upto = s->wb_seq;
+    /* the flush threads help: one stripe after another, by this thread
+     * alone, left 11 of 12 drives idle at the end of ior-hard-write */
+    if (upto > s->wb_target) s->wb_target = upto;
+    pthread_cond_broadcast(&s->wb_cv);
     pthread_mutex_unlock(&s->wb_lk);
     for (;;) {
         int r = wb_flush_one(s, upto, UINT64_MAX), fly = 0;
@@ -1729,7 +1733,7 @@ static void *wb_main(void *arg) {
         ts.tv_nsec += 200 * 1000000L;
         if (ts.tv_nsec >= 1000000000L) { ts.tv_nsec -= 1000000000L; ts.tv_sec++; }
         pthread_mutex_lock(&s->wb_lk);
-        if (!s->wb[2].head) pthread_cond_timedwait(&s->wb_cv, &s->wb_lk, &ts);
+        if (!s->wb[2].head && !(s->wb[1].head && s->wb[1].head->wb_seq <= s->wb_target)) pthread_cond_timedwait(&s->wb_cv, &s->wb_lk, &ts);
         pthread_mutex_unlock(&s->wb_lk);
     }
     return NULL;
