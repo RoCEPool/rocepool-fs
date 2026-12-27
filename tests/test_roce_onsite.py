@@ -542,6 +542,77 @@ class LayoutTests(unittest.TestCase):
         self.assertIn("mdtest-hard-write x1.714 (higher)", steps["configs"][1])
         self.assertNotIn("ior-easy-write", steps["configs"][1])
 
+    def test_nodisk_is_a_measurement_apart_from_the_results(self):
+        """"nodisk" (objects in RAM, no logs) runs the four IOR phases only,
+        whatever the other configurations run, and is reported as a
+        measurement per node against the run's valid configuration -- never
+        as a score"""
+        import tempfile
+        from unittest import mock
+        from tools import roce_onsite
+        from tools.roce_onsite import CONFIG_PHASE_SETS, CONFIGS, config_phases
+        ior = list(CONFIG_PHASE_SETS["ior"])
+        self.assertEqual(config_phases("nodisk", None), ior)
+        self.assertEqual(config_phases("nodisk", ["ior-easy-write", "find"]), ["ior-easy-write"])
+        self.assertEqual(config_phases("nodisk", ["find"]), ior)
+        self.assertIsNone(config_phases("mdad", None))
+        self.assertEqual(CONFIGS["nodisk"][1]["ROCEPOOL_DURABLE"], "0")
+        self.assertEqual(CONFIGS["nodisk"][2], ["--ost-tier", "none"])
+        self.assertEqual({k: v for k, v in CONFIGS["nodisk"][1].items() if k != "ROCEPOOL_DURABLE"}, CONFIGS["mdad"][1])
+        self.assertTrue(all("ROCEPOOL_DURABLE" not in c[1] and "--ost-tier" not in c[2] and
+                            "ROCEPOOL_TEST_TIER_DISKS" not in c[1]
+                            for n, c in CONFIGS.items() if n not in roce_onsite.CONFIG_MEASURE_ONLY))
+        for n, disks in (("vdisk4", "4"), ("vdisk12", "12"), ("vdisk24", "24")):
+            self.assertEqual(CONFIGS[n][1]["ROCEPOOL_TEST_TIER_DISKS"].split(":")[0], disks)
+            self.assertEqual(config_phases(n, None), ior)
+            self.assertIn("MEASUREMENT ONLY", CONFIGS[n][0])
+        self.assertEqual(CONFIGS["vdisk24"][1]["ROCE_OFI_HANDLER_THREADS"], "32")
+        calls, steps = [], {}
+
+        def run(cmd, **kw):
+            calls.append((cmd, kw["env"]))
+            ram = kw["env"].get("ROCEPOOL_DURABLE") == "0"
+            ph = {"ior-easy-write": 30.0 if ram else 9.0, "ior-hard-write": 7.0, "ior-easy-read": 40.0 if ram else 18.0,
+                  "ior-hard-read": 20.0}
+            ph["find"] = 0.0 if ram else 200.0   # io500_run reports the phases it skipped as 0
+            with open(cmd[cmd.index("--report") + 1], "w") as f:
+                json.dump({"score": {} if ram else {"score": 120.0, "bw_gib_s": 12.0, "md_kiops": 1200.0},
+                           "phases": {k: {"value": v} for k, v in ph.items()}}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        tmp = tempfile.mkdtemp()
+        try:
+            with mock.patch.object(roce_onsite, "ROOT", tmp), mock.patch.object(roce_onsite.subprocess, "run", run):
+                roce_onsite.configs_step("c.json", {}, {"nodes": [{}] * 2},
+                                         lambda n, st, d, **kw: steps.__setitem__(n, (st, d)) or True,
+                                         environ={"ROCEPOOL_CONFIGS": "mdad,nodisk"})
+            with open(os.path.join(tmp, "onsite_configs.json")) as f:
+                out = json.load(f)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertNotIn("--phases", calls[0][0])
+        self.assertNotIn("--ost-tier", calls[0][0])
+        self.assertNotIn("ROCEPOOL_DURABLE", calls[0][1])
+        self.assertEqual(calls[1][0][calls[1][0].index("--phases") + 1], ",".join(ior))
+        self.assertEqual(calls[1][0][calls[1][0].index("--ost-tier") + 1], "none")
+        self.assertIsNone(out["phases_only"])
+        self.assertIn("measurement_only", out["runs"][1])
+        self.assertNotIn("measurement_only", out["runs"][0])
+        nd = out["summary"]["nodisk"]
+        self.assertIn("measurement_only", nd)
+        self.assertNotIn("score", nd["phases"])
+        self.assertEqual(list(nd["phases"]), ior)
+        e = nd["phases"]["ior-easy-write"]
+        self.assertEqual((e["median"], e["per_node"], e["vs"]), (30.0, 15.0, ["mdad", round(30 / 9, 3)]))
+        self.assertEqual(out["summary"]["mdad"]["phases"]["score"]["median"], 120.0)
+        self.assertNotIn("vs", out["summary"]["mdad"]["phases"]["ior-easy-write"])
+        self.assertTrue(all(st == roce_onsite.PASS for st, _ in steps.values()), steps)
+        self.assertTrue(steps["config-2-nodisk"][1].startswith("MEASUREMENT ONLY"))
+        line = [x for x in steps["configs"][1].splitlines() if "nodisk" in x][0]
+        self.assertIn("MEASUREMENT ONLY", line)
+        self.assertIn("ior-easy-write 30.0 (15.0 per node) x3.333 vs mdad", line)
+        self.assertNotIn("score", line)
+
     def test_valid_procedure(self):
         from unittest import mock
         from tools import roce_onsite

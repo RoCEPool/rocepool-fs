@@ -761,6 +761,28 @@ print("ok")
         self.assertEqual(out, "ok")
         self.assertGreater(st["stride_ra_hits"], 50, st)
         self.assertLessEqual(st["stride_ra_hits"], st["stride_ra_issued"], st)
+        # without one-sided reads (EFA): the pieces of an OST in one request
+        out, st = self.run_logged(code, {"ROCEPOOL_DIRECT_READ": "0"})
+        self.assertEqual(out, "ok")
+        self.assertGreater(st["stride_ra_hits"], 50, st)
+        self.assertGreater(st["stride_ra_batches"], 0, st)
+        self.assertGreater(st["stride_ra_issued"], 2 * st["stride_ra_batches"], st)
+
+    def test_one_request_per_piece_as_before(self):
+        code = f"""
+import os
+P = {self.prefix!r}
+data = os.urandom(6 << 20)
+with open(P + "/p", "wb") as f: f.write(data)
+fd = os.open(P + "/p", os.O_RDONLY)
+for k in range(30): assert os.pread(fd, 47008, k * 4 * 47008) == data[k * 4 * 47008:k * 4 * 47008 + 47008]
+os.close(fd)
+print("ok")
+"""
+        out, st = self.run_logged(code, {"ROCEPOOL_STRIDE_RA_BATCH": "0", "ROCEPOOL_DIRECT_READ": "0"})
+        self.assertEqual(out, "ok")
+        self.assertEqual(st["stride_ra_batches"], 0, st)
+        self.assertGreater(st["stride_ra_hits"], 10, st)
 
     def test_truncate_by_another_fd_drops_what_was_read_ahead(self):
         code = f"""

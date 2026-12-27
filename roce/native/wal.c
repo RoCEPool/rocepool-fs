@@ -2,6 +2,9 @@
 #define _GNU_SOURCE
 #include "wal.h"
 
+/* ost_tier.c: ROCEPOOL_TEST_TIER_DISKS, the time virtual drives take for what a sync writes */
+extern void ost_tier_test_synced(int fd) __attribute__((weak));
+
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
@@ -403,6 +406,7 @@ static void commit_one(wal_t *w, uint8_t **mine, size_t *mine_cap) {
     /* the data the records point at first (an OST's tier file) */
     for (int i = 0; i < nsync && !rc; i++)
         if (fdatasync(fds[i])) rc = -errno;
+        else if (ost_tier_test_synced) ost_tier_test_synced(fds[i]);
     if (!rc && dfd >= 0 && __atomic_load_n(&w->prefilled, __ATOMIC_ACQUIRE) < end) {
         pthread_mutex_lock(&w->ext_lk);  /* the prefill fell behind: extend here */
         rc = extend_locked(w, end);

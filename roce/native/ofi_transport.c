@@ -453,10 +453,15 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) {
     pthread_mutex_unlock(&g_doms_lk);
     if (rail == RAIL_NUMA) {
         const char *nn = getenv("ROCEPOOL_NUMA_NODE");
-        int want = nn && *nn ? atoi(nn) : -2;
-        rail = 0;
-        for (int j = 0; j < ndev; j++)
-            if (dev_numa(dev[j]) == want) { rail = j; break; }
+        int want = nn && *nn ? atoi(nn) : -2, hit = -1;
+        for (int j = 0; j < ndev && hit < 0; j++)
+            if (dev_numa(dev[j]) == want) hit = j;
+        /* No device says it is on this node (EC2 instances whose PCI
+         * functions all show one node, or none): the nodes in turn. All to
+         * rail 0 put every server of 2 x hpc6id.32xlarge on one of its two
+         * 100 Gb/s NICs (gh-51867326195: ior-hard-read 11.7 GiB/s per host,
+         * that NIC's line rate). */
+        rail = hit >= 0 ? hit : want > 0 ? want : 0;
     }
     rail = rail % roce_transport_rails();
     struct fi_info *info = dev[rail % ndev];
@@ -839,6 +844,7 @@ void roce_bufpool_stats(uint64_t *registered_bytes, uint32_t *buffers, uint32_t 
 
 static __thread struct bufpool *tl_reply_pool;
 struct worker;
+static __thread int tl_hdl_defer;            /* a handler thread that may leave its reply to be held */
 static __thread struct worker *tl_defer_ok;  /* this thread's worker: it can hold replies */
 static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int timeout_ms);
 void *roce_reply_alloc(size_t len) {
@@ -894,6 +900,7 @@ struct ofi_ep {
     struct fid_cq *cq;
     struct fid *wait_fid;      /* the CQ if it has an fd */
     int waitfd;
+    int hot;                   /* test: a wait object that returns at once */
     int sread;                 /* the CQ supports fi_cq_sread */
     uint8_t name[256];
     size_t namelen;
@@ -954,14 +961,17 @@ static struct ofi_ep *ep_create(struct ofi_dom *d, struct fid_av *av) {
     static const enum fi_wait_obj objs[] = {FI_WAIT_FD, FI_WAIT_UNSPEC, FI_WAIT_NONE};
     /* ROCE_OFI_CQ_WAIT=none: no wait object, as on EFA ("wait objects are
      * not currently supported", fi_efa(7)) -- reproduces EFA's waiting on
-     * the tcp provider */
+     * the tcp provider. "hot": one whose fi_cq_sread returns at once with
+     * nothing, as on hpc6id (see ep_wait) */
     const char *cw = getenv("ROCE_OFI_CQ_WAIT");
-    for (int i = cw && !strcmp(cw, "none") ? 2 : 0; i < 3; i++) {
+    int hot = cw && !strcmp(cw, "hot");
+    for (int i = cw && (hot || !strcmp(cw, "none")) ? 2 : 0; i < 3; i++) {
         struct fi_cq_attr ca = {.size = 1024, .format = FI_CQ_FORMAT_DATA, .wait_obj = objs[i]};
         if (fi_cq_open(d->domain, &ca, &e->cq, e) == 0) {
             if (objs[i] == FI_WAIT_FD && fi_control(&e->cq->fid, FI_GETWAIT, &e->waitfd) == 0) e->wait_fid = &e->cq->fid;
             else e->waitfd = -1;
-            e->sread = objs[i] != FI_WAIT_NONE;
+            e->sread = objs[i] != FI_WAIT_NONE || hot;
+            e->hot = hot;
             break;
         }
     }
@@ -1127,13 +1137,33 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
     }
     long yield_until = win ? t_wait + win : 0;
     long end = now_ms() + ms;
+    /* A wait object that does not wait: on hpc6id.32xlarge the CQ opens
+     * with one and every wait on it returns at once with nothing. This
+     * loop then never slept -- 8000-9600 rounds per 1 MiB request, each
+     * with a poll() of the socket: 40 of a host's 64 cores in clients
+     * waiting for bulk transfers, 3 in the OSTs those were waiting for
+     * (gh-51867326195). After a few such returns this wait sleeps by
+     * itself: at once for bulk (milliseconds), after yield_us() for a small
+     * request (tens of microseconds: a sleep would double them). */
+    int empty = 0;
+    long dead_at = 0;
     for (;;) {
-        if (sock_dead(sock)) return -2;
+        long t_loop = now_us();
+        if (t_loop >= dead_at) {   /* two system calls: not every round */
+            if (sock_dead(sock)) return -2;
+            dead_at = t_loop + 100;
+        }
         long left = end - now_ms();
         if (left <= 0) return 0;
         int chunk = left > 20 ? 20 : (int)left;
         uint64_t cl_b0 = tl_server_thread ? 0 : now_ns();
-        if (e->wait_fid) {
+        if (empty >= 8 && (tl_bulk_wait || t_loop - t_wait > yield_us())) {
+            struct timespec ts = {0, 50000};
+            if (!slack_set) { prctl(PR_SET_TIMERSLACK, 1000UL, 0, 0, 0); slack_set = 1; }
+            nanosleep(&ts, NULL);
+        } else if (empty >= 8) {
+            sched_yield();
+        } else if (e->wait_fid) {
             struct fid *f = e->wait_fid;
             if (fi_trywait(e->d->fabric, &f, 1) == FI_SUCCESS) {
                 struct pollfd p[2] = {{.fd = e->waitfd, .events = POLLIN}, {.fd = sock, .events = POLLIN}};
@@ -1141,7 +1171,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
             }
         } else if (e->sread) {
             struct fi_cq_data_entry ent;
-            ssize_t n = fi_cq_sread(e->cq, &ent, 1, NULL, chunk);
+            ssize_t n = e->hot ? -FI_EAGAIN : fi_cq_sread(e->cq, &ent, 1, NULL, chunk);
             if (n == 1) { if (cl_b0) cl_add(CL_LOOPS, 1); dispatch(e, &ent); return 1; }
         } else if (now_us() < yield_until) {
             /* No wait object (EFA): a nanosleep(50 us) is ~100 us on Linux
@@ -1156,6 +1186,7 @@ static int ep_wait(struct ofi_ep *e, int ms, int sock) {
             struct timespec ts = {0, 50000};
             nanosleep(&ts, NULL);
         }
+        if ((e->wait_fid || e->sread) && empty < 8) empty = now_us() - t_loop < 20 ? empty + 1 : 0;
         if (cl_b0) {
             uint64_t d = now_ns() - cl_b0;
             cl_add(CL_LOOPS, 1);
@@ -1961,6 +1992,7 @@ struct roce_server {
     int ndormant;
     struct worker *w;
     int nw;
+    int off_cap;     /* requests one endpoint may have with the handler threads, each holding a frame */
     int pull_pipe;   /* payload pulls in flight per thread (1: the thread waits) */
     int big_tx;      /* large replies in flight per thread (0: the thread waits) */
     int defer_big;   /* large replies held for an async read per thread (0: none) */
@@ -2094,6 +2126,8 @@ static void big_reap(struct worker *w) {
  * registrations). So it reaps while it waits, as tx_slot does. */
 static __thread int tl_reaping;   /* in defer_reap: not again from inside it */
 static void defer_reap(struct worker *w, int all);
+static __thread int tl_offreaping;  /* in offload_reap */
+static void offload_reap(struct worker *w);
 static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int timeout_ms) {
     struct rbuf *b = pool_get(p, 0);
     if (b || !w) return b ? b : pool_get(p, timeout_ms);
@@ -2102,6 +2136,10 @@ static struct rbuf *worker_pool_get(struct worker *w, struct bufpool *p, int tim
         big_reap(w);
         if (tl_tx) tx_reap(w);
         if (!tl_reaping) defer_reap(w, 0);
+        /* frames of requests the handler threads are done with: every
+         * endpoint waited here for them while they waited for an endpoint
+         * (gh-51867326195: 30 s, then "could not handle the request") */
+        if (!tl_offreaping && atomic_load(&w->noff)) offload_reap(w);
         if ((b = pool_get(p, 0))) return b;
         if (now_ms() > end) { set_error("buffer pool exhausted"); return NULL; }
         if (ep_wait(w->e, 1, -1) == -1) return NULL;   /* progresses the sends' completions */
@@ -2216,8 +2254,18 @@ static void peer_release(struct roce_server *s, fi_addr_t a) {
 
 static void handle_slot_admitted(struct worker *w, int i, const struct req_hdr *hp, fi_addr_t to, int local);
 static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, const uint8_t *frame, struct rbuf *fb);
+static void answer(struct worker *w, fi_addr_t to, uint64_t tag, uint8_t *resp, size_t rlen, roce_reply_ready_fn hold,
+                   roce_reply_fill_fn fill, void *dobj, uint64_t dtoken);
 
 int roce_server_defer_reply(roce_reply_ready_fn ready, void *obj, uint64_t token, size_t reply_len) {
+    if (tl_hdl_defer) {   /* a handler thread: its endpoint's thread holds the reply (offload_reap) */
+        if (reply_len + REP_HDR > small_rep()) return -1;
+        tl_defer_fn = ready;
+        tl_defer_fill = NULL;
+        tl_defer_obj = obj;
+        tl_defer_token = token;
+        return 0;
+    }
     if (!tl_defer_ok || !tl_tx) return -1;
     if (reply_len + REP_HDR > small_rep() &&
         (reply_len > tl_defer_ok->s->max_frame || tl_dq_big >= tl_defer_ok->s->defer_big ||
@@ -2380,17 +2428,24 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
     roce_reply_fill_fn fill = tl_defer_fill;
     tl_defer_fn = NULL;
     tl_defer_fill = NULL;
+    answer(w, to, h.tag, resp, rlen, hold, fill, tl_defer_obj, tl_defer_token);
+}
+
+/* a handler's reply, on its endpoint's thread: sent, or held until `hold`
+ * says it is durable / filled in (roce_server_defer_reply) */
+static void answer(struct worker *w, fi_addr_t to, uint64_t tag, uint8_t *resp, size_t rlen, roce_reply_ready_fn hold,
+                   roce_reply_fill_fn fill, void *dobj, uint64_t dtoken) {
     if (!resp) {
-        if (hold && fill) { hold(tl_defer_obj, tl_defer_token, 1); fill(tl_defer_obj, NULL, 0); }
-        send_reply(w, to, h.tag, 1, NULL, 0);
+        if (hold && fill) { hold(dobj, dtoken, 1); fill(dobj, NULL, 0); }
+        send_reply(w, to, tag, 1, NULL, 0);
         return;
     }
     if (hold && rlen + REP_HDR > small_rep() && rlen <= w->s->max_frame && tl_dq_n < DEFER_MAX &&
         tl_dq_big < w->s->defer_big) {
         struct deferred *d = malloc(sizeof(*d));
         if (d) {  /* the reply stays in the handler's buffer until it is sent */
-            *d = (struct deferred){.to = to, .tag = h.tag, .token = tl_defer_token, .ready = hold, .fill = fill,
-                                   .obj = tl_defer_obj, .len = rlen, .big = resp};
+            *d = (struct deferred){.to = to, .tag = tag, .token = dtoken, .ready = hold, .fill = fill,
+                                   .obj = dobj, .len = rlen, .big = resp};
             tl_dq[tl_dq_n++] = d;
             tl_dq_big++;
             __atomic_add_fetch(&w->st_deferred, 1, __ATOMIC_RELAXED);
@@ -2400,8 +2455,8 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
     if (hold && rlen + REP_HDR <= small_rep() && tl_dq_n < DEFER_MAX) {
         struct deferred *d = malloc(sizeof(*d) + rlen);
         if (d) {
-            *d = (struct deferred){.to = to, .tag = h.tag, .token = tl_defer_token, .ready = hold, .fill = fill,
-                                   .obj = tl_defer_obj, .len = rlen};
+            *d = (struct deferred){.to = to, .tag = tag, .token = dtoken, .ready = hold, .fill = fill,
+                                   .obj = dobj, .len = rlen};
             memcpy(d->buf, resp, rlen);
             roce_reply_free(resp);
             tl_dq[tl_dq_n++] = d;
@@ -2410,18 +2465,18 @@ static void serve(struct worker *w, const struct req_hdr *hp, fi_addr_t to, cons
         }
         /* out of memory: wait for it here */
         int r;
-        r = hold(tl_defer_obj, tl_defer_token, 1);
-        if (fill) fill(tl_defer_obj, r > 0 ? resp : NULL, rlen);
-        if (r < 0) { roce_reply_free(resp); send_reply(w, to, h.tag, 1, NULL, 0); return; }
+        r = hold(dobj, dtoken, 1);
+        if (fill) fill(dobj, r > 0 ? resp : NULL, rlen);
+        if (r < 0) { roce_reply_free(resp); send_reply(w, to, tag, 1, NULL, 0); return; }
     } else if (hold) {  /* accepted by roce_server_defer_reply, but not held after all: wait here */
-        int r = hold(tl_defer_obj, tl_defer_token, 1);
-        if (fill) fill(tl_defer_obj, r > 0 ? resp : NULL, rlen);
-        if (r < 0) { roce_reply_free(resp); send_reply(w, to, h.tag, 1, NULL, 0); return; }
+        int r = hold(dobj, dtoken, 1);
+        if (fill) fill(dobj, r > 0 ? resp : NULL, rlen);
+        if (r < 0) { roce_reply_free(resp); send_reply(w, to, tag, 1, NULL, 0); return; }
     }
     if (rlen > w->s->max_frame) {
         fprintf(stderr, "ofi_transport: handler response_len %zu exceeds max_frame_bytes %zu\n", rlen, w->s->max_frame);
-        send_reply(w, to, h.tag, 4, NULL, 0);
-    } else if (send_reply(w, to, h.tag, 0, resp, rlen) == 2) {
+        send_reply(w, to, tag, 4, NULL, 0);
+    } else if (send_reply(w, to, tag, 0, resp, rlen) == 2) {
         return;  /* a large reply in flight: big_reap frees it */
     }
     roce_reply_free(resp);
@@ -2439,6 +2494,11 @@ static int pull_state(struct pull *p) {
 }
 
 static int offload(struct worker *w, const struct req_hdr *h, fi_addr_t to, const uint8_t *frame, struct rbuf *fb);
+/* Not a BATCH (op 40): ior-hard's pieces are many small writes into the
+ * same few objects, copies under those objects' locks -- side by side they
+ * wait for each other (here -40%, 2 x hpc6id -6%); what a handler thread is
+ * for is one large write standing at the drive. */
+static int offload_op(const uint8_t *frame, size_t len) { return len < 5 || frame[4] != 40; }
 /* pulls whose payload is in: run their handlers, send their replies */
 static void pulls_reap(struct worker *w) {
     int k = 0;
@@ -2456,7 +2516,7 @@ static void pulls_reap(struct worker *w) {
             tl_alive = peer_alive;
             tl_alive_arg = &aa;
             uint64_t t_b = now_ns();
-            if (w->s->nh && offload(w, &p->h, p->to, p->fbase, p->fb) == 0) tl_kept = 1;   /* offload_reap ends it */
+            if (w->s->nh && offload_op(p->fbase, p->h.total_len) && offload(w, &p->h, p->to, p->fbase, p->fb) == 0) tl_kept = 1;   /* offload_reap ends it */
             else serve(w, &p->h, p->to, p->fbase, p->fb);
             __atomic_add_fetch(&w->st_busy_ns, now_ns() - t_b, __ATOMIC_RELAXED);
             tl_alive = NULL;
@@ -2490,8 +2550,7 @@ static void pulls_reap(struct worker *w) {
  * n threads of the server instead; the endpoint's thread goes on with the
  * transport (requests, pulls, replies) and sends the reply when it is
  * back. A client's requests stay in order (it stays `busy` until then). A
- * handler that would have its reply held for a commit waits for it there
- * (roce_server_defer_reply is the endpoint thread's). Requests that arrived
+ * reply to be held for a commit is held by the endpoint's thread. Requests that arrived
  * whole in a small frame stay with the endpoint's thread: microseconds,
  * and their frame is the receive slot. */
 struct hjob {
@@ -2503,6 +2562,10 @@ struct hjob {
     struct rbuf *fb;
     uint8_t *resp;
     size_t rlen;
+    roce_reply_ready_fn hold;   /* the reply waits for this (or NULL) */
+    roce_reply_fill_fn fill;
+    void *dobj;
+    uint64_t dtoken;
     uint64_t t_q;
 };
 
@@ -2510,6 +2573,7 @@ static void *handler_main(void *arg) {
     struct roce_server *s = arg;
     pthread_setname_np(pthread_self(), "rt-ofi-hdl");
     tl_server_thread = 1;
+    tl_hdl_defer = 1;
     for (;;) {
         pthread_mutex_lock(&s->hq_lk);
         while (!s->hq_head && !atomic_load(&s->stopping)) pthread_cond_wait(&s->hq_cv, &s->hq_lk);
@@ -2528,13 +2592,14 @@ static void *handler_main(void *arg) {
         tl_defer_fill = NULL;
         j->rlen = 0;
         j->resp = s->handler(j->frame, j->h.total_len, &j->rlen, s->user);
-        if (tl_defer_fn) {   /* not offered here (tl_defer_ok is the endpoint thread's): wait as serve() does */
-            int r = tl_defer_fn(tl_defer_obj, tl_defer_token, 1);
-            if (tl_defer_fill) tl_defer_fill(tl_defer_obj, r > 0 ? j->resp : NULL, j->rlen);
-            if (r < 0) { roce_reply_free(j->resp); j->resp = NULL; }
-            tl_defer_fn = NULL;
-            tl_defer_fill = NULL;
-        }
+        /* held for a commit: on the endpoint's thread, this one goes on (it
+         * stood at the commit instead: ior-hard-write -42% with 32 threads) */
+        j->hold = tl_defer_fn;
+        j->fill = tl_defer_fill;
+        j->dobj = tl_defer_obj;
+        j->dtoken = tl_defer_token;
+        tl_defer_fn = NULL;
+        tl_defer_fill = NULL;
         tl_alive = NULL;
         __atomic_add_fetch(&w->st_handler_ns, now_ns() - t0, __ATOMIC_RELAXED);
         pthread_mutex_lock(&w->done_lk);
@@ -2563,6 +2628,8 @@ static int offload(struct worker *w, const struct req_hdr *h, fi_addr_t to, cons
 
 /* the handed-off requests that are back: their replies, on this endpoint */
 static void offload_reap(struct worker *w) {
+    int kept = tl_kept;   /* the caller may be in the middle of a request of its own */
+    tl_offreaping = 1;
     pthread_mutex_lock(&w->done_lk);
     struct hjob *j = w->done;
     w->done = NULL;
@@ -2571,20 +2638,14 @@ static void offload_reap(struct worker *w) {
         struct hjob *nx = j->next;
         if (j->fb) pool_put(w->pool, j->fb);
         tl_kept = 0;
-        if (!j->resp) {
-            send_reply(w, j->to, j->h.tag, 1, NULL, 0);
-        } else if (j->rlen > w->s->max_frame) {
-            fprintf(stderr, "ofi_transport: handler response_len %zu exceeds max_frame_bytes %zu\n", j->rlen, w->s->max_frame);
-            send_reply(w, j->to, j->h.tag, 4, NULL, 0);
-            roce_reply_free(j->resp);
-        } else if (send_reply(w, j->to, j->h.tag, 0, j->resp, j->rlen) != 2) {
-            roce_reply_free(j->resp);   /* 2: a large reply in flight, big_reap frees it */
-        }
+        answer(w, j->to, j->h.tag, j->resp, j->rlen, j->hold, j->fill, j->dobj, j->dtoken);
         if (!tl_kept) busy_end(w, j->to);
         atomic_fetch_sub(&w->noff, 1);
         free(j);
         j = nx;
     }
+    tl_offreaping = 0;
+    tl_kept = kept;
 }
 
 /* Transfers make progress only while somebody reads the endpoint's
@@ -2665,7 +2726,7 @@ static void *worker_main(void *arg) {
          * thread already has all the payload pulls in flight it may */
         int best = -1;
         fi_addr_t client = FI_ADDR_NOTAVAIL;
-        if (tl_npulls < w->s->pull_pipe) {
+        if (tl_npulls < w->s->pull_pipe && (!w->s->off_cap || atomic_load(&w->noff) < w->s->off_cap)) {
             pthread_mutex_lock(&w->pick);
             /* ...whose client has no earlier request still being served */
             for (int i = 0; i < e->nslots; i++)
@@ -2699,7 +2760,13 @@ static void *worker_main(void *arg) {
              * then wait for the oldest one's commit -- spinning took the
              * cores the commit and the clients need (2-core host: every
              * fdatasync 3x longer) */
-            if (tl_dq_n) {
+            if (tl_dq_big) {
+                /* tier reads, not one commit for all: they end in any order,
+                 * each milliseconds of its own. Waiting for the oldest kept
+                 * the others' finished replies, and the requests arriving
+                 * meanwhile, behind it */
+                if (ep_wait(e, 0, -1) == 0) { struct timespec ts = {0, 20 * 1000}; nanosleep(&ts, NULL); }
+            } else if (tl_dq_n) {
                 if (ep_wait(e, 0, -1) == 0 && tl_dq_n) {
                     struct deferred *d = tl_dq[0];
                     d->ready(d->obj, d->token, 1);
@@ -3068,7 +3135,14 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
     if (pipe < 1) pipe = 1;
     if (pipe > PULL_PIPE_MAX) pipe = PULL_PIPE_MAX;
     if (big > BIG_TX_MAX) big = BIG_TX_MAX;
-    struct bufpool *pool = pool_for(s->d, max_frame_bytes + 4096, POOL_SERVER, (2 + pipe + big + dbig) * k * per + 8);
+    /* what the handler threads hold: their share per endpoint, as much again
+     * queued behind it (more would only wait there, holding a frame) */
+    uint32_t nh = env_u32("ROCE_OFI_HANDLER_THREADS", 0), off = 0;
+    if (nh > 256) nh = 256;
+    if (nh) off = 2 * ((nh + k - 1) / k) + 2;
+    s->off_cap = (int)off;
+    struct bufpool *pool = pool_for(s->d, max_frame_bytes + 4096, POOL_SERVER,
+                                    (2 + pipe + big + dbig) * k * per + off * k + 8);
     if (!pool) goto fail;
     while ((2 + pipe + big + dbig) * k * per + 8 > pool->max && (pipe > 1 || big > 0 || dbig > 0)) {
         if (dbig > 0) dbig--;
@@ -3126,8 +3200,6 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
             }
     if (pthread_create(&s->boot, NULL, boot_main, s)) { set_error("pthread_create failed"); goto fail_threads; }
     {
-        uint32_t nh = env_u32("ROCE_OFI_HANDLER_THREADS", 0);
-        if (nh > 256) nh = 256;
         pthread_mutex_init(&s->hq_lk, NULL);
         pthread_cond_init(&s->hq_cv, NULL);
         s->hthreads = nh ? calloc(nh, sizeof(*s->hthreads)) : NULL;
