@@ -1523,7 +1523,7 @@ static int ost_snapshot(void *store, ckpt_writer_t *ck, uint64_t *entries) {
  * barrier's reply tells it (as before, when the page cache and the log's
  * tail were what was lost). Not with a standby (its records follow the log).
  * ROCEPOOL_OST_WB_THREADS (default 16; 0: through to the tier, as before). */
-#define WB_AGE_NS 1000000000ull
+#define WB_AGE_NS 5000000000ull  /* 1 s wrote stripes back half full while their other writers were waiting for the drives */
 #define WB_FULL (1u << 20)
 #define WB_FLY 64
 static __thread int tl_wb_ok;     /* this request may be replied to early */
