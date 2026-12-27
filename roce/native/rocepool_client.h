@@ -145,8 +145,11 @@ typedef struct {
     uint8_t *buf;
     size_t len, cap;
     uint32_t n;
+    int bulk;       /* buf is arena memory: sent in place */
 } rp_batch_t;
 void rp_batch_init(rp_batch_t *b);
+/* for a frame of up to cap bytes, assembled where the server reads it */
+void rp_batch_init_bulk(rp_batch_t *b, size_t cap);
 void rp_batch_add(rp_batch_t *b, uint8_t op, const char *key, const void *v1, size_t n1, const void *v2, size_t n2);
 void rp_batch_free(rp_batch_t *b);
 int rp_batch_send(rp_peer_t *p, rp_batch_t *b, rp_resp_t *out);

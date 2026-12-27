@@ -865,7 +865,10 @@ CONFIGS["asyncb"] = ("untyped + ior-hard's batched pieces durable at fsync / clo
 CONFIGS["mdad"] = ("asyncb + small files with their bytes replied to before their commit, kept by the clients for a "
                    "replay (ROCEPOOL_MDT_ASYNC_DATA=1): today's IO500 defaults",
                    dict(CONFIGS["asyncb"][1], ROCEPOOL_MDT_ASYNC_DATA="1", ROCEPOOL_STRIDE_RA_BATCH="1",
-                        ROCE_OFI_HANDLER_THREADS="32"), [])
+                        ROCE_OFI_HANDLER_THREADS="32", ROCE_OFI_CLIENT_LANES="4"), [])
+# one request at a time on each client endpoint, as before the lanes
+CONFIGS["lane1"] = ("mdad with one request at a time per client endpoint (ROCE_OFI_CLIENT_LANES=1)",
+                    dict(CONFIGS["mdad"][1], ROCE_OFI_CLIENT_LANES="1"), [])
 # ior-hard-read: the pieces read ahead one request each, as before the batches
 CONFIGS["rapiece"] = ("mdad with ior-hard-read's readahead one request per piece (ROCEPOOL_STRIDE_RA_BATCH=0)",
                       dict(CONFIGS["mdad"][1], ROCEPOOL_STRIDE_RA_BATCH="0"), [])

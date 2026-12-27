@@ -1739,6 +1739,24 @@ typedef struct {
     int async;     /* stripe writes: durable at fsync / close (RQF_ASYNC), as stripe_write_task's */
 } batch_task_t;
 
+/* a BATCH's reply, freed here: 0 or the first item's error */
+static int batch_reply(int ost, rp_resp_t *r, int ok_missing, int async) {
+    if (async && rp_last_tx_lsn) ot_note(ost, rp_last_tx_epoch, rp_last_tx_lsn);
+    size_t pos = 0;
+    uint8_t op;
+    const uint8_t *v;
+    uint32_t vl;
+    char code[32];
+    int rc = 0;
+    while (rp_batch_next(r, &pos, &op, &v, &vl, code, sizeof(code)) == 0)
+        if (op == RP_ERROR && !(ok_missing && !strcmp(code, "NOT_FOUND"))) {
+            rc = !strcmp(code, "NO_SPACE") ? -ENOSPC : -EIO;  /* a full tier is ENOSPC, as on a disk */
+            break;
+        }
+    rp_resp_free(r);
+    return rc;
+}
+
 static void batch_task(void *arg) {
     batch_task_t *t = arg;
     /* A huge file's truncate/unlink can list more stripes than fit in one
@@ -1769,19 +1787,7 @@ static void batch_task(void *arg) {
         rc = rp_batch_send(&g_osts[t->ost], &c, &r);
         rp_next_flags = 0;
         rp_batch_free(&c);
-        if (rc) break;
-        if (t->async && rp_last_tx_lsn) ot_note(t->ost, rp_last_tx_epoch, rp_last_tx_lsn);
-        size_t pos = 0;
-        uint8_t op;
-        const uint8_t *v;
-        uint32_t vl;
-        char code[32];
-        while (rp_batch_next(&r, &pos, &op, &v, &vl, code, sizeof(code)) == 0)
-            if (op == RP_ERROR && !(t->ok_missing && !strcmp(code, "NOT_FOUND"))) {
-                rc = !strcmp(code, "NO_SPACE") ? -ENOSPC : -EIO;  /* a full tier is ENOSPC, as on a disk */
-                break;
-            }
-        rp_resp_free(&r);
+        if (!rc) rc = batch_reply(t->ost, &r, t->ok_missing, t->async);
     }
     group_done(t->g, rc);
 }
@@ -1831,6 +1837,70 @@ static int run_batches_opt(rp_batch_t *per_ost, int ok_missing, size_t limit, in
     if (n) {
         group_init(&g, n);
         rc = run_all(batch_task, args, n, &g);
+    }
+    free(tasks);
+    free(args);
+    return rc;
+}
+
+/* BATCH frames assembled as they are sent: per OST a list, in arena memory.
+ * What went through a growing list of items, the frames cut from it, the
+ * request's head and the transport's buffer was copied five times. */
+typedef struct { rp_batch_t *f; int n, cap; } frames_t;
+
+typedef struct { group_t *g; int ost; frames_t *l; int from, step, async; } frames_task_t;
+
+static void frames_task(void *arg) {
+    frames_task_t *t = arg;
+    int rc = 0;
+    for (int i = t->from; i < t->l->n && !rc; i += t->step) {
+        rp_resp_t r;
+        if (t->async) rp_next_flags = RP_RQF_ASYNC;
+        rc = rp_batch_send(&g_osts[t->ost], &t->l->f[i], &r);
+        rp_next_flags = 0;
+        rp_batch_free(&t->l->f[i]);
+        if (!rc) rc = batch_reply(t->ost, &r, 0, t->async);
+    }
+    group_done(t->g, rc);
+}
+
+/* a WRITE_AT of t's bytes into its OST's current frame */
+static void frames_add(frames_t *l, size_t limit, const char *key, const stripe_io_t *t) {
+    size_t len = (size_t)(t->hi - t->lo), item = 9 + strlen(key) + 8 + len;
+    rp_batch_t *b = l->n ? &l->f[l->n - 1] : NULL;
+    if (!b || (b->n && b->len + item > limit)) {
+        if (l->n == l->cap) { l->cap = l->cap ? 2 * l->cap : 8; l->f = xrealloc(l->f, (size_t)l->cap * sizeof(*l->f)); }
+        b = &l->f[l->n++];
+        rp_batch_init_bulk(b, limit > item + 4 ? limit : item + 4);
+    }
+    uint64_t lo = t->lo;
+    if (t->nseg == 1) { rp_batch_add(b, RP_WRITE_AT, key, &lo, 8, t->seg[0].data, t->seg[0].len); return; }
+    uint8_t *tmp = xmalloc(len);
+    size_t o = 0;
+    for (int k = 0; k < t->nseg; k++) { memcpy(tmp + o, t->seg[k].data, t->seg[k].len); o += t->seg[k].len; }
+    rp_batch_add(b, RP_WRITE_AT, key, &lo, 8, tmp, len);
+    free(tmp);
+}
+
+/* sends every OST's frames, `lanes` at a time, and frees them */
+static int frames_run(frames_t *per, int lanes, int async) {
+    if (lanes < 1) lanes = 1;
+    frames_task_t *tasks = calloc((size_t)cfg.nost * (size_t)lanes, sizeof(*tasks));
+    void **args = xmalloc((size_t)cfg.nost * (size_t)lanes * sizeof(void *));
+    int n = 0, rc = 0;
+    group_t g;
+    for (int i = 0; i < cfg.nost; i++)
+        for (int k = 0; k < lanes && k < per[i].n; k++) {
+            tasks[n] = (frames_task_t){&g, i, &per[i], k, lanes, async};
+            args[n] = &tasks[n]; n++;
+        }
+    if (n) {
+        group_init(&g, n);
+        rc = run_all(frames_task, args, n, &g);
+    }
+    for (int i = 0; i < cfg.nost; i++) {
+        for (int k = 0; k < per[i].n; k++) if (per[i].f[k].buf) rp_batch_free(&per[i].f[k]);  /* not sent: an error before */
+        free(per[i].f);
     }
     free(tasks);
     free(args);
@@ -2110,8 +2180,9 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
      * Whole stripes and large pieces stay requests of their own (read in
      * place by the OST, no copy into a frame). */
     if (g_write_batch_kib && ntask > 1) {
-        rp_batch_t *per = calloc((size_t)cfg.nost, sizeof(*per));
-        size_t w = 0, nb = 0;
+        frames_t *per = calloc((size_t)cfg.nost, sizeof(*per));
+        size_t w = 0, nb = 0, limit = (size_t)g_write_batch_kib << 10;
+        if (limit > rp_frame_bytes / 2) limit = rp_frame_bytes / 2;
         for (size_t i = 0; per && i < ntask; i++) {
             stripe_io_t *t = &tasks[i];
             size_t len = (size_t)(t->hi - t->lo);
@@ -2119,27 +2190,15 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
             int oi = ost_for_stripe(&a, t->idx);
             char key[4200];
             stripe_key(key, sizeof(key), path, t->idx);
-            if (!per[oi].buf) rp_batch_init(&per[oi]);
-            uint64_t lo = t->lo;
-            if (t->nseg == 1) {
-                rp_batch_add(&per[oi], RP_WRITE_AT, key, &lo, 8, t->seg[0].data, t->seg[0].len);
-            } else {
-                uint8_t *tmp = xmalloc(8 + len);
-                size_t o = 8;
-                memcpy(tmp, &lo, 8);
-                for (int k2 = 0; k2 < t->nseg; k2++) { memcpy(tmp + o, t->seg[k2].data, t->seg[k2].len); o += t->seg[k2].len; }
-                rp_batch_add(&per[oi], RP_WRITE_AT, key, tmp, o, NULL, 0);
-                free(tmp);
-            }
+            frames_add(&per[oi], limit, key, t);
             rp_bulk_free(t->gathered);
             nb++;
         }
         if (per) {
             if (nb) {
-                rc = run_batches_opt(per, 0, (size_t)g_write_batch_kib << 10, g_write_batch_lanes, g_ost_async);
+                rc = frames_run(per, g_write_batch_lanes, g_ost_async);
                 atomic_fetch_add(&g_write_batched, nb);
             }
-            for (int i = 0; i < cfg.nost; i++) if (per[i].buf) rp_batch_free(&per[i]);
             free(per);
             ntask = w;  /* what is left: whole stripes and large pieces */
         }
@@ -2852,6 +2911,27 @@ ssize_t fs_write_dev(const char *path, uint64_t off, size_t len, const rp_devbuf
  * outlive the handle. clear() bumps the generation so in-flight fetches
  * from before a write are dropped. */
 
+/* Replies kept as they arrived instead of copied: at most this many, they
+ * are the transport's registered buffers (ROCE_BUFPOOL_MAX, 512) */
+#define SC_KEEP_MAX 128
+static atomic_int g_sc_kept;
+/* how far a sequential reader is read ahead once it has shown to be one, in
+ * bytes (Lustre: max_read_ahead_per_file_mb, 64) */
+#define RA_SEQ_MAX (32u << 20)
+
+static void sc_drop(sc_slot *s) {
+    if (s->resp.raw) { resp_free(&s->resp); memset(&s->resp, 0, sizeof(s->resp)); atomic_fetch_sub(&g_sc_kept, 1); }
+    else rp_bulk_free(s->data);
+    s->data = NULL;
+    s->len = 0;
+    s->idx = -1;
+    s->state = 0;
+}
+/* caller holds lk: done copying */
+static void sc_unpin(sc_slot *s) {
+    if (--s->pins == 0 && s->state == 3) sc_drop(s);
+}
+
 scache_t *sc_new(const char *path, const attr_t *a) {
     scache_t *c = calloc(1, sizeof(*c));
     pthread_mutex_init(&c->lk, NULL);
@@ -2868,7 +2948,7 @@ scache_t *sc_new(const char *path, const attr_t *a) {
 
 void sc_unref(scache_t *c) {
     if (atomic_fetch_sub(&c->refs, 1) != 1) return;
-    for (int i = 0; i < c->n; i++) rp_bulk_free(c->s[i].data);
+    for (int i = 0; i < c->n; i++) sc_drop(&c->s[i]);
     free(c->s);
     free(c->path);
     pthread_mutex_destroy(&c->lk);
@@ -2880,10 +2960,8 @@ void sc_clear(scache_t *c) {
     pthread_mutex_lock(&c->lk);
     c->gen++;
     for (int i = 0; i < c->n; i++) {
-        rp_bulk_free(c->s[i].data);
-        c->s[i].data = NULL;
-        c->s[i].idx = -1;
-        c->s[i].state = 0;
+        if (c->s[i].pins) { c->s[i].idx = -2; c->s[i].state = 3; }
+        else sc_drop(&c->s[i]);
     }
     pthread_cond_broadcast(&c->cv);
     pthread_mutex_unlock(&c->lk);
@@ -2902,12 +2980,10 @@ static sc_slot *sc_claim(scache_t *c, int64_t idx) {
     for (int i = 0; i < c->n; i++) {
         sc_slot *s = &c->s[i];
         if (s->idx == -1) { victim = s; break; }
-        if (s->state == 2 && (!victim || s->lru < victim->lru)) victim = s;
+        if (s->state == 2 && !s->pins && (!victim || s->lru < victim->lru)) victim = s;
     }
     if (!victim) return NULL;
-    rp_bulk_free(victim->data);
-    victim->data = NULL;
-    victim->len = 0;
+    sc_drop(victim);
     victim->idx = idx;
     victim->state = 1;
     victim->gen = c->gen;
@@ -2915,7 +2991,7 @@ static sc_slot *sc_claim(scache_t *c, int64_t idx) {
 }
 
 /* fetch stripe idx of path (hole -> empty) */
-static int fetch_stripe(const char *path, const attr_t *a, uint64_t idx, uint8_t **data, size_t *len) {
+static int fetch_stripe(const char *path, const attr_t *a, uint64_t idx, uint8_t **data, size_t *len, resp_t *keep) {
     char key[4200];
     stripe_key(key, sizeof(key), path, idx);
     rp_peer_t *peer = &g_osts[ost_for_stripe(a, idx)];
@@ -2934,6 +3010,15 @@ static int fetch_stripe(const char *path, const attr_t *a, uint64_t idx, uint8_t
     int rc = ost_get(peer, key, &r);
     if (rc == -ENOENT) { *data = NULL; *len = 0; return 0; }
     if (rc) return rc;
+    if (keep && r.raw && r.vlen >= 64 * 1024) {
+        if (atomic_fetch_add(&g_sc_kept, 1) < SC_KEEP_MAX) {
+            *keep = r;
+            *data = (uint8_t *)r.val;
+            *len = r.vlen;
+            return 0;
+        }
+        atomic_fetch_sub(&g_sc_kept, 1);
+    }
     *data = xmalloc(r.vlen);
     memcpy(*data, r.val, r.vlen);
     *len = r.vlen;
@@ -2941,16 +3026,18 @@ static int fetch_stripe(const char *path, const attr_t *a, uint64_t idx, uint8_t
     return 0;
 }
 
-static void sc_store(scache_t *c, int64_t idx, uint64_t gen, uint8_t *data, size_t len, int ok) {
+static void sc_store(scache_t *c, int64_t idx, uint64_t gen, uint8_t *data, size_t len, resp_t *resp, int ok) {
     pthread_mutex_lock(&c->lk);
     sc_slot *s = sc_find(c, idx);
     if (s && s->state == 1 && s->gen == gen && gen == c->gen) {
         if (ok) {
             s->data = data;
             s->len = len;
+            s->resp = *resp;
             s->state = 2;
             s->lru = ++c->tick;
             data = NULL;
+            resp->raw = NULL;
         } else {
             s->idx = -1;  /* failed: let a reader retry and see the error */
             s->state = 0;
@@ -2958,7 +3045,8 @@ static void sc_store(scache_t *c, int64_t idx, uint64_t gen, uint8_t *data, size
     }
     pthread_cond_broadcast(&c->cv);
     pthread_mutex_unlock(&c->lk);
-    rp_bulk_free(data);
+    if (resp->raw) { resp_free(resp); atomic_fetch_sub(&g_sc_kept, 1); }
+    else rp_bulk_free(data);
 }
 
 typedef struct {
@@ -2975,8 +3063,9 @@ static void sc_fetch_task(void *arg) {
     pthread_mutex_lock(&f->c->lk);
     attr_t a = f->c->a;  /* the layout never changes; the size may */
     pthread_mutex_unlock(&f->c->lk);
-    int rc = fetch_stripe(f->c->path, &a, (uint64_t)f->idx, &d, &n);
-    sc_store(f->c, f->idx, f->gen, d, n, rc == 0);
+    resp_t keep = {0};
+    int rc = fetch_stripe(f->c->path, &a, (uint64_t)f->idx, &d, &n, &keep);
+    sc_store(f->c, f->idx, f->gen, d, n, &keep, rc == 0);
     if (f->g) {
         group_done(f->g, rc);
     } else {
@@ -3007,11 +3096,42 @@ int sc_read(scache_t *c, const attr_t *a, uint64_t off, size_t len, uint8_t *out
         args[nfetch] = &fs[nfetch];
         nfetch++;
     }
+    /* and what a sequential reader will ask for next (other OSTs, other
+     * drives) -- before waiting for this read's own stripes. The window
+     * starts at two stripes per OST and doubles while the reads follow one
+     * another: a file read once, in full, keeps the drives busy; one that is
+     * looked into is not read ahead of by much. */
+    int base = cfg.readahead < 0 ? 2 * cfg.nost : cfg.readahead, top = base;
+    if (cfg.readahead < 0 && (uint64_t)top < RA_SEQ_MAX / a->ss) top = (int)(RA_SEQ_MAX / a->ss);
+    if (first > c->ra_next || last + 1 < c->ra_next) c->ra = 0;  /* went elsewhere */
+    if (c->ra < base) c->ra = base;
+    else if (last + 1 > c->ra_next) c->ra = c->ra * 2 < top ? c->ra * 2 : top;
+    c->ra_next = last + 1;
+    int ra = c->ra, room = c->n - n;
+    if (ra > room) ra = room;  /* never more than the cache can hold next to this read */
+    sc_fetch_t **ahead = ra > 0 ? xmalloc((size_t)ra * sizeof(*ahead)) : NULL;
+    int nahead = 0;
+    if (ra > 0 && a->size) {
+        uint64_t last_stripe = (a->size - 1) / a->ss;
+        for (uint64_t idx = last + 1; idx <= last_stripe && idx <= last + (uint64_t)ra; idx++) {
+            if (sc_find(c, (int64_t)idx)) continue;
+            sc_slot *s = sc_claim(c, (int64_t)idx);
+            if (!s) break;
+            sc_fetch_t *f = xmalloc(sizeof(*f));
+            *f = (sc_fetch_t){c, (int64_t)idx, c->gen, NULL};
+            atomic_fetch_add(&c->refs, 1);
+            ahead[nahead++] = f;
+        }
+    }
     pthread_mutex_unlock(&c->lk);
     /* 2. fetch them in parallel */
+    if (nfetch) group_init(&g, nfetch);
+    for (int i = 0; i < nfetch - 1; i++) pool_submit(sc_fetch_task, args[i]);
+    for (int i = 0; i < nahead; i++) pool_submit(sc_fetch_task, ahead[i]);
+    free(ahead);
     if (nfetch) {
-        group_init(&g, nfetch);
-        rc = run_all(sc_fetch_task, args, nfetch, &g);
+        sc_fetch_task(args[nfetch - 1]);
+        rc = group_wait(&g);
     }
     /* 3. assemble, waiting for stripes someone else (readahead) is fetching */
     for (int i = 0; i < n && rc == 0; i++) {
@@ -3029,14 +3149,23 @@ int sc_read(scache_t *c, const attr_t *a, uint64_t off, size_t len, uint8_t *out
             s->lru = ++c->tick;
             size_t have = s->len > lo - s0 ? s->len - (lo - s0) : 0;
             size_t want = hi - lo, take = have < want ? have : want;
-            if (take) memcpy(dst, s->data + (lo - s0), take);
+            /* the copy without the lock: the replies of the stripes behind
+             * this one are stored meanwhile */
+            const uint8_t *from = s->data + (lo - s0);
+            s->pins++;
+            pthread_mutex_unlock(&c->lk);
+            if (take) memcpy(dst, from, take);
             if (take < want) memset(dst + take, 0, want - take);
+            pthread_mutex_lock(&c->lk);
+            /* read to its end: a reply's buffer goes back to the transport */
+            if (s->resp.raw && s->state == 2 && take == have) { s->idx = -2; s->state = 3; }
+            sc_unpin(s);
             pthread_mutex_unlock(&c->lk);
             continue;
         }
         pthread_mutex_unlock(&c->lk);
         /* not cacheable (all slots busy) or dropped by a clear: fetch directly */
-        rc = fetch_stripe(c->path, a, idx, &direct[i], &dlen[i]);
+        rc = fetch_stripe(c->path, a, idx, &direct[i], &dlen[i], NULL);
         if (rc) break;
         size_t have = dlen[i] > lo - s0 ? dlen[i] - (lo - s0) : 0;
         size_t want = hi - lo, take = have < want ? have : want;
@@ -3049,23 +3178,6 @@ int sc_read(scache_t *c, const attr_t *a, uint64_t off, size_t len, uint8_t *out
     free(fs);
     free(args);
     if (rc) return rc;
-    /* 4. readahead the following stripes (they live on other OSTs) */
-    int ra = cfg.readahead < 0 ? 2 * cfg.nost : cfg.readahead;
-    if (ra > c->n - 1) ra = c->n - 1;  /* never more in flight than the cache can hold */
-    if (ra > 0 && a->size) {
-        uint64_t last_stripe = (a->size - 1) / a->ss;
-        pthread_mutex_lock(&c->lk);
-        for (uint64_t idx = last + 1; idx <= last_stripe && idx <= last + (uint64_t)ra; idx++) {
-            if (sc_find(c, (int64_t)idx)) continue;
-            sc_slot *s = sc_claim(c, (int64_t)idx);
-            if (!s) break;
-            sc_fetch_t *f = xmalloc(sizeof(*f));
-            *f = (sc_fetch_t){c, (int64_t)idx, c->gen, NULL};
-            atomic_fetch_add(&c->refs, 1);
-            pool_submit(sc_fetch_task, f);
-        }
-        pthread_mutex_unlock(&c->lk);
-    }
     return 0;
 }
 
