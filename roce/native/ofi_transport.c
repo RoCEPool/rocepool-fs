@@ -3538,12 +3538,14 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
      * for each), large replies in flight (ROCE_OFI_BIG_REPLIES, 0 = wait).
      * Each holds a frame of the pool, next to the 2 a thread used before --
      * a pool capped below that (ROCE_BUFPOOL_MAX) gets fewer in flight. */
-    uint32_t pipe = env_u32("ROCE_OFI_PULL_PIPELINE", 4), big = 4, dbig = 8;
+    uint32_t pipe = env_u32("ROCE_OFI_PULL_PIPELINE", 4), big = 4, dbig = k < 16 ? 128 / k : 8;
     const char *bg = getenv("ROCE_OFI_BIG_REPLIES");
     if (bg && *bg) big = (uint32_t)(atoi(bg) < 0 ? 0 : atoi(bg));
     const char *db = getenv("ROCE_OFI_DEFER_BIG");
     if (db && *db) dbig = (uint32_t)(atoi(db) < 0 ? 0 : atoi(db));
-    if (dbig > 64) dbig = 64;
+    /* tier reads held per endpoint: 128 a server, or the drives are not kept
+     * busy whatever the clients ask for (4 endpoints x 8: 12 drives at 88%) */
+    if (dbig > (db && *db ? 64 : 32)) dbig = db && *db ? 64 : 32;
     if (pipe < 1) pipe = 1;
     if (pipe > PULL_PIPE_MAX) pipe = PULL_PIPE_MAX;
     if (big > BIG_TX_MAX) big = BIG_TX_MAX;

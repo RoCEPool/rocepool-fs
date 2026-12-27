@@ -1949,7 +1949,7 @@ static void tier_rd_fill(void *obj, uint8_t *reply, size_t len) {
 
 static void tier_readers_start(ost_store *s) {
     const char *e = getenv("ROCEPOOL_OST_READ_THREADS");
-    int n = e && *e ? atoi(e) : 32;
+    int n = e && *e ? atoi(e) : 64;  /* 32 left 12 drives idle at times; 128 cost a small host (2 cores) 8% of ior-hard-read */
     if (n <= 0 || !s->tier || !strcmp(ost_tier_kind(s->tier), "spdk")) return;
     pthread_mutex_init(&s->rq_lk, NULL);
     pthread_cond_init(&s->rq_cv, NULL);
