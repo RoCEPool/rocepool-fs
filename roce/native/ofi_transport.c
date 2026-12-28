@@ -93,7 +93,8 @@
 #define SMALL_FRAME (64 * 1024)
 #define HEADROOM 64                  /* before a pooled reply: room for the reply header */
 #define RX_DEPTH_DEFAULT 64          /* posted request buffers per server endpoint */
-#define MAX_DOMS 8
+#define MAX_DOMS 40
+#define SRV_DOMS_MAX 16
 #define MAX_CEPS 64
 
 #define REQ_MAGIC 0x3151464fu  /* "OFQ1" */
@@ -218,6 +219,7 @@ struct ofi_ep;
 struct ofi_dom {
     char prov[32], name[128];
     int rail;                     /* index among the rails (ROCE_OFI_RAILS) */
+    int inst;                     /* a server's further domains on the same rail (ROCE_OFI_SERVER_DOMAINS); 0: the shared one */
     struct fi_info *info;
     struct fid_fabric *fabric;
     struct fid_domain *domain;
@@ -395,7 +397,7 @@ static void efa_huge_page_guard(void) {
 }
 
 /* the domain of `rail` for local address `src_ip` (NULL: the provider's) */
-static struct ofi_dom *dom_get(const char *src_ip, int rail) {
+static struct ofi_dom *dom_get_inst(const char *src_ip, int rail, int inst) {
     const char *prov = ofi_provider();
     /* EFA hands same-host peers to libfabric's shm provider, whose large
      * messages and RMA reads stalled with our MR mode on c5n (2026-10-23:
@@ -472,7 +474,7 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) {
     pthread_mutex_lock(&g_doms_lk);
     for (int i = 0; i < g_ndoms; i++)
         if (!strcmp(g_doms[i]->prov, prov) && !strcmp(g_doms[i]->name, info->domain_attr->name) &&
-            g_doms[i]->rail == rail) {
+            g_doms[i]->rail == rail && g_doms[i]->inst == inst) {
             struct ofi_dom *d = g_doms[i];
             pthread_mutex_unlock(&g_doms_lk);
             fi_freeinfo(list);
@@ -485,6 +487,7 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) {
     snprintf(d->prov, sizeof(d->prov), "%s", prov);
     snprintf(d->name, sizeof(d->name), "%s", info->domain_attr->name);
     d->rail = rail;
+    d->inst = inst;
     d->virt = (info->domain_attr->mr_mode & FI_MR_VIRT_ADDR) != 0;
     d->info = fi_dupinfo(info);
     pthread_mutex_init(&d->lk, NULL);
@@ -510,6 +513,7 @@ out:
     fi_freeinfo(list);
     return d;
 }
+static struct ofi_dom *dom_get(const char *src_ip, int rail) { return dom_get_inst(src_ip, rail, 0); }
 
 /* --------------------------------------------- registered memory (MRs) */
 static atomic_ullong g_req_key = 1;
@@ -2226,6 +2230,7 @@ struct sconn { int sock; fi_addr_t *addrs; int naddrs; int w; };
 struct hjob;
 struct worker {
     struct roce_server *s;
+    struct ofi_dom *d;         /* its endpoint's domain (ROCE_OFI_SERVER_DOMAINS) */
     uint32_t doorbell;         /* futex: a handed-off request is back (worker_nap) */
     int napping;
     struct ofi_ep *e;
@@ -2367,6 +2372,16 @@ struct roce_server {
     size_t max_frame;
     struct ofi_dom *d;
     struct fid_av *av;
+    /* ROCE_OFI_SERVER_DOMAINS: the endpoints spread over this many domains of
+     * the device (ds[0] = d, avs[0] = av). A provider that takes one lock per
+     * domain for everything its endpoints send and receive (EFA) otherwise
+     * moves a server's bytes on one core whatever its endpoints and threads:
+     * 2 x c5n.18xlarge, gh-52251446061, 3.0 GiB/s written and 4.4 read per
+     * OST with 16 endpoints, the hosts 12-30% busy. Every client is entered
+     * in every AV, at the same index (av_ins). */
+    struct ofi_dom *ds[SRV_DOMS_MAX];
+    struct fid_av *avs[SRV_DOMS_MAX];
+    int nd;
     pthread_mutex_t av_lk;
     struct aent *ae;
     size_t nae;
@@ -2611,6 +2626,29 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
     return rc;
 }
 
+/* one client in every AV of the server, at the same index: 1, or what
+ * fi_av_insert said. The AVs see the same inserts and removals in the same
+ * order (all under av_lk), so a table gives them the same index; one that
+ * does not is refused here rather than answered through a wrong address. */
+static void av_rem(struct roce_server *s, fi_addr_t *a) {
+    for (int j = 0; j < s->nd; j++) fi_av_remove(s->avs[j], a, 1, 0);
+}
+static int av_ins(struct roce_server *s, const void *name, fi_addr_t *a) {
+    int rc = fi_av_insert(s->avs[0], name, 1, a, 0, NULL);
+    if (rc != 1) return rc;
+    for (int j = 1; j < s->nd; j++) {
+        fi_addr_t b = FI_ADDR_UNSPEC;
+        int r2 = fi_av_insert(s->avs[j], name, 1, &b, 0, NULL);
+        if (r2 == 1 && b == *a) continue;
+        if (r2 == 1) fi_av_remove(s->avs[j], &b, 1, 0);
+        for (int i = 0; i < j; i++) fi_av_remove(s->avs[i], a, 1, 0);
+        if (r2 == 1) fprintf(stderr, "ofi_transport: the AV of domain %d gave index %llu, the first %llu: client refused\n", j,
+                             (unsigned long long)b, (unsigned long long)*a);
+        return r2 == 1 ? -FI_EOTHER : r2;
+    }
+    return 1;
+}
+
 static int peer_admit(struct roce_server *s, uint64_t reply_to, fi_addr_t *to, int *local) {
     fi_addr_t a = (fi_addr_t)(reply_to & 0xffffffffu);
     int ok = 0;
@@ -2635,7 +2673,7 @@ static int peer_alive(void *p) {
 static void peer_release(struct roce_server *s, fi_addr_t a) {
     pthread_mutex_lock(&s->av_lk);
     struct aent *x = &s->ae[a];
-    if (--x->busy == 0) for (; x->owed; x->owed--) fi_av_remove(s->av, &a, 1, 0);
+    if (--x->busy == 0) for (; x->owed; x->owed--) av_rem(s, &a);
     pthread_mutex_unlock(&s->av_lk);
 }
 
@@ -3105,7 +3143,7 @@ static void *worker_main(void *arg) {
     struct fid_mr *smr = NULL;
     uint64_t key;
     tl_small = aligned_alloc(4096, SMALL_FRAME);
-    if (!tl_small || mr_reg(w->s->d, tl_small, SMALL_FRAME, &smr, &tl_small_desc, &key)) {
+    if (!tl_small || mr_reg(w->d, tl_small, SMALL_FRAME, &smr, &tl_small_desc, &key)) {
         fprintf(stderr, "ofi_transport: worker reply buffer: %s\n", roce_last_error());
         free(tl_small);
         tl_small = NULL;  /* falls back to the endpoint's (only safe alone) */
@@ -3115,7 +3153,7 @@ static void *worker_main(void *arg) {
     if (ring) {
         uint64_t k2;
         ring->buf = aligned_alloc(4096, (size_t)TX_RING * SMALL_FRAME);
-        if (!ring->buf || mr_reg(w->s->d, ring->buf, (size_t)TX_RING * SMALL_FRAME, &ring->mr, &ring->desc, &k2)) {
+        if (!ring->buf || mr_reg(w->d, ring->buf, (size_t)TX_RING * SMALL_FRAME, &ring->mr, &ring->desc, &k2)) {
             fprintf(stderr, "ofi_transport: async reply buffers: %s (replies stay synchronous)\n", roce_last_error());
             free(ring->buf);
             free(ring);
@@ -3263,7 +3301,7 @@ static int evict_oldest_dormant(struct roce_server *s) {
     struct aent *x = &s->ae[a];
     x->live = 0;
     x->owed++;
-    if (!x->busy) for (; x->owed; x->owed--) fi_av_remove(s->av, &a, 1, 0);
+    if (!x->busy) for (; x->owed; x->owed--) av_rem(s, &a);
     pthread_mutex_unlock(&s->av_lk);
     s->names[v].valid = 0;
     s->ndormant--;
@@ -3289,18 +3327,18 @@ static int name_ref(struct roce_server *s, const uint8_t *name, size_t len, fi_a
     while (s->ndormant > dormant_max && evict_oldest_dormant(s) == 0) {}
     fi_addr_t a;
     pthread_mutex_lock(&s->av_lk);
-    int rc = fi_av_insert(s->av, name, 1, &a, 0, NULL);
+    int rc = av_ins(s, name, &a);
     for (int tries = 0; rc != 1 && tries < 64 && s->ndormant > 0; tries++) {  /* AV full: make room */
         pthread_mutex_unlock(&s->av_lk);
         if (evict_oldest_dormant(s)) { pthread_mutex_lock(&s->av_lk); break; }
         pthread_mutex_lock(&s->av_lk);
-        rc = fi_av_insert(s->av, name, 1, &a, 0, NULL);
+        rc = av_ins(s, name, &a);
     }
     if (rc == 1 && a >= s->nae) {
         size_t nn = s->nae ? s->nae : 256;
         while (nn <= a) nn *= 2;
         struct aent *na = realloc(s->ae, nn * sizeof(*na));
-        if (!na) { fi_av_remove(s->av, &a, 1, 0); pthread_mutex_unlock(&s->av_lk); return -1; }
+        if (!na) { av_rem(s, &a); pthread_mutex_unlock(&s->av_lk); return -1; }
         memset(na + s->nae, 0, (nn - s->nae) * sizeof(*na));
         s->ae = na;
         s->nae = nn;
@@ -3512,6 +3550,9 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
     struct fi_av_attr av_attr = {.type = FI_AV_TABLE, .count = env_u32("ROCE_OFI_AV_SIZE", 16384)};
     int rc = fi_av_open(s->d->domain, &av_attr, &s->av, NULL);
     if (rc) { set_fi_error("fi_av_open", rc); goto fail; }
+    s->ds[0] = s->d;
+    s->avs[0] = s->av;
+    s->nd = 1;
     s->lsock = bind_listen(bind_address, s->bound, sizeof(s->bound));
     if (s->lsock < 0) goto fail;
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
@@ -3522,6 +3563,24 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
      * (several servers + every client rank), so one per core ran out */
     uint32_t k = env_u32("ROCE_OFI_SERVER_EPS", ncpu < 8 ? 2 : (ncpu > 64 ? 16 : (uint32_t)(ncpu / 4)));
     uint32_t depth = env_u32("ROCE_OFI_RX_DEPTH", RX_DEPTH_DEFAULT);
+    {
+        uint32_t nd = env_u32("ROCE_OFI_SERVER_DOMAINS", 1);
+        if (nd > k) nd = k;
+        if (nd > SRV_DOMS_MAX) nd = SRV_DOMS_MAX;
+        for (uint32_t j = 1; j < nd; j++) {
+            /* instances are numbered per server: no two servers of a process share one */
+            static atomic_int next_inst = 1;
+            struct ofi_dom *d = dom_get_inst(src_ip, s->d->rail, atomic_fetch_add(&next_inst, 1));
+            if (!d || fi_av_open(d->domain, &av_attr, &s->avs[j], NULL)) {
+                fprintf(stderr, "ofi_transport: %s: %d of %u domains (%s): serving with those\n", bind_address, s->nd, nd,
+                        roce_last_error());
+                break;
+            }
+            s->ds[j] = d;
+            s->nd++;
+        }
+        if (s->nd > 1) fprintf(stderr, "ofi_transport: %s: %u endpoints over %d domains\n", bind_address, k, s->nd);
+    }
     /* threads per endpoint: 1 unless ROCE_OFI_SERVER_THREADS says more.
      * Several threads sharing an EFA endpoint broke on i3en (2026-10-25):
      * a 300 KB PUT was answered twice (ERROR, then PUT_OK) and the transport
@@ -3555,10 +3614,15 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
     if (nh > 256) nh = 256;
     if (nh) off = 2 * ((nh + k - 1) / k) + 2;
     s->off_cap = (int)off;
-    struct bufpool *pool = pool_for(s->d, max_frame_bytes + 4096, POOL_SERVER,
-                                    (2 + pipe + big + dbig) * k * per + off * k + 8);
-    if (!pool) goto fail;
-    while ((2 + pipe + big + dbig) * k * per + 8 > pool->max && (pipe > 1 || big > 0 || dbig > 0)) {
+    /* a pool per domain (its frames are registered there), for that domain's endpoints */
+    uint32_t kd = (k + (uint32_t)s->nd - 1) / (uint32_t)s->nd;
+    struct bufpool *pools[SRV_DOMS_MAX] = {0};
+    for (int j = 0; j < s->nd; j++) {
+        pools[j] = pool_for(s->ds[j], max_frame_bytes + 4096, POOL_SERVER, (2 + pipe + big + dbig) * kd * per + off * kd + 8);
+        if (!pools[j]) goto fail;
+    }
+    struct bufpool *pool = pools[0];
+    while ((2 + pipe + big + dbig) * kd * per + 8 > pool->max && (pipe > 1 || big > 0 || dbig > 0)) {
         if (dbig > 0) dbig--;
         else if (big > 0) big--;
         else pipe--;
@@ -3574,8 +3638,9 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
     for (uint32_t i = 0; i < k; i++) {
         struct worker *w = &s->w[i];
         w->s = s;
-        w->pool = pool;
-        w->e = ep_create(s->d, s->av);
+        w->d = s->ds[i % (uint32_t)s->nd];
+        w->pool = pools[i % (uint32_t)s->nd];
+        w->e = ep_create(w->d, s->avs[i % (uint32_t)s->nd]);
         if (!w->e) {
             /* out of queue pairs (EFA: shared by every process on the host):
              * serve with the endpoints we have rather than not at all */
@@ -3602,7 +3667,7 @@ roce_server_t *roce_server_start(const char *bind_address, roce_request_handler 
         e->slab = mmap(NULL, (size_t)depth * SMALL_FRAME, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
         if (!e->slots || e->slab == MAP_FAILED) { e->slab = NULL; set_error("out of memory"); goto fail; }
         uint64_t key;
-        if (mr_reg(s->d, e->slab, (size_t)depth * SMALL_FRAME, &e->slab_mr, &e->slab_desc, &key)) goto fail;
+        if (mr_reg(w->d, e->slab, (size_t)depth * SMALL_FRAME, &e->slab_mr, &e->slab_desc, &key)) goto fail;
         for (int j = 0; j < e->nslots; j++)
             if (slot_post(e, j)) goto fail;
     }
@@ -3635,6 +3700,7 @@ fail:
     if (s->lsock >= 0) close(s->lsock);
     for (int i = 0; i < s->nw; i++) ep_destroy(s->w[i].e);
     free(s->w);
+    for (int j = 1; j < s->nd; j++) if (s->avs[j]) fi_close(&s->avs[j]->fid);
     if (s->av) fi_close(&s->av->fid);
     free(s);
     return NULL;
@@ -3708,6 +3774,9 @@ int roce_server_local_address(roce_server_t *s, char *out, size_t out_len) {
 
 int roce_server_mem_rkey(struct roce_server *s, roce_mem_t *mem, uint32_t *rkey) {
     void *desc;
+    /* a key is one domain's, and a client's endpoint may be on any of the
+     * server's: no memory of the server is read directly then */
+    if (s->nd > 1) { set_error("no remote key with ROCE_OFI_SERVER_DOMAINS > 1"); return -1; }
     return mem_keys(mem, s->d, &desc, rkey);
 }
 uint64_t roce_server_mem_addr(struct roce_server *s, roce_mem_t *mem, const void *va) {
