@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 10 min, updated 2026-12-28 14:13:49 UTC
+Elapsed 12 min, updated 2026-12-28 14:16:25 UTC
 
 ```
 14:03:25 [survey] begin machine survey
@@ -27,8 +27,12 @@ Elapsed 10 min, updated 2026-12-28 14:13:49 UTC
 14:11:06 [run]    DuckDB load: 49.6 s {"region": 0.005, "nation": 0.002, "supplier": 0.313, "customer": 1.681, "part": 2.547, "partsupp": 2.786, "orders": 7.166, "lineitem": 35.145}
 14:12:42 [run]    DuckDB 2.0.1
 14:12:42 [run] 3. RapidsSE, round 1 of 1
+14:15:16 [run]   load: 116.2 s
+14:15:44 [run]   count(*) after the load, s: region 0.6, nation 0.6, supplier 0.6, customer 1.0, part 1.1, partsupp 2.3, orders 4.3, lineitem 17.7
+14:16:03 [run]   Q01 EXECUTED          1107 ms  
+14:16:23 [run]   Q02 EXECUTED           772 ms  
 
-14:12:35 mem_used_gb=71 shm_used=0 load=23.37 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=2 load=0.00
-14:13:06 mem_used_gb=6 shm_used=1.8G load=14.84 disk_used=112G rapidsse_rss_gb=1.9 node2: mem_used_gb=3 load=0.12
-14:13:36 mem_used_gb=22 shm_used=19G load=17.55 disk_used=112G rapidsse_rss_gb=18.2 node2: mem_used_gb=19 load=0.21
+14:15:07 mem_used_gb=61 shm_used=58G load=17.85 disk_used=112G rapidsse_rss_gb=57.3 node2: mem_used_gb=58 load=0.46
+14:15:38 mem_used_gb=67 shm_used=62G load=14.17 disk_used=112G rapidsse_rss_gb=62.1 node2: mem_used_gb=63 load=0.33
+14:16:08 mem_used_gb=85 shm_used=62G load=14.83 disk_used=112G rapidsse_rss_gb=79.9 node2: mem_used_gb=81 load=2.37
 ```
