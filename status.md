@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 18 min, updated 2026-12-28 14:21:36 UTC
+Elapsed 20 min, updated 2026-12-28 14:24:12 UTC
 
 ```
 14:03:25 [survey] begin machine survey
@@ -45,8 +45,18 @@ Elapsed 18 min, updated 2026-12-28 14:21:36 UTC
 14:20:52 [run]   Q14 EXECUTED           826 ms  
 14:21:03 [run]   Q15 EXECUTED           883 ms  
 14:21:23 [run]   Q16 EXECUTED          2249 ms  
+14:21:47 [run]   Q17 EXECUTED           671 ms  
+14:22:03 [run]   Q18 EXECUTED           945 ms  
+14:22:16 [run]   Q19 EXECUTED           872 ms  
+14:22:36 [run]   Q20 EXECUTED          1678 ms  
+14:22:59 [run]   Q21 EXECUTED          1163 ms  
+14:23:11 [run]   Q22 EXECUTED           682 ms  
+14:23:58 [run]    round 1: 22/22 PASS
+14:23:58 [run] report: tests/tpch_sf1_correctness/reports/20261228-141242_9d70fa3907
+14:23:59 [run] done in 823 s run_all exit 0
+14:23:59 [starrocks] begin StarRocks on 2 machine(s), the same .tbl files (aws/starrocks_run.sh)
 
-14:20:11 mem_used_gb=121 shm_used=69G load=2.80 disk_used=112G rapidsse_rss_gb=116.8 node2: mem_used_gb=117 load=6.44
-14:20:42 mem_used_gb=130 shm_used=69G load=6.43 disk_used=112G rapidsse_rss_gb=124.2 node2: mem_used_gb=126 load=5.84
-14:21:12 mem_used_gb=130 shm_used=69G load=4.48 disk_used=112G rapidsse_rss_gb=124.5 node2: mem_used_gb=126 load=8.50
+14:22:44 mem_used_gb=155 shm_used=69G load=7.86 disk_used=112G rapidsse_rss_gb=150.4 node2: mem_used_gb=151 load=5.59
+14:23:14 mem_used_gb=155 shm_used=69G load=5.15 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=151 load=6.52
+14:23:44 mem_used_gb=4 shm_used=0 load=3.42 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=69 load=3.94
 ```
