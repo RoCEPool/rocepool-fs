@@ -930,6 +930,9 @@ CONFIGS["vdisk12l1"] = ("vdisk12 with one request at a time per client endpoint 
                         dict(CONFIGS["vdisk12"][1], ROCE_OFI_CLIENT_LANES="1"), CONFIGS["vdisk12"][2])
 CONFIGS["vdisk12r64"] = ("vdisk12 with 64 ranks per node", CONFIGS["vdisk12"][1],
                          CONFIGS["vdisk12"][2] + ["--ranks-per-node", "64"])
+for _d in (4, 16):
+    CONFIGS[f"vdisk12dom{_d}"] = (f"vdisk12 with each server's endpoints over {_d} fabric domains (ROCE_OFI_SERVER_DOMAINS)",
+                                  dict(CONFIGS["vdisk12"][1], ROCE_OFI_SERVER_DOMAINS=str(_d)), CONFIGS["vdisk12"][2])
 CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
                        **{n: "data on virtual drives in RAM: not valid under IO500's rules"
                           for n in CONFIGS if n.startswith("vdisk")}}
