@@ -207,6 +207,8 @@ void roce_raw_qp_destroy(roce_raw_qp_t *qp);
  * is. Every reply the handler returns must come from roce_reply_alloc or
  * malloc; roce_reply_free handles both. */
 void *roce_reply_alloc(size_t len);
+/* the same; where it can, with the byte at `off` on a page boundary (a read with O_DIRECT into the reply) */
+void *roce_reply_alloc_at(size_t len, size_t off);
 void roce_reply_free(void *ptr);
 
 /* -------------------- raw duplex stream --------------------
