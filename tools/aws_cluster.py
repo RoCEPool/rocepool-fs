@@ -309,19 +309,31 @@ class Run:
     def launch(self, itype: str, count: int, ami: str, nics: list, placement: dict, user_data: str, role: str):
         """run-instances for one group; None when the zone has no capacity for it."""
         a, name = self.args, self.run_id
+        cmd = ["ec2", "run-instances", "--image-id", ami, "--instance-type", itype,
+               "--count", str(count), "--key-name", self.state["key"],
+               "--network-interfaces", json.dumps(nics),
+               "--placement", json.dumps(placement),
+               "--instance-initiated-shutdown-behavior", "terminate",
+               "--block-device-mappings", json.dumps([{"DeviceName": "/dev/sda1", "Ebs": {
+                   "VolumeSize": a.disk_gib, "VolumeType": "gp3", "DeleteOnTermination": True,
+                   "Throughput": a.disk_mbps, "Iops": a.disk_iops}}]),
+               "--tag-specifications", json.dumps([{"ResourceType": "instance", "Tags": [
+                   {"Key": "Name", "Value": name}, {"Key": "rocepool-run", "Value": name},
+                   {"Key": "rocepool-role", "Value": role}]}]),
+               "--user-data", user_data]
+        if getattr(a, "spot", False):
+            # spot first (--spot): all of the group or none; whatever AWS answers
+            # instead (no capacity, no spot quota, a parameter it refuses for
+            # spot), the same request goes out on demand
+            try:
+                r = self.aws(*cmd, "--instance-market-options", json.dumps({"MarketType": "spot", "SpotOptions": {
+                    "SpotInstanceType": "one-time", "InstanceInterruptionBehavior": "terminate"}}))
+                log(f"{role}: {count} x {itype} as spot instances")
+                return r
+            except RuntimeError as e:
+                log(f"{role}: no spot instances ({str(e).strip().splitlines()[-1][:200]}): on demand")
         try:
-            return self.aws("ec2", "run-instances", "--image-id", ami, "--instance-type", itype,
-                            "--count", str(count), "--key-name", self.state["key"],
-                            "--network-interfaces", json.dumps(nics),
-                            "--placement", json.dumps(placement),
-                            "--instance-initiated-shutdown-behavior", "terminate",
-                            "--block-device-mappings", json.dumps([{"DeviceName": "/dev/sda1", "Ebs": {
-                                "VolumeSize": a.disk_gib, "VolumeType": "gp3", "DeleteOnTermination": True,
-                                "Throughput": a.disk_mbps, "Iops": a.disk_iops}}]),
-                            "--tag-specifications", json.dumps([{"ResourceType": "instance", "Tags": [
-                                {"Key": "Name", "Value": name}, {"Key": "rocepool-run", "Value": name},
-                                {"Key": "rocepool-role", "Value": role}]}]),
-                            "--user-data", user_data)
+            return self.aws(*cmd)
         except RuntimeError as e:
             if not any(k in str(e) for k in ("InsufficientInstanceCapacity", "Unsupported", "InsufficientCapacity")):
                 raise
@@ -1019,6 +1031,7 @@ def main() -> int:
     r.add_argument("--layout-stonewall", default="60",
                    help="with --layouts: seconds per write phase, or 'valid' for the official procedure")
     r.add_argument("--self-test", action="store_true", help="also run the unit suite on the head node (~3 min)")
+    r.add_argument("--spot", action="store_true", help="ask for spot instances first; on demand when there are none")
     r.add_argument("--keep", action="store_true", help="leave the cluster up afterwards (`down` releases it)")
     r.add_argument("--command", help="run this shell command on the head (in the tree; HEAD_IP, PEER_IPS set) instead of "
                                      "run.sh -- for diagnosis; its output comes back as aws_run.out")
