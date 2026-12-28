@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 20 min, updated 2026-12-28 14:24:12 UTC
+Elapsed 23 min, updated 2026-12-28 14:26:47 UTC
 
 ```
 14:03:25 [survey] begin machine survey
@@ -55,8 +55,35 @@ Elapsed 20 min, updated 2026-12-28 14:24:12 UTC
 14:23:58 [run] report: tests/tpch_sf1_correctness/reports/20261228-141242_9d70fa3907
 14:23:59 [run] done in 823 s run_all exit 0
 14:23:59 [starrocks] begin StarRocks on 2 machine(s), the same .tbl files (aws/starrocks_run.sh)
+14:25:42 [starrocks] 14:25:42 starrocks: release 4.0.8 here in 97 s, java openjdk version "17.0.21.1" 2026-11-17
+14:25:51 [starrocks] 
+14:25:51 [starrocks] Running kernel seems to be up-to-date.
+14:25:51 [starrocks] 
+14:25:51 [starrocks] Restarting services...
+14:25:51 [starrocks] 
+14:25:51 [starrocks] Service restarts being deferred:
+14:25:51 [starrocks]  /etc/needrestart/restart.d/dbus.service
+14:25:51 [starrocks]  systemctl restart getty@tty1.service
+14:25:51 [starrocks]  systemctl restart networkd-dispatcher.service
+14:25:51 [starrocks]  systemctl restart serial-getty@ttyS0.service
+14:25:51 [starrocks]  systemctl restart systemd-logind.service
+14:25:51 [starrocks]  systemctl restart unattended-upgrades.service
+14:25:51 [starrocks] 
+14:25:51 [starrocks] No containers need to be restarted.
+14:25:51 [starrocks] 
+14:25:51 [starrocks] No user sessions are running outdated binaries.
+14:25:51 [starrocks] 
+14:25:51 [starrocks] No VM guests are running outdated hypervisor (qemu) binaries on this host.
+14:26:01 [starrocks] 14:26:01 starrocks: cluster up in 19 s: frontend 172.31.32.186, backends 172.31.32.186 172.31.36.249
+14:26:01 [starrocks] 14:26:01 tables: 8 created, lineitem and orders in 96 buckets
+14:26:02 [starrocks] 14:26:02 load: region 5 rows in 0.3 s (1 streams)
+14:26:02 [starrocks] 14:26:02 load: nation 25 rows in 0.1 s (1 streams)
+14:26:03 [starrocks] 14:26:03 load: supplier 1000000 rows in 0.9 s (1 streams)
+14:26:09 [starrocks] 14:26:09 load: customer 15000000 rows in 6.5 s (8 streams)
+14:26:14 [starrocks] 14:26:14 load: part 20000000 rows in 4.7 s (8 streams)
+14:26:28 [starrocks] 14:26:28 load: partsupp 80000000 rows in 13.9 s (8 streams)
 
-14:22:44 mem_used_gb=155 shm_used=69G load=7.86 disk_used=112G rapidsse_rss_gb=150.4 node2: mem_used_gb=151 load=5.59
-14:23:14 mem_used_gb=155 shm_used=69G load=5.15 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=151 load=6.52
-14:23:44 mem_used_gb=4 shm_used=0 load=3.42 disk_used=112G rapidsse_rss_gb=0.0 node2: mem_used_gb=69 load=3.94
+14:25:46 mem_used_gb=5 shm_used=0 load=0.95 disk_used=116G rapidsse_rss_gb=0.0 node2: mem_used_gb=2 load=0.63
+14:26:17 mem_used_gb=9 shm_used=0 load=1.83 disk_used=119G rapidsse_rss_gb=0.0 node2: mem_used_gb=8 load=1.79
+14:26:47 mem_used_gb=10 shm_used=0 load=3.79 disk_used=124G rapidsse_rss_gb=0.0 node2: mem_used_gb=9 load=4.95
 ```
