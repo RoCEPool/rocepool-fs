@@ -1,0 +1,319 @@
+{
+    "io": {
+        "total_bytes_read": 0,
+        "total_bytes_written": 0,
+        "total_read_operations": 0,
+        "total_read_time": 0.0,
+        "total_write_operations": 0,
+        "total_write_time": 0.0
+    },
+    "operator": [
+        {
+            "extra_info": {},
+            "intermediate_rows": 0,
+            "intermediate_size_bytes": 0,
+            "name": "RESULT_COLLECTOR",
+            "timing": 0.001156594,
+            "type": "RESULT_COLLECTOR",
+            "children": [
+                {
+                    "extra_info": {
+                        "CTE Name": "revenue0",
+                        "Table Index": "0",
+                        "Execution Mode": "HYBRID_FANOUT",
+                        "Fanout Mode": "DIRECT",
+                        "Consumers": "1",
+                        "Direct Consumers": "1",
+                        "Buffered Consumers": "0",
+                        "Chunk Storage": "NONE",
+                        "Order Mode": "UNORDERED",
+                        "Materialized Consumers": "1",
+                        "Estimated Cardinality": "960946"
+                    },
+                    "intermediate_rows": 0,
+                    "intermediate_size_bytes": 0,
+                    "name": "CTE",
+                    "timing": 0.009739606000000001,
+                    "type": "CTE",
+                    "children": [
+                        {
+                            "extra_info": {
+                                "Groups": "#0",
+                                "Aggregates": "sum_no_overflow(#1)",
+                                "Estimated Cardinality": "953339"
+                            },
+                            "intermediate_rows": 1000000,
+                            "intermediate_size_bytes": 20000000,
+                            "name": "HASH_GROUP_BY",
+                            "timing": 4.711037952000007,
+                            "type": "HASH_GROUP_BY",
+                            "children": [
+                                {
+                                    "extra_info": {
+                                        "Projections": [
+                                            "l_suppkey",
+                                            "(l_extendedprice * (1.00 - l_discount))"
+                                        ],
+                                        "Estimated Cardinality": "120007580"
+                                    },
+                                    "intermediate_rows": 22686501,
+                                    "intermediate_size_bytes": 272238012,
+                                    "name": "PROJECTION",
+                                    "timing": 0.9010226869999998,
+                                    "type": "PROJECTION",
+                                    "children": [
+                                        {
+                                            "extra_info": {
+                                                "Table": "memory.main.lineitem",
+                                                "Type": "Sequential Scan",
+                                                "Projections": [
+                                                    "l_suppkey",
+                                                    "l_extendedprice",
+                                                    "l_discount"
+                                                ],
+                                                "Filters": "((l_shipdate >= '1996-01-01'::DATE) AND (l_shipdate < '1996-04-01'::DATE))",
+                                                "Estimated Cardinality": "120007580"
+                                            },
+                                            "intermediate_rows": 22686501,
+                                            "intermediate_size_bytes": 453730020,
+                                            "name": "SEQ_SCAN",
+                                            "row_groups_scanned": 4975,
+                                            "rows_scanned": 600037902,
+                                            "timing": 2.7931172889999987,
+                                            "total_row_groups_to_scan": 4975,
+                                            "type": "TABLE_SCAN"
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                        {
+                            "extra_info": {
+                                "Projections": [
+                                    "#0",
+                                    "#1",
+                                    "#2",
+                                    "__internal_decompress_string(#3)",
+                                    "#4"
+                                ],
+                                "Estimated Cardinality": "960946"
+                            },
+                            "intermediate_rows": 1,
+                            "intermediate_size_bytes": 68,
+                            "name": "PROJECTION",
+                            "timing": 0.00000183,
+                            "type": "PROJECTION",
+                            "children": [
+                                {
+                                    "extra_info": {
+                                        "Order By": "s_suppkey ASC",
+                                        "Estimated Cardinality": "960946"
+                                    },
+                                    "intermediate_rows": 1,
+                                    "intermediate_size_bytes": 68,
+                                    "name": "ORDER_BY",
+                                    "timing": 0.000114332,
+                                    "type": "ORDER_BY",
+                                    "children": [
+                                        {
+                                            "extra_info": {
+                                                "Projections": [
+                                                    "#0",
+                                                    "#1",
+                                                    "#2",
+                                                    "__internal_compress_string_uhugeint(#3)",
+                                                    "#4"
+                                                ],
+                                                "Estimated Cardinality": "960946"
+                                            },
+                                            "intermediate_rows": 1,
+                                            "intermediate_size_bytes": 133260,
+                                            "name": "PROJECTION",
+                                            "timing": 0.000001949,
+                                            "type": "PROJECTION",
+                                            "children": [
+                                                {
+                                                    "extra_info": {
+                                                        "Join Type": "INNER",
+                                                        "Conditions": "s_suppkey = supplier_no",
+                                                        "Estimated Cardinality": "960946"
+                                                    },
+                                                    "intermediate_rows": 1,
+                                                    "intermediate_size_bytes": 137356,
+                                                    "name": "HASH_JOIN",
+                                                    "timing": 0.000144972,
+                                                    "type": "HASH_JOIN",
+                                                    "children": [
+                                                        {
+                                                            "extra_info": {
+                                                                "Table": "memory.main.supplier",
+                                                                "Type": "Sequential Scan",
+                                                                "Projections": [
+                                                                    "s_suppkey",
+                                                                    "s_name",
+                                                                    "s_address",
+                                                                    "s_phone"
+                                                                ],
+                                                                "Dynamic Filters": "(s_suppkey = 8831)",
+                                                                "Estimated Cardinality": "1000000"
+                                                            },
+                                                            "intermediate_rows": 1,
+                                                            "intermediate_size_bytes": 52,
+                                                            "name": "SEQ_SCAN",
+                                                            "row_groups_scanned": 1,
+                                                            "rows_scanned": 18432,
+                                                            "timing": 0.000097952,
+                                                            "total_row_groups_to_scan": 9,
+                                                            "type": "TABLE_SCAN"
+                                                        },
+                                                        {
+                                                            "extra_info": {
+                                                                "Join Type": "INNER",
+                                                                "Conditions": "total_revenue = SUBQUERY",
+                                                                "Estimated Cardinality": "953339"
+                                                            },
+                                                            "intermediate_rows": 1,
+                                                            "intermediate_size_bytes": 36,
+                                                            "name": "HASH_JOIN",
+                                                            "timing": 0.009265721,
+                                                            "type": "HASH_JOIN",
+                                                            "children": [
+                                                                {
+                                                                    "extra_info": {
+                                                                        "CTE Index": "0",
+                                                                        "Estimated Cardinality": "953339"
+                                                                    },
+                                                                    "intermediate_rows": 1000000,
+                                                                    "intermediate_size_bytes": 20000000,
+                                                                    "name": "CTE_SCAN",
+                                                                    "timing": 0.004439571999999998,
+                                                                    "type": "CTE_SCAN"
+                                                                },
+                                                                {
+                                                                    "extra_info": {
+                                                                        "Aggregates": "max(#0)",
+                                                                        "Estimated Cardinality": "1"
+                                                                    },
+                                                                    "intermediate_rows": 1,
+                                                                    "intermediate_size_bytes": 16,
+                                                                    "name": "UNGROUPED_AGGREGATE",
+                                                                    "timing": 0.0012156110000000003,
+                                                                    "type": "UNGROUPED_AGGREGATE",
+                                                                    "children": [
+                                                                        {
+                                                                            "extra_info": {
+                                                                                "Projections": "total_revenue",
+                                                                                "Estimated Cardinality": "953339"
+                                                                            },
+                                                                            "intermediate_rows": 1000000,
+                                                                            "intermediate_size_bytes": 16000000,
+                                                                            "name": "PROJECTION",
+                                                                            "timing": 0.000139173,
+                                                                            "type": "PROJECTION",
+                                                                            "children": [
+                                                                                {
+                                                                                    "extra_info": {
+                                                                                        "CTE Index": "0",
+                                                                                        "CTE Mode": "DIRECT",
+                                                                                        "Consumer": "1",
+                                                                                        "Estimated Cardinality": "953339"
+                                                                                    },
+                                                                                    "intermediate_rows": 1000000,
+                                                                                    "intermediate_size_bytes": 20000000,
+                                                                                    "name": "CTE_SCAN",
+                                                                                    "timing": 0.000018271,
+                                                                                    "type": "CTE_SCAN"
+                                                                                }
+                                                                            ]
+                                                                        }
+                                                                    ]
+                                                                }
+                                                            ]
+                                                        }
+                                                    ]
+                                                }
+                                            ]
+                                        }
+                                    ]
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "optimizer": {
+        "aggregate_function_rewriter": 0.00000598,
+        "aggregate_reuse": 0.00000586,
+        "build_side_probe_side": 0.00000986,
+        "column_lifetime": 0.00001732,
+        "common_aggregate": 0.00000335,
+        "common_subexpressions": 0.00000596,
+        "common_subplan": 0.000061212,
+        "cte_filter_pusher": 0.00000648,
+        "cte_inlining": 0.00000364,
+        "deliminator": 8.2e-7,
+        "duplicate_groups": 0.000009781,
+        "empty_result_pullup": 9.7e-7,
+        "expression_rewriter": 0.000077522,
+        "filter_pullup": 0.00000241,
+        "filter_pushdown": 0.000042131,
+        "grouping_sets": 0.00000197,
+        "in_clause": 8.6e-7,
+        "join_elimination": 0.00000683,
+        "join_filter_pushdown": 0.000042471,
+        "join_order": 0.000154703,
+        "late_materialization": 0.0000011,
+        "limit_pushdown": 7.6e-7,
+        "outer_join_simplification": 0.00000551,
+        "partial_aggregate_pushdown": 0.000002751,
+        "partitioned_execution": 8.1e-7,
+        "projection_placement": 0.000016491,
+        "projection_pullup": 0.00001243,
+        "redundant_order_keys": 0.0000036,
+        "regex_range": 8.2e-7,
+        "reorder_filter": 0.00000241,
+        "row_group_pruner": 3.91e-7,
+        "row_number_rewriter": 7.6e-7,
+        "sampling_pushdown": 4.3e-7,
+        "scalar_fn_pushdown": 3.2e-7,
+        "self_join_aggregate": 0.00000274,
+        "statistics_propagation": 0.000117092,
+        "top_n": 0.00000103,
+        "top_n_window_elimination": 0.00000341,
+        "total_time": 0.000730406,
+        "type_pushdown": 5.8e-7,
+        "unnest_rewriter": 0.00000209,
+        "unused_columns": 0.000029491,
+        "window_self_join": 0.00000127
+    },
+    "physical_planner": {
+        "column_binding": 0.00000941,
+        "create_plan": 0.000056711,
+        "resolve_types": 0.00000128,
+        "total_time": 0.000074121
+    },
+    "planner": {
+        "binding_time": 0.000509511,
+        "total_time": 0.000620384
+    },
+    "query": {
+        "cpu_time": 8.431513511000007,
+        "sql": "with revenue0 (supplier_no, total_revenue) as (\n  select l_suppkey, sum(l_extendedprice * (1 - l_discount))\n    from lineitem\n   where l_shipdate >= date '1996-01-01'\n     and l_shipdate < date '1996-01-01' + interval '3' month\n   group by l_suppkey )\nselect s_suppkey, s_name, s_address, s_phone, total_revenue\n  from supplier, revenue0\n where s_suppkey = supplier_no\n   and total_revenue = ( select max(total_revenue) from revenue0 )\n order by s_suppkey;\n",
+        "total_intermediate_rows": 49373009,
+        "total_intermediate_size_bytes": 802238888,
+        "total_row_groups_scanned": 4976,
+        "total_row_groups_to_scan": 4984,
+        "total_rows_scanned": 600056334,
+        "total_time": 0.286710858
+    },
+    "system": {
+        "blocked_thread_time": 0.008317999999999999,
+        "peak_buffer_memory": 126602102592,
+        "peak_streaming_buffer_size": 12356,
+        "peak_temp_dir_size": 0,
+        "total_bytes_spilled": 0,
+        "total_memory_allocated": 1860698112
+    }
+}

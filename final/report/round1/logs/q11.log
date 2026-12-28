@@ -1,0 +1,86 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select sum(ps_supplycost * ps_availqty) * 0.0001 from partsupp, supplier, nation where ps_suppkey = s_suppkey and s_nationkey = n_nationkey and n_name = 'GERMANY'""
+
+-> -> -> projectOp
+         » column: (Expr = (SUM(rapids.public.partsupp.ps_supplycost * (CAST(rapids.public.partsupp.ps_availqty AS DECIMAL)))) * 0.0001 ; Ordinal Expr = (SUM($4 * (CAST($3 AS DECIMAL)))) * 0.0001)
+
+-> -> -> -> filterOp
+            » expr: (((rapids.public.partsupp.ps_suppkey = rapids.public.supplier.s_suppkey) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.nation.n_name = 'GERMANY'))
+            » ordinal expr: ((($2 = $6) AND ($9 = $13)) AND ($14 = 'GERMANY'))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.partsupp)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.nation)
+
+∆ mainSubquery
+  » table alias: __subquery0004
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select ps_partkey, sum(ps_supplycost * ps_availqty) as value from partsupp, supplier, nation where ps_suppkey = s_suppkey and s_nationkey = n_nationkey and n_name = 'GERMANY' group by ps_partkey having sum(ps_supplycost * ps_availqty) > ( select sum(ps_supplycost * ps_availqty) * 0.0001 from partsupp, supplier, nation where ps_suppkey = s_suppkey and s_nationkey = n_nationkey and n_name = 'GERMANY' ) order by value desc""
+
+-> -> orderOp
+      » order expr: ((value) DESC)
+      » ordinal order expr: (($2) DESC)
+
+-> -> -> filterOp
+         » expr: ((SUM(rapids.public.partsupp.ps_supplycost * (CAST(rapids.public.partsupp.ps_availqty AS DECIMAL)))) > __subquery0003())
+         » ordinal expr: ($2 > __subquery0003())
+
+-> -> -> -> aggregateOp
+            » column: (Expr = rapids.public.partsupp.ps_partkey ; Ordinal Expr = $1)
+            » column: (Alias = value ; Expr = SUM(rapids.public.partsupp.ps_supplycost * (CAST(rapids.public.partsupp.ps_availqty AS DECIMAL))) ; Ordinal Expr = SUM($4 * (CAST($3 AS DECIMAL))))
+            » group by: (Expr = rapids.public.partsupp.ps_partkey ; Ordinal Expr = $1)
+
+-> -> -> -> -> filterOp
+               » expr: (((rapids.public.partsupp.ps_suppkey = rapids.public.supplier.s_suppkey) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.nation.n_name = 'GERMANY'))
+               » ordinal expr: ((($2 = $6) AND ($9 = $13)) AND ($14 = 'GERMANY'))
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.partsupp)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.nation)"
+--- RUN WITH OPTIMISER TRACE
+"COL0","value"
+--- RUN
+"COL0","value"

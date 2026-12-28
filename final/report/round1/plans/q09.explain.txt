@@ -1,0 +1,88 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ tableSubquery
+  » table alias: profit
+  » correlated columns: (none)
+  » recursive: false
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select n_name as nation, extract(year from o_orderdate) as o_year, l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity as amount from part, supplier, lineitem, partsupp, orders, nation where s_suppkey = l_suppkey and ps_suppkey = l_suppkey and ps_partkey = l_partkey and p_partkey = l_partkey and o_orderkey = l_orderkey and s_nationkey = n_nationkey and p_name like '%green%'""
+
+-> -> -> projectOp
+         » column: (Alias = nation ; Expr = rapids.public.nation.n_name ; Ordinal Expr = $48)
+         » column: (Alias = o_year ; Expr = EXTRACT (YEAR FROM rapids.public.orders.o_orderdate) ; Ordinal Expr = EXTRACT (YEAR FROM $42))
+         » column: (Alias = amount ; Expr = (rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount)) - (rapids.public.partsupp.ps_supplycost * rapids.public.lineitem.l_quantity) ; Ordinal Expr = ($22 * (1.00 - $23)) - ($36 * $21))
+
+-> -> -> -> filterOp
+            » expr: (((((((((rapids.public.supplier.s_suppkey = rapids.public.lineitem.l_suppkey) AND (rapids.public.partsupp.ps_suppkey = rapids.public.lineitem.l_suppkey)) AND (rapids.public.partsupp.ps_partkey = rapids.public.lineitem.l_partkey)) AND (rapids.public.part.p_partkey = rapids.public.lineitem.l_partkey)) AND (rapids.public.orders.o_orderkey = rapids.public.lineitem.l_orderkey)) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.part.p_name LIKE '%green%')) AND (rapids.public.supplier.s_suppkey = rapids.public.partsupp.ps_suppkey)) AND (rapids.public.partsupp.ps_partkey = rapids.public.part.p_partkey))
+            » ordinal expr: ((((((((($10 = $19) AND ($34 = $19)) AND ($33 = $18)) AND ($1 = $18)) AND ($38 = $17)) AND ($13 = $47)) AND ($2 LIKE '%green%')) AND ($10 = $34)) AND ($33 = $1))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> abstractJoinOp
+                        » join type: Cross Join
+                        » predicate: (true)
+                        » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> abstractJoinOp
+                           » join type: Cross Join
+                           » predicate: (true)
+                           » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.part)
+
+-> -> -> -> -> -> -> -> -> -> tableScanOp
+                              » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> -> -> tableScanOp
+                           » table: (rapids.public.lineitem)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.partsupp)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.orders)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.nation)
+
+∆ mainSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select nation, o_year, sum(amount) as sum_profit from ( select n_name as nation, extract(year from o_orderdate) as o_year, l_extendedprice * (1 - l_discount) - ps_supplycost * l_quantity as amount from part, supplier, lineitem, partsupp, orders, nation where s_suppkey = l_suppkey and ps_suppkey = l_suppkey and ps_partkey = l_partkey and p_partkey = l_partkey and o_orderkey = l_orderkey and s_nationkey = n_nationkey and p_name like '%green%' ) as profit group by nation, o_year order by nation, o_year desc""
+
+-> -> orderOp
+      » order expr: ((profit.nation) ASC, (profit.o_year) DESC)
+      » ordinal order expr: (($1) ASC, ($2) DESC)
+
+-> -> -> aggregateOp
+         » column: (Expr = profit.nation ; Ordinal Expr = $1)
+         » column: (Expr = profit.o_year ; Ordinal Expr = $2)
+         » column: (Alias = sum_profit ; Expr = SUM(profit.amount) ; Ordinal Expr = SUM($3))
+         » group by: (Expr = profit.nation ; Ordinal Expr = $1)
+         » group by: (Expr = profit.o_year ; Ordinal Expr = $2)
+
+-> -> -> -> subqueryRefOp
+            » alias: (profit)
+            » params: profit()
+            » ordinal params: profit()"

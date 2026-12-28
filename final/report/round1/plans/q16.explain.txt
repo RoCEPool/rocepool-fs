@@ -1,0 +1,67 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select s_suppkey from supplier where s_comment like '%Customer%Complaints%'""
+
+-> -> -> projectOp
+         » column: (Expr = rapids.public.supplier.s_suppkey ; Ordinal Expr = $1)
+
+-> -> -> -> filterOp
+            » expr: (rapids.public.supplier.s_comment LIKE '%Customer%Complaints%')
+            » ordinal expr: ($7 LIKE '%Customer%Complaints%')
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.supplier)
+
+∆ mainSubquery
+  » table alias: __subquery0004
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select p_brand, p_type, p_size, count(distinct ps_suppkey) as supplier_cnt from partsupp, part where p_partkey = ps_partkey and p_brand <> 'Brand#45' and p_type not like 'MEDIUM POLISHED%' and p_size in (49, 14, 23, 45, 19, 3, 36, 9) and ps_suppkey not in ( select s_suppkey from supplier where s_comment like '%Customer%Complaints%' ) group by p_brand, p_type, p_size order by supplier_cnt desc, p_brand, p_type, p_size""
+
+-> -> orderOp
+      » order expr: ((supplier_cnt) DESC, (rapids.public.part.p_brand) ASC, (rapids.public.part.p_type) ASC, (rapids.public.part.p_size) ASC)
+      » ordinal order expr: (($4) DESC, ($1) ASC, ($2) ASC, ($3) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.part.p_brand ; Ordinal Expr = $1)
+         » column: (Expr = rapids.public.part.p_type ; Ordinal Expr = $2)
+         » column: (Expr = rapids.public.part.p_size ; Ordinal Expr = $3)
+         » column: (Alias = supplier_cnt ; Expr = COUNT(rapids.public.partsupp.ps_suppkey) ; Ordinal Expr = COUNT($4))
+         » group by: (Expr = rapids.public.part.p_brand ; Ordinal Expr = $1)
+         » group by: (Expr = rapids.public.part.p_type ; Ordinal Expr = $2)
+         » group by: (Expr = rapids.public.part.p_size ; Ordinal Expr = $3)
+
+-> -> -> -> aggregateOp
+            » column: (Expr = rapids.public.part.p_brand ; Ordinal Expr = $9)
+            » column: (Expr = rapids.public.part.p_type ; Ordinal Expr = $10)
+            » column: (Expr = rapids.public.part.p_size ; Ordinal Expr = $11)
+            » column: (Expr = rapids.public.partsupp.ps_suppkey ; Ordinal Expr = $2)
+            » group by: (Expr = rapids.public.part.p_brand ; Ordinal Expr = $9)
+            » group by: (Expr = rapids.public.part.p_type ; Ordinal Expr = $10)
+            » group by: (Expr = rapids.public.part.p_size ; Ordinal Expr = $11)
+            » group by: (Expr = rapids.public.partsupp.ps_suppkey ; Ordinal Expr = $2)
+
+-> -> -> -> -> filterOp
+               » expr: (((((rapids.public.part.p_partkey = rapids.public.partsupp.ps_partkey) AND (rapids.public.part.p_brand != 'Brand#45')) AND (NOT (rapids.public.part.p_type LIKE 'MEDIUM POLISHED%'))) AND (rapids.public.part.p_size IN (49, 14, 23, 45, 19, 3, 36, 9))) AND (NOT (rapids.public.partsupp.ps_suppkey IN __subquery0003())))
+               » ordinal expr: ((((($6 = $1) AND ($9 != 'Brand#45')) AND (NOT ($10 LIKE 'MEDIUM POLISHED%'))) AND ($11 IN (49, 14, 23, 45, 19, 3, 36, 9))) AND (NOT ($2 IN __subquery0003())))
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.partsupp)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.part)"

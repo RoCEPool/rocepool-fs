@@ -1,0 +1,126 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0003
+  » correlated columns: (l1.l_orderkey, l1.l_suppkey)
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (l1.l_orderkey, l1.l_suppkey)
+
+-> -> statementMarker: select
+      » queryText: ""select * from lineitem l2 where l2.l_orderkey = l1.l_orderkey and l2.l_suppkey <> l1.l_suppkey""
+
+-> -> -> projectOp
+         » column: (Alias = L_ORDERKEY ; Expr = l2.L_ORDERKEY ; Ordinal Expr = $1)
+         » column: (Alias = L_PARTKEY ; Expr = l2.L_PARTKEY ; Ordinal Expr = $2)
+         » column: (Alias = L_SUPPKEY ; Expr = l2.L_SUPPKEY ; Ordinal Expr = $3)
+         » column: (Alias = L_LINENUMBER ; Expr = l2.L_LINENUMBER ; Ordinal Expr = $4)
+         » column: (Alias = L_QUANTITY ; Expr = l2.L_QUANTITY ; Ordinal Expr = $5)
+         » column: (Alias = L_EXTENDEDPRICE ; Expr = l2.L_EXTENDEDPRICE ; Ordinal Expr = $6)
+         » column: (Alias = L_DISCOUNT ; Expr = l2.L_DISCOUNT ; Ordinal Expr = $7)
+         » column: (Alias = L_TAX ; Expr = l2.L_TAX ; Ordinal Expr = $8)
+         » column: (Alias = L_RETURNFLAG ; Expr = l2.L_RETURNFLAG ; Ordinal Expr = $9)
+         » column: (Alias = L_LINESTATUS ; Expr = l2.L_LINESTATUS ; Ordinal Expr = $10)
+         » column: (Alias = l_SHIPDATE ; Expr = l2.l_SHIPDATE ; Ordinal Expr = $11)
+         » column: (Alias = L_COMMITDATE ; Expr = l2.L_COMMITDATE ; Ordinal Expr = $12)
+         » column: (Alias = L_RECEIPTDATE ; Expr = l2.L_RECEIPTDATE ; Ordinal Expr = $13)
+         » column: (Alias = L_SHIPINSTRUCT ; Expr = l2.L_SHIPINSTRUCT ; Ordinal Expr = $14)
+         » column: (Alias = L_SHIPMODE ; Expr = l2.L_SHIPMODE ; Ordinal Expr = $15)
+         » column: (Alias = L_COMMENT ; Expr = l2.L_COMMENT ; Ordinal Expr = $16)
+
+-> -> -> -> filterOp
+            » expr: ((l2.l_orderkey = l1.l_orderkey) AND (l2.l_suppkey != l1.l_suppkey))
+            » ordinal expr: (($1 = %1) AND ($3 != %2))
+
+-> -> -> -> -> tableScanOp
+               » alias: (l2)
+               » table: (rapids.public.lineitem)
+
+∆ exprSubquery
+  » table alias: __subquery0005
+  » correlated columns: (l1.l_orderkey, l1.l_suppkey)
+
+-> mainSubquery
+   » table alias: __subquery0004
+   » correlated columns: (l1.l_orderkey, l1.l_suppkey)
+
+-> -> statementMarker: select
+      » queryText: ""select * from lineitem l3 where l3.l_orderkey = l1.l_orderkey and l3.l_suppkey <> l1.l_suppkey and l3.l_receiptdate > l3.l_commitdate""
+
+-> -> -> projectOp
+         » column: (Alias = L_ORDERKEY ; Expr = l3.L_ORDERKEY ; Ordinal Expr = $1)
+         » column: (Alias = L_PARTKEY ; Expr = l3.L_PARTKEY ; Ordinal Expr = $2)
+         » column: (Alias = L_SUPPKEY ; Expr = l3.L_SUPPKEY ; Ordinal Expr = $3)
+         » column: (Alias = L_LINENUMBER ; Expr = l3.L_LINENUMBER ; Ordinal Expr = $4)
+         » column: (Alias = L_QUANTITY ; Expr = l3.L_QUANTITY ; Ordinal Expr = $5)
+         » column: (Alias = L_EXTENDEDPRICE ; Expr = l3.L_EXTENDEDPRICE ; Ordinal Expr = $6)
+         » column: (Alias = L_DISCOUNT ; Expr = l3.L_DISCOUNT ; Ordinal Expr = $7)
+         » column: (Alias = L_TAX ; Expr = l3.L_TAX ; Ordinal Expr = $8)
+         » column: (Alias = L_RETURNFLAG ; Expr = l3.L_RETURNFLAG ; Ordinal Expr = $9)
+         » column: (Alias = L_LINESTATUS ; Expr = l3.L_LINESTATUS ; Ordinal Expr = $10)
+         » column: (Alias = l_SHIPDATE ; Expr = l3.l_SHIPDATE ; Ordinal Expr = $11)
+         » column: (Alias = L_COMMITDATE ; Expr = l3.L_COMMITDATE ; Ordinal Expr = $12)
+         » column: (Alias = L_RECEIPTDATE ; Expr = l3.L_RECEIPTDATE ; Ordinal Expr = $13)
+         » column: (Alias = L_SHIPINSTRUCT ; Expr = l3.L_SHIPINSTRUCT ; Ordinal Expr = $14)
+         » column: (Alias = L_SHIPMODE ; Expr = l3.L_SHIPMODE ; Ordinal Expr = $15)
+         » column: (Alias = L_COMMENT ; Expr = l3.L_COMMENT ; Ordinal Expr = $16)
+
+-> -> -> -> filterOp
+            » expr: (((l3.l_orderkey = l1.l_orderkey) AND (l3.l_suppkey != l1.l_suppkey)) AND (l3.l_receiptdate > l3.l_commitdate))
+            » ordinal expr: ((($1 = %1) AND ($3 != %2)) AND ($13 > $12))
+
+-> -> -> -> -> tableScanOp
+               » alias: (l3)
+               » table: (rapids.public.lineitem)
+
+∆ mainSubquery
+  » table alias: __subquery0006
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select s_name, count(*) as numwait from supplier, lineitem l1, orders, nation where s_suppkey = l1.l_suppkey and o_orderkey = l1.l_orderkey and o_orderstatus = 'F' and l1.l_receiptdate > l1.l_commitdate and exists ( select * from lineitem l2 where l2.l_orderkey = l1.l_orderkey and l2.l_suppkey <> l1.l_suppkey ) and not exists ( select * from lineitem l3 where l3.l_orderkey = l1.l_orderkey and l3.l_suppkey <> l1.l_suppkey and l3.l_receiptdate > l3.l_commitdate ) and s_nationkey = n_nationkey and n_name = 'SAUDI ARABIA' group by s_name order by numwait desc, s_name limit 100""
+
+-> -> limitOp
+      » limit: (100)
+
+-> -> -> orderOp
+         » order expr: ((numwait) DESC, (rapids.public.supplier.s_name) ASC)
+         » ordinal order expr: (($2) DESC, ($1) ASC)
+
+-> -> -> -> aggregateOp
+            » column: (Expr = rapids.public.supplier.s_name ; Ordinal Expr = $2)
+            » column: (Alias = numwait ; Expr = COUNT(*) ; Ordinal Expr = COUNT(*))
+            » group by: (Expr = rapids.public.supplier.s_name ; Ordinal Expr = $2)
+
+-> -> -> -> -> filterOp
+               » expr: ((((((((rapids.public.supplier.s_suppkey = l1.l_suppkey) AND (rapids.public.orders.o_orderkey = l1.l_orderkey)) AND (rapids.public.orders.o_orderstatus = 'F')) AND (l1.l_receiptdate > l1.l_commitdate)) AND (EXISTS __subquery0003(l1.l_orderkey, l1.l_suppkey))) AND (NOT (EXISTS __subquery0005(l1.l_orderkey, l1.l_suppkey)))) AND (rapids.public.supplier.s_nationkey = rapids.public.nation.n_nationkey)) AND (rapids.public.nation.n_name = 'SAUDI ARABIA'))
+               » ordinal expr: (((((((($1 = $10) AND ($24 = $8)) AND ($26 = 'F')) AND ($20 > $19)) AND (EXISTS __subquery0003($8, $10))) AND (NOT (EXISTS __subquery0005($8, $10)))) AND ($4 = $33)) AND ($34 = 'SAUDI ARABIA'))
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> abstractJoinOp
+                        » join type: Cross Join
+                        » predicate: (true)
+                        » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> -> tableScanOp
+                           » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> -> -> -> tableScanOp
+                           » alias: (l1)
+                           » table: (rapids.public.lineitem)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.orders)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.nation)"

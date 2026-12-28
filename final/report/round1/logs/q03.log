@@ -1,0 +1,72 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ mainSubquery
+  » table alias: __subquery0002
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select l_orderkey, sum(l_extendedprice * (1 - l_discount)) as revenue, o_orderdate, o_shippriority from customer, orders, lineitem where c_mktsegment = 'BUILDING' and c_custkey = o_custkey and l_orderkey = o_orderkey and o_orderdate < date '1995-03-15' and l_shipdate > date '1995-03-15' group by l_orderkey, o_orderdate, o_shippriority order by revenue desc, o_orderdate limit 10""
+
+-> -> limitOp
+      » limit: (10)
+
+-> -> -> orderOp
+         » order expr: ((revenue) DESC, (rapids.public.orders.o_orderdate) ASC)
+         » ordinal order expr: (($2) DESC, ($3) ASC)
+
+-> -> -> -> aggregateOp
+            » column: (Expr = rapids.public.lineitem.l_orderkey ; Ordinal Expr = $18)
+            » column: (Alias = revenue ; Expr = SUM(rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount)) ; Ordinal Expr = SUM($23 * (1.00 - $24)))
+            » column: (Expr = rapids.public.orders.o_orderdate ; Ordinal Expr = $13)
+            » column: (Expr = rapids.public.orders.o_shippriority ; Ordinal Expr = $16)
+            » group by: (Expr = rapids.public.lineitem.l_orderkey ; Ordinal Expr = $18)
+            » group by: (Expr = rapids.public.orders.o_orderdate ; Ordinal Expr = $13)
+            » group by: (Expr = rapids.public.orders.o_shippriority ; Ordinal Expr = $16)
+
+-> -> -> -> -> filterOp
+               » expr: (((((rapids.public.customer.c_mktsegment = 'BUILDING') AND (rapids.public.customer.c_custkey = rapids.public.orders.o_custkey)) AND (rapids.public.lineitem.l_orderkey = rapids.public.orders.o_orderkey)) AND (rapids.public.orders.o_orderdate < DATE '1995-03-15')) AND (rapids.public.lineitem.l_shipdate > DATE '1995-03-15'))
+               » ordinal expr: ((((($7 = 'BUILDING') AND ($1 = $10)) AND ($18 = $9)) AND ($13 < DATE '1995-03-15')) AND ($28 > DATE '1995-03-15'))
+
+-> -> -> -> -> -> abstractJoinOp
+                  » join type: Cross Join
+                  » predicate: (true)
+                  » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> abstractJoinOp
+                     » join type: Cross Join
+                     » predicate: (true)
+                     » ordinal predicate: (true)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.customer)
+
+-> -> -> -> -> -> -> -> tableScanOp
+                        » table: (rapids.public.orders)
+
+-> -> -> -> -> -> -> tableScanOp
+                     » table: (rapids.public.lineitem)"
+--- RUN WITH OPTIMISER TRACE
+"COL0","revenue","COL2","COL3"
+249739810,492136.8537,DATE '1995-02-28',0
+165214338,485645.5293,DATE '1995-03-09',0
+507274210,485256.2467,DATE '1995-03-10',0
+202071367,474746.4068,DATE '1995-03-12',0
+37307463,474325.1938,DATE '1995-02-06',0
+461984355,468002.5274,DATE '1995-03-13',0
+100810368,467932.7645,DATE '1995-02-28',0
+74015523,467786.8027,DATE '1995-03-14',0
+402772582,463367.0665,DATE '1995-03-10',0
+367111712,462559.3977,DATE '1995-03-01',0
+--- RUN
+"COL0","revenue","COL2","COL3"
+249739810,492136.8537,DATE '1995-02-28',0
+165214338,485645.5293,DATE '1995-03-09',0
+507274210,485256.2467,DATE '1995-03-10',0
+202071367,474746.4068,DATE '1995-03-12',0
+37307463,474325.1938,DATE '1995-02-06',0
+461984355,468002.5274,DATE '1995-03-13',0
+100810368,467932.7645,DATE '1995-02-28',0
+74015523,467786.8027,DATE '1995-03-14',0
+402772582,463367.0665,DATE '1995-03-10',0
+367111712,462559.3977,DATE '1995-03-01',0

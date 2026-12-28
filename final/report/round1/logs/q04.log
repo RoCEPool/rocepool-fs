@@ -1,0 +1,75 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ exprSubquery
+  » table alias: __subquery0003
+  » correlated columns: (rapids.public.orders.o_orderkey)
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (rapids.public.orders.o_orderkey)
+
+-> -> statementMarker: select
+      » queryText: ""select * from lineitem where l_orderkey = o_orderkey and l_commitdate < l_receiptdate""
+
+-> -> -> projectOp
+         » column: (Alias = L_ORDERKEY ; Expr = rapids.public.lineitem.L_ORDERKEY ; Ordinal Expr = $1)
+         » column: (Alias = L_PARTKEY ; Expr = rapids.public.lineitem.L_PARTKEY ; Ordinal Expr = $2)
+         » column: (Alias = L_SUPPKEY ; Expr = rapids.public.lineitem.L_SUPPKEY ; Ordinal Expr = $3)
+         » column: (Alias = L_LINENUMBER ; Expr = rapids.public.lineitem.L_LINENUMBER ; Ordinal Expr = $4)
+         » column: (Alias = L_QUANTITY ; Expr = rapids.public.lineitem.L_QUANTITY ; Ordinal Expr = $5)
+         » column: (Alias = L_EXTENDEDPRICE ; Expr = rapids.public.lineitem.L_EXTENDEDPRICE ; Ordinal Expr = $6)
+         » column: (Alias = L_DISCOUNT ; Expr = rapids.public.lineitem.L_DISCOUNT ; Ordinal Expr = $7)
+         » column: (Alias = L_TAX ; Expr = rapids.public.lineitem.L_TAX ; Ordinal Expr = $8)
+         » column: (Alias = L_RETURNFLAG ; Expr = rapids.public.lineitem.L_RETURNFLAG ; Ordinal Expr = $9)
+         » column: (Alias = L_LINESTATUS ; Expr = rapids.public.lineitem.L_LINESTATUS ; Ordinal Expr = $10)
+         » column: (Alias = l_SHIPDATE ; Expr = rapids.public.lineitem.l_SHIPDATE ; Ordinal Expr = $11)
+         » column: (Alias = L_COMMITDATE ; Expr = rapids.public.lineitem.L_COMMITDATE ; Ordinal Expr = $12)
+         » column: (Alias = L_RECEIPTDATE ; Expr = rapids.public.lineitem.L_RECEIPTDATE ; Ordinal Expr = $13)
+         » column: (Alias = L_SHIPINSTRUCT ; Expr = rapids.public.lineitem.L_SHIPINSTRUCT ; Ordinal Expr = $14)
+         » column: (Alias = L_SHIPMODE ; Expr = rapids.public.lineitem.L_SHIPMODE ; Ordinal Expr = $15)
+         » column: (Alias = L_COMMENT ; Expr = rapids.public.lineitem.L_COMMENT ; Ordinal Expr = $16)
+
+-> -> -> -> filterOp
+            » expr: ((rapids.public.lineitem.l_orderkey = rapids.public.orders.o_orderkey) AND (rapids.public.lineitem.l_commitdate < rapids.public.lineitem.l_receiptdate))
+            » ordinal expr: (($1 = %1) AND ($12 < $13))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.lineitem)
+
+∆ mainSubquery
+  » table alias: __subquery0004
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select o_orderpriority, count(*) as order_count from orders where o_orderdate >= date '1993-07-01' and o_orderdate < date '1993-07-01' + interval '3' month and exists ( select * from lineitem where l_orderkey = o_orderkey and l_commitdate < l_receiptdate ) group by o_orderpriority order by o_orderpriority""
+
+-> -> orderOp
+      » order expr: ((rapids.public.orders.o_orderpriority) ASC)
+      » ordinal order expr: (($1) ASC)
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.orders.o_orderpriority ; Ordinal Expr = $6)
+         » column: (Alias = order_count ; Expr = COUNT(*) ; Ordinal Expr = COUNT(*))
+         » group by: (Expr = rapids.public.orders.o_orderpriority ; Ordinal Expr = $6)
+
+-> -> -> -> filterOp
+            » expr: (((rapids.public.orders.o_orderdate >= DATE '1993-07-01') AND (rapids.public.orders.o_orderdate < (DATE '1993-07-01' + INTERVAL '3' MONTH))) AND (EXISTS __subquery0003(rapids.public.orders.o_orderkey)))
+            » ordinal expr: ((($5 >= DATE '1993-07-01') AND ($5 < (DATE '1993-07-01' + INTERVAL '3' MONTH))) AND (EXISTS __subquery0003($1)))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.orders)"
+--- RUN WITH OPTIMISER TRACE
+"COL0","order_count"
+"1-URGENT",1051801
+"2-HIGH",1051366
+"3-MEDIUM",1051587
+"4-NOT SPECIFIED",1050950
+"5-LOW",1051725
+--- RUN
+"COL0","order_count"
+"1-URGENT",1051801
+"2-HIGH",1051366
+"3-MEDIUM",1051587
+"4-NOT SPECIFIED",1050950
+"5-LOW",1051725

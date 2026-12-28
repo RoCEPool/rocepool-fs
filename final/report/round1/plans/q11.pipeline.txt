@@ -1,0 +1,115 @@
+Optimised pipeline:
+pipeline unamed
+  tag <optimised> = 1 endTag
+  tag <singleEnd> = 1 endTag
+begin
+
+  stage S00 on origin : 
+      start
+    | pulse     once
+    | next
+
+  stage S01 on all partitions : 
+      Scan      nation
+  //| Inflate   nation
+  //| Filter    " type BOOLEAN $2 'GERMANY' == "
+  //| Project   " type INTEGER ( 19 ) as C0_N_NATIONKEY $1 "
+    | dynamic
+    | next      
+
+  stage S02 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_NATIONKEY " BOUND $I1 $1 == "
+      dynamic keyed supplier IxS_NATIONKEY 0 1 0 0
+    | next      broadcast
+
+  stage S03 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_SUPPKEY " BOUND $I1 $1 == "
+      dynamic keyed partsupp IxPS_SUPPKEY 0 1 0 1
+    | next      
+
+  stage S04 on all partitions : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 19 2 ) as C0_COL0 ) $1 $2 casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST * sum "
+      dynamic
+    | next      
+
+  stage S05 on all nodes : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 19 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S06 on origin : 
+  //  PdsRow    
+  //| Aggreg    "   type DECIMAL ( 19 2 ) as C0_COL0 ) $1 sum "
+      dynamic
+    | next      
+
+  stage S07 on origin : 
+  //  PdsRow    
+  //| Project   " type DECIMAL ( 19 2 ) as C0__CRLKEY_Q1_ $1 0.0001 * "
+      dynamic
+    | next      broadcast
+
+  stage S08 on all partitions : 
+  //  PdsRow    
+  //| indexJoin nation IxN_NATIONKEY " BOUND $I1 "
+  //| Filter    " type BOOLEAN $3 'GERMANY' == "
+      dynamic
+    | next      
+
+  stage S09 on all partitions : 
+  //  PdsRow    
+  //| Project   "   type DECIMAL ( 19 2 ) as C0__CRLKEY_Q1_ $1
+  //              , type INTEGER ( 19 ) as C1_N_NATIONKEY $2 "
+      dynamic
+    | next      
+
+  stage S10 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin supplier IxS_NATIONKEY " BOUND $I1 $2 == "
+      dynamic keyed supplier IxS_NATIONKEY 1 2 0 0
+    | next      broadcast
+
+  stage S11 on all partitions : 
+  //  PdsRow    
+  //| IndexJoin partsupp IxPS_SUPPKEY " BOUND $I1 $2 == "
+  //| GbyAgg    " groupBy
+  //                type DECIMAL ( 19 2 ) $1
+  //              , type INTEGER ( 19 ) as C0_PS_PARTKEY $2
+  //              aggregates
+  //                type DECIMAL ( 19 2 ) as C0_COL0 $K1
+  //              , type INTEGER ( 19 ) as C1_COL0 $K2
+  //              , type DECIMAL ( 19 2 ) as C2_COL1 ) $3 $4 casttype DECIMAL ( 19 2 ) casttype DECIMAL ( 19 2 ) CAST * sum "
+      dynamic keyed partsupp IxPS_SUPPKEY 1 2 0 1
+    | next      
+
+  stage S12 on all partitions : 
+  //  PdsRow    
+  //| filter    " type BOOLEAN $3 $1 > "
+      dynamic
+    | next      
+
+  stage S13 on origin : 
+  //  PdsRow    
+  //| Sort      " type DECIMAL ( 19 2 ) $3 DESC "
+      dynamic
+    | next      
+
+  stage S14 on origin : 
+  //  PdsRow    
+  //| Project   "   type INTEGER ( 19 ) as C0_COL0 $2
+  //              , type DECIMAL ( 19 2 ) as C1_value $3 "
+      dynamic
+    | next      
+
+  stage S15 on origin :
+      output
+    | sink
+    | first
+
+end ;
+
+End of optimised pipeline

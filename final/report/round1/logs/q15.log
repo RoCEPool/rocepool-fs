@@ -1,0 +1,87 @@
+--- EXPLAIN
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ tableSubquery
+  » table alias: revenue0
+  » correlated columns: (none)
+  » named columns: (supplier_no, total_revenue)
+  » recursive: false
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select l_suppkey, sum(l_extendedprice * (1 - l_discount)) from lineitem where l_shipdate >= date '1996-01-01' and l_shipdate < date '1996-01-01' + interval '3' month group by l_suppkey""
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.lineitem.l_suppkey ; Ordinal Expr = $3)
+         » column: (Expr = SUM(rapids.public.lineitem.l_extendedprice * (1.00 - rapids.public.lineitem.l_discount)) ; Ordinal Expr = SUM($6 * (1.00 - $7)))
+         » group by: (Expr = rapids.public.lineitem.l_suppkey ; Ordinal Expr = $3)
+
+-> -> -> -> filterOp
+            » expr: ((rapids.public.lineitem.l_shipdate >= DATE '1996-01-01') AND (rapids.public.lineitem.l_shipdate < (DATE '1996-01-01' + INTERVAL '3' MONTH)))
+            » ordinal expr: (($11 >= DATE '1996-01-01') AND ($11 < (DATE '1996-01-01' + INTERVAL '3' MONTH)))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.lineitem)
+
+∆ exprSubquery
+  » table alias: __subquery0004
+  » correlated columns: (none)
+
+-> mainSubquery
+   » table alias: __subquery0003
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select max(total_revenue) from revenue0""
+
+-> -> -> projectOp
+         » column: (Expr = MAX(revenue0.total_revenue) ; Ordinal Expr = MAX($2))
+
+-> -> -> -> subqueryRefOp
+            » alias: (revenue0)
+            » params: revenue0()
+            » ordinal params: revenue0()
+
+∆ mainSubquery
+  » table alias: __subquery0005
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select s_suppkey, s_name, s_address, s_phone, total_revenue from supplier, revenue0 where s_suppkey = supplier_no and total_revenue = ( select max(total_revenue) from revenue0 ) order by s_suppkey""
+
+-> -> orderOp
+      » order expr: ((rapids.public.supplier.s_suppkey) ASC)
+      » ordinal order expr: (($1) ASC)
+
+-> -> -> projectOp
+         » column: (Expr = rapids.public.supplier.s_suppkey ; Ordinal Expr = $1)
+         » column: (Expr = rapids.public.supplier.s_name ; Ordinal Expr = $2)
+         » column: (Expr = rapids.public.supplier.s_address ; Ordinal Expr = $3)
+         » column: (Expr = rapids.public.supplier.s_phone ; Ordinal Expr = $5)
+         » column: (Expr = revenue0.total_revenue ; Ordinal Expr = $9)
+
+-> -> -> -> filterOp
+            » expr: ((rapids.public.supplier.s_suppkey = revenue0.supplier_no) AND (revenue0.total_revenue = __subquery0004()))
+            » ordinal expr: (($1 = $8) AND ($9 = __subquery0004()))
+
+-> -> -> -> -> abstractJoinOp
+               » join type: Cross Join
+               » predicate: (true)
+               » ordinal predicate: (true)
+
+-> -> -> -> -> -> tableScanOp
+                  » table: (rapids.public.supplier)
+
+-> -> -> -> -> -> subqueryRefOp
+                  » alias: (revenue0)
+                  » params: revenue0()
+                  » ordinal params: revenue0()"
+--- RUN WITH OPTIMISER TRACE
+"s_suppkey","s_name","s_address","s_phone","total_revenue"
+8831,"Supplier#000008831","jvIXgLiNdSXAni5POCMq1dk","17-307-245-8592",2385908.0563
+--- RUN
+"s_suppkey","s_name","s_address","s_phone","total_revenue"
+8831,"Supplier#000008831","jvIXgLiNdSXAni5POCMq1dk","17-307-245-8592",2385908.0563

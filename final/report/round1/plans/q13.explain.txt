@@ -1,0 +1,51 @@
+"stageNum","stageName","explain"
+10,"explainPlan","
+∆ tableSubquery
+  » table alias: c_orders
+  » correlated columns: (none)
+  » named columns: (c_custkey, c_count)
+  » recursive: false
+
+-> mainSubquery
+   » table alias: __subquery0002
+   » correlated columns: (none)
+
+-> -> statementMarker: select
+      » queryText: ""select c_custkey, count(o_orderkey) from customer left outer join orders on c_custkey = o_custkey and o_comment not like '%special%requests%' group by c_custkey""
+
+-> -> -> aggregateOp
+         » column: (Expr = rapids.public.customer.c_custkey ; Ordinal Expr = $1)
+         » column: (Expr = COUNT(rapids.public.orders.o_orderkey) ; Ordinal Expr = COUNT($9))
+         » group by: (Expr = rapids.public.customer.c_custkey ; Ordinal Expr = $1)
+
+-> -> -> -> abstractJoinOp
+            » join type: Left Outer Join
+            » predicate: ((rapids.public.customer.c_custkey = rapids.public.orders.o_custkey) AND (NOT (rapids.public.orders.o_comment LIKE '%special%requests%')))
+            » ordinal predicate: (($1 = $10) AND (NOT ($17 LIKE '%special%requests%')))
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.customer)
+
+-> -> -> -> -> tableScanOp
+               » table: (rapids.public.orders)
+
+∆ mainSubquery
+  » table alias: __subquery0003
+  » correlated columns: (none)
+
+-> statementMarker: select
+   » queryText: ""select c_count, count(*) as custdist from ( select c_custkey, count(o_orderkey) from customer left outer join orders on c_custkey = o_custkey and o_comment not like '%special%requests%' group by c_custkey ) as c_orders (c_custkey, c_count) group by c_count order by custdist desc, c_count desc""
+
+-> -> orderOp
+      » order expr: ((custdist) DESC, (c_orders.c_count) DESC)
+      » ordinal order expr: (($2) DESC, ($1) DESC)
+
+-> -> -> aggregateOp
+         » column: (Expr = c_orders.c_count ; Ordinal Expr = $2)
+         » column: (Alias = custdist ; Expr = COUNT(*) ; Ordinal Expr = COUNT(*))
+         » group by: (Expr = c_orders.c_count ; Ordinal Expr = $2)
+
+-> -> -> -> subqueryRefOp
+            » alias: (c_orders)
+            » params: c_orders()
+            » ordinal params: c_orders()"
