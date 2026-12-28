@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 0 min, updated 2026-12-28 14:03:26 UTC
+Elapsed 2 min, updated 2026-12-28 14:06:02 UTC
 
 ```
 14:03:25 [survey] begin machine survey
@@ -14,6 +14,12 @@ Elapsed 0 min, updated 2026-12-28 14:03:26 UTC
 14:03:26 [survey] shm now 221G
 14:03:26 [survey] done in 1 s 
 14:03:26 [deps] begin packages
+14:04:17 [deps] done in 51 s duckdb 2.0.1
+14:04:17 [source] begin checkout
+14:04:29 [source] done in 12 s commit 9d70fa3907
+14:04:29 [build] begin RapidsSE, -O2 with line tables, 32 jobs
 
-14:03:25 mem_used_gb=2 shm_used=0 load=0.15 disk_used=2.0G rapidsse_rss_gb=0.0 node2: mem_used_gb=2 load=0.22
+14:04:56 mem_used_gb=6 shm_used=0 load=8.00 disk_used=4.3G rapidsse_rss_gb=0.0 node2: mem_used_gb=2 load=0.17
+14:05:27 mem_used_gb=6 shm_used=0 load=17.64 disk_used=4.3G rapidsse_rss_gb=0.0 node2: mem_used_gb=2 load=0.10
+14:05:58 mem_used_gb=5 shm_used=0 load=23.37 disk_used=4.3G rapidsse_rss_gb=0.0 node2: mem_used_gb=2 load=0.06
 ```
