@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 25 min, updated 2026-12-28 14:29:23 UTC
+Elapsed 28 min, updated 2026-12-28 14:32:00 UTC
 
 ```
 14:03:25 [survey] begin machine survey
@@ -93,8 +93,26 @@ Elapsed 25 min, updated 2026-12-28 14:29:23 UTC
 14:29:04 [starrocks] 14:29:04 count(*) orders: 150000000
 14:29:04 [starrocks] 14:29:04 count(*) lineitem: 600037902
 14:29:04 [starrocks] 14:29:04 load: total 182.8 s
+14:31:24 [starrocks] 14:31:24 analyze: 139.3 s
+14:31:30 [starrocks] 14:31:30 Q01 PASS first 2080 ms, best of three 1270 ms
+14:31:30 [starrocks] 14:31:30 Q02 PASS first 310 ms, best of three 118 ms
+14:31:32 [starrocks] 14:31:32 Q03 PASS first 553 ms, best of three 315 ms
+14:31:33 [starrocks] 14:31:33 Q04 PASS first 547 ms, best of three 253 ms
+14:31:36 [starrocks] 14:31:36 Q05 PASS first 681 ms, best of three 569 ms
+14:31:36 [starrocks] 14:31:36 Q06 PASS first 59 ms, best of three 49 ms
+14:31:38 [starrocks] 14:31:38 Q07 PASS first 591 ms, best of three 547 ms
+14:31:40 [starrocks] 14:31:40 Q08 PASS first 592 ms, best of three 488 ms
+14:31:47 [starrocks] 14:31:47 Q09 PASS first 1711 ms, best of three 1620 ms
+14:31:50 [starrocks] 14:31:50 Q10 PASS first 740 ms, best of three 600 ms
+14:31:50 [starrocks] 14:31:50 Q11 PASS first 132 ms, best of three 97 ms
+14:31:51 [starrocks] 14:31:51 Q12 PASS first 186 ms, best of three 131 ms
+14:31:55 [starrocks] 14:31:55 Q13 PASS first 1196 ms, best of three 1012 ms
+14:31:55 [starrocks] 14:31:55 Q14 PASS first 119 ms, best of three 111 ms
+14:31:56 [starrocks] 14:31:56 Q15 PASS first 163 ms, best of three 139 ms
+14:31:58 [starrocks] 14:31:58 Q16 PASS first 294 ms, best of three 198 ms
+14:31:59 [starrocks] 14:31:59 Q17 PASS first 211 ms, best of three 168 ms
 
-14:28:19 mem_used_gb=38 shm_used=0 load=11.19 disk_used=132G rapidsse_rss_gb=0.0 node2: mem_used_gb=36 load=9.43
-14:28:49 mem_used_gb=17 shm_used=0 load=8.14 disk_used=136G rapidsse_rss_gb=0.0 node2: mem_used_gb=15 load=7.06
-14:29:20 mem_used_gb=5 shm_used=0 load=6.25 disk_used=141G rapidsse_rss_gb=0.0 node2: mem_used_gb=4 load=5.26
+14:30:51 mem_used_gb=5 shm_used=0 load=3.02 disk_used=146G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=3.04
+14:31:21 mem_used_gb=5 shm_used=0 load=2.39 disk_used=148G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=2.35
+14:31:52 mem_used_gb=34 shm_used=0 load=14.17 disk_used=148G rapidsse_rss_gb=0.0 node2: mem_used_gb=32 load=9.11
 ```
