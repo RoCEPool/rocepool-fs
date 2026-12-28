@@ -1,6 +1,6 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 12 min, updated 2026-12-28 14:16:25 UTC
+Elapsed 15 min, updated 2026-12-28 14:19:00 UTC
 
 ```
 14:03:25 [survey] begin machine survey
@@ -31,8 +31,13 @@ Elapsed 12 min, updated 2026-12-28 14:16:25 UTC
 14:15:44 [run]   count(*) after the load, s: region 0.6, nation 0.6, supplier 0.6, customer 1.0, part 1.1, partsupp 2.3, orders 4.3, lineitem 17.7
 14:16:03 [run]   Q01 EXECUTED          1107 ms  
 14:16:23 [run]   Q02 EXECUTED           772 ms  
+14:16:45 [run]   Q03 EXECUTED          1033 ms  
+14:17:03 [run]   Q04 EXECUTED           660 ms  
+14:17:24 [run]   Q05 EXECUTED          1075 ms  
+14:17:35 [run]   Q06 EXECUTED           701 ms  
+14:18:01 [run]   Q07 EXECUTED          3069 ms  
 
-14:15:07 mem_used_gb=61 shm_used=58G load=17.85 disk_used=112G rapidsse_rss_gb=57.3 node2: mem_used_gb=58 load=0.46
-14:15:38 mem_used_gb=67 shm_used=62G load=14.17 disk_used=112G rapidsse_rss_gb=62.1 node2: mem_used_gb=63 load=0.33
-14:16:08 mem_used_gb=85 shm_used=62G load=14.83 disk_used=112G rapidsse_rss_gb=79.9 node2: mem_used_gb=81 load=2.37
+14:17:39 mem_used_gb=115 shm_used=67G load=10.52 disk_used=112G rapidsse_rss_gb=110.6 node2: mem_used_gb=111 load=4.18
+14:18:10 mem_used_gb=118 shm_used=69G load=6.68 disk_used=112G rapidsse_rss_gb=113.3 node2: mem_used_gb=113 load=4.12
+14:18:40 mem_used_gb=119 shm_used=69G load=4.44 disk_used=112G rapidsse_rss_gb=114.6 node2: mem_used_gb=114 load=2.89
 ```
