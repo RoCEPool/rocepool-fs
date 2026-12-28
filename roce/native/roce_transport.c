@@ -494,6 +494,7 @@ void *roce_reply_alloc(size_t len) {
     return malloc(len ? len : 1);
 }
 
+void *roce_reply_alloc_at(size_t len, size_t off) { (void)off; return roce_reply_alloc(len); }
 void roce_reply_free(void *ptr) {
     if (!ptr) return;
     pthread_mutex_lock(&g_pools_lock);
