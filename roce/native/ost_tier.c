@@ -239,7 +239,7 @@ static int file_open(ost_tier_t *t, const char *spec, char *err, size_t err_len)
 #define VD_CHUNK (512u << 10)
 static struct {
     int n;
-    int null;                        /* direct writes keep no bytes */
+    int null;                        /* writes keep no bytes */
     double ns_per_byte[2];           /* read, write */
     pthread_mutex_t lk;
     uint64_t free_at[VD_MAX];        /* CLOCK_MONOTONIC ns */
@@ -332,7 +332,11 @@ static int xpread1(int fd, void *buf, size_t len, uint64_t off) {
 static int xpwrite(int fd, const void *buf, size_t len, uint64_t off) {
     if (!g_vd.n) return xpwrite1(fd, buf, len, off);
     if (fd == g_vdirty.fd) {
-        int e = xpwrite1(fd, buf, len, off);
+        /* ":null" keeps no bytes of these either: the parts of stripes written
+         * back to make room are buffered writes, and in a tier file in RAM
+         * they filled it (69 GiB a host on 2 x c5n.18xlarge at 64 ranks a
+         * host, 2026-12-28: the kernel killed the servers in ior-easy-read) */
+        int e = g_vd.null ? 0 : xpwrite1(fd, buf, len, off);
         vd_dirty(off, len);
         return e;
     }
