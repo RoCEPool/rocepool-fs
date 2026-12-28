@@ -1085,7 +1085,13 @@ static void ost_evict_to(ost_store *s, uint64_t target);
 static void *ost_evictor(void *arg) {
     ost_store *s = arg;
     pthread_setname_np(pthread_self(), "ost-evict");
+    int stuck = 0;
     for (;;) {
+        /* over budget and nothing to drop (every copy waits for its write-
+         * back, or is busy): the pass came straight back and this loop took
+         * a core per OST and the LRU lock from the handlers -- 22% of a 12-
+         * thread host in ior-hard-write (perf, 2026-12-28) */
+        if (stuck) { struct timespec nap = {0, 500000}; nanosleep(&nap, NULL); }
         pthread_mutex_lock(&s->ev_lk);
         uint64_t low = s->ram_budget - s->ram_budget / 16;
         if (atomic_load(&s->ram_bytes) <= low) {
@@ -1097,7 +1103,9 @@ static void *ost_evictor(void *arg) {
             pthread_cond_timedwait(&s->ev_cv, &s->ev_lk, &ts);
         }
         pthread_mutex_unlock(&s->ev_lk);
-        if (atomic_load(&s->ram_bytes) > low) ost_evict_to(s, low);
+        uint64_t ram = atomic_load(&s->ram_bytes);
+        stuck = 0;
+        if (ram > low) { ost_evict_to(s, low); stuck = atomic_load(&s->ram_bytes) >= ram; }
     }
     return NULL;
 }
@@ -1852,6 +1860,7 @@ typedef struct tier_rd {
     int state;               /* 0 pending, 1 done, -1 failed */
     uint8_t *dst;            /* where the bytes go: v + 8, or the reply itself (direct) */
     int direct;
+    int inplace;             /* v is the reply's own (a large one stays where it is until sent): nothing to copy or free */
     struct tier_rdv *grp;    /* one of a batch's reads (ost_read_batch): lk, cv and state are not used */
 } tier_rd_t;
 
@@ -1924,6 +1933,8 @@ static void *tier_reader(void *arg) {
     return NULL;
 }
 
+#define GET_ASYNC_MIN (256u << 10)  /* a reply of this size is past any small frame: the transport keeps it in place */
+
 /* the transport's question (roce_server_defer_reply): is this reply ready?
  * Once it says so the transport sends the reply and never asks again */
 static int tier_rd_ready(void *obj, uint64_t token, int block) {
@@ -1939,10 +1950,11 @@ static int tier_rd_ready(void *obj, uint64_t token, int block) {
 static void tier_rd_fill(void *obj, uint8_t *reply, size_t len) {
     tier_rd_t *r = obj;
     if (r->direct) tier_rd_ready(r, 0, 1);   /* the reply goes once this returns */
+    else if (r->inplace) tier_rd_ready(r, 0, 1);
     else if (reply && r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
     pthread_mutex_destroy(&r->lk);
     pthread_cond_destroy(&r->cv);
-    free(r->v);
+    if (!r->inplace) free(r->v);
     free(r->key);
     free(r);
 }
@@ -1972,14 +1984,18 @@ static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t
     if (!s->rd_threads || tl_in_batch) return -1;
     tier_rd_t *r = calloc(1, sizeof(*r));
     char *k = r ? malloc(f->key_len ? f->key_len : 1) : NULL;
-    uint8_t *buf = k ? malloc(8 + n) : NULL;
-    if (!r || !k || !buf) { free(r); free(k); free(buf); return -1; }
-    if (roce_server_defer_reply(tier_rd_ready, r, 0, reply_len) != 0) { free(r); free(k); free(buf); return -1; }
+    /* a large reply stays in the handler's buffer until it is sent: read
+     * into it. A second buffer cost a malloc of the size and a copy of every
+     * byte read (14% of the host in ior-easy-read, perf 2026-12-28) */
+    int inplace = 8 + n >= GET_ASYNC_MIN;
+    uint8_t *buf = inplace ? v : k ? malloc(8 + n) : NULL;
+    if (!r || !k || !buf) { free(r); free(k); if (!inplace) free(buf); return -1; }
+    if (roce_server_defer_reply(tier_rd_ready, r, 0, reply_len) != 0) { free(r); free(k); if (!inplace) free(buf); return -1; }
     roce_server_defer_fill(tier_rd_fill);
     memcpy(k, f->key, f->key_len);
-    memcpy(buf, v, 8);  /* the version, as of now */
+    if (!inplace) memcpy(buf, v, 8);  /* the version, as of now */
     *r = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = from, .key = k,
-                     .key_len = f->key_len, .n = n, .ext = e->ext, .voff = (size_t)(v - reply), .v = buf, .dst = buf + 8};
+                     .key_len = f->key_len, .n = n, .ext = e->ext, .voff = (size_t)(v - reply), .v = buf, .dst = buf + 8, .inplace = inplace};
     pthread_mutex_init(&r->lk, NULL);
     pthread_cond_init(&r->cv, NULL);
     pthread_mutex_lock(&s->rq_lk);
@@ -1996,7 +2012,6 @@ static int tier_rd_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t
  * past any small frame), and only for stripes: one deleted or cut meanwhile
  * reads as the hole it is then, where a GET of a KV object must give a
  * whole version or NOT_FOUND. */
-#define GET_ASYNC_MIN (256u << 10)
 static int tier_get_submit(ost_store *s, kv_stripe *st, uint64_t h, const frame_t *f, kv_entry *e, uint8_t *v,
                            size_t reply_len) {
     if (!s->rd_threads || tl_in_batch || e->size < GET_ASYNC_MIN || !memmem(f->key, f->key_len, ".stripe.", 8)) return -1;
@@ -2029,7 +2044,7 @@ static int tier_rdv_ready(void *obj, uint64_t token, int block) {
 }
 
 static void tier_rdv_free(tier_rdv_t *g) {
-    for (size_t i = 0; i < g->n; i++) { free(g->rd[i].v); free(g->rd[i].key); }
+    for (size_t i = 0; i < g->n; i++) { if (!g->rd[i].inplace) free(g->rd[i].v); free(g->rd[i].key); }
     pthread_mutex_destroy(&g->lk);
     pthread_cond_destroy(&g->cv);
     free(g->rd);
@@ -2040,7 +2055,7 @@ static void tier_rdv_fill(void *obj, uint8_t *reply, size_t len) {
     tier_rdv_t *g = obj;
     for (size_t i = 0; reply && i < g->n; i++) {
         tier_rd_t *r = &g->rd[i];
-        if (r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
+        if (!r->inplace && r->voff + 8 + r->n <= len) memcpy(reply + r->voff, r->v, 8 + r->n);
     }
     tier_rdv_free(g);
 }
@@ -2121,13 +2136,16 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
                         if (!g->rd) rc = -ENOMEM;
                     }
                     char *k = g && !rc ? malloc(kl ? kl : 1) : NULL;
-                    uint8_t *buf = k ? malloc(8 + m) : NULL;
+                    /* the reply is a large one from here on (tier_rd_submit) */
+                    int inplace = (size_t)(v - out) + 8 + m >= GET_ASYNC_MIN;
+                    uint8_t *buf = !k ? NULL : inplace ? v : malloc(8 + m);
                     if (buf) {
                         memcpy(k, key, kl);
-                        memcpy(buf, v, 8);
+                        if (!inplace) memcpy(buf, v, 8);
                         g->rd[g->n++] = (tier_rd_t){.s = s, .st = st, .h = h, .uid = e->uid, .version = e->version, .from = at,
                                                     .key = k, .key_len = kl, .n = m, .ext = e->ext,
-                                                    .voff = (size_t)(v - out), .v = buf, .dst = buf + 8, .grp = g};
+                                                    .voff = (size_t)(v - out), .v = buf, .dst = buf + 8, .grp = g,
+                                                    .inplace = inplace};
                     } else if (!rc) {
                         free(k);
                         rc = tier_read_at(s, &e->ext, at, v + 8, m);
@@ -2171,7 +2189,7 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
         }
         for (size_t i = 0; i < g->n; i++) {  /* no held replies on this transport: read here */
             tier_rd_run(&g->rd[i]);
-            memcpy(out + g->rd[i].voff, g->rd[i].v, 8 + g->rd[i].n);
+            if (!g->rd[i].inplace) memcpy(out + g->rd[i].voff, g->rd[i].v, 8 + g->rd[i].n);
         }
         if (g->failed) rc = -EIO;
     }
