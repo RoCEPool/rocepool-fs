@@ -1,10 +1,8 @@
 # TPC-H SF100 on 2 x r6a.8xlarge, run 52310717757 (starrocks-compare-1228 against starrocks)
 
-Elapsed 28 min, updated 2026-12-28 14:32:00 UTC
+Elapsed 31 min, updated 2026-12-28 14:34:36 UTC
 
 ```
-14:03:25 [survey] begin machine survey
-14:03:25 [survey] cpus=32 mem_gb=246 model=AMD EPYC 7R13 Processor
 14:03:25 [survey] kernel=7.0.0-1021-aws os=Ubuntu 24.04.5 LTS
 14:03:25 [survey] work_disk=387G total, 385G free shm=124G
 14:03:25 [survey] sf=100 nodes=2 parts=16 threads=32 se_size=184GB (per node) qtimeout=600
@@ -111,6 +109,16 @@ Elapsed 28 min, updated 2026-12-28 14:32:00 UTC
 14:31:56 [starrocks] 14:31:56 Q15 PASS first 163 ms, best of three 139 ms
 14:31:58 [starrocks] 14:31:58 Q16 PASS first 294 ms, best of three 198 ms
 14:31:59 [starrocks] 14:31:59 Q17 PASS first 211 ms, best of three 168 ms
+14:32:06 [starrocks] 14:32:06 Q18 PASS first 1820 ms, best of three 1771 ms
+14:32:07 [starrocks] 14:32:07 Q19 PASS first 351 ms, best of three 182 ms
+14:32:08 [starrocks] 14:32:08 Q20 PASS first 226 ms, best of three 167 ms
+14:32:12 [starrocks] 14:32:12 Q21 PASS first 957 ms, best of three 784 ms
+14:32:12 [starrocks] 14:32:12 Q22 PASS first 237 ms, best of three 206 ms
+14:32:12 [starrocks] 14:32:12 StarRocks 4.0.8-2090bfc: 22/22 rows as the reference, total of the best 10793 ms
+14:32:12 [starrocks] 14:32:12 three engines: DuckDB 13355 ms, RapidsSE 9244 ms, StarRocks 10793 ms
+14:32:20 [starrocks] 14:32:20 starrocks: DONE
+14:32:20 [starrocks] done in 501 s three engines in the report
+14:32:20 [starrocks] DONE (run_all exit 0; exit 1 means not every query passed)
 
 14:30:51 mem_used_gb=5 shm_used=0 load=3.02 disk_used=146G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=3.04
 14:31:21 mem_used_gb=5 shm_used=0 load=2.39 disk_used=148G rapidsse_rss_gb=0.0 node2: mem_used_gb=3 load=2.35
