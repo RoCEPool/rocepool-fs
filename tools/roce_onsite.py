@@ -915,11 +915,21 @@ CONFIGS["nodisk"] = ("MEASUREMENT ONLY, not a valid result: mdad with the OSTs' 
 # 0.41), hence mdad's handler threads. Logs stay on the real drives.
 VDISK = "582:1150:null"
 _VDISK_ARGS = ["--ost-tier", "file:/dev/shm/rocepool_vd_{n}.tier:400", "--ost-ram-cache-mib", "4096"]
+# hosts without local NVMe (c5n): the logs in RAM too
+_VDISK_LOGS = "/nvmedata" if os.path.ismount("/nvmedata") else "/dev/shm"
 for _n in (4, 12, 24):
     CONFIGS[f"vdisk{_n}"] = (
         f"MEASUREMENT ONLY, not a valid result: mdad on {_n} virtual drives per host (RAM, held to the speed of hpc6id's "
         f"NVMe): the IOR phases",
-        dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR="/nvmedata"), _VDISK_ARGS)
+        dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR=_VDISK_LOGS), _VDISK_ARGS)
+# vdisk12 with one thing as it was before, or more ranks: what each change is
+# worth on real hosts (the IOR phases only, measurement only)
+CONFIGS["vdisk12fd"] = ("vdisk12 waiting on the CQ's descriptor as before #142 (ROCE_OFI_CQ_WAIT=fd)",
+                        dict(CONFIGS["vdisk12"][1], ROCE_OFI_CQ_WAIT="fd"), CONFIGS["vdisk12"][2])
+CONFIGS["vdisk12l1"] = ("vdisk12 with one request at a time per client endpoint (ROCE_OFI_CLIENT_LANES=1)",
+                        dict(CONFIGS["vdisk12"][1], ROCE_OFI_CLIENT_LANES="1"), CONFIGS["vdisk12"][2])
+CONFIGS["vdisk12r64"] = ("vdisk12 with 64 ranks per node", CONFIGS["vdisk12"][1],
+                         CONFIGS["vdisk12"][2] + ["--ranks-per-node", "64"])
 CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
                        **{n: "data on virtual drives in RAM: not valid under IO500's rules"
                           for n in CONFIGS if n.startswith("vdisk")}}
