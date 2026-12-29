@@ -1273,13 +1273,343 @@ static int mdt_child_count(const char *dir, uint64_t *n) {
 }
 
 /* ---------------------------------------------------------------- layout */
+typedef struct { const uint8_t *data; size_t len; roce_mem_t *mem; } wseg_t;  /* mem: device memory, else NULL */
+
+/* Erasure-coded files (ROCEPOOL_EC_K=k, for paths containing
+ * ROCEPOOL_EC_MATCH): every k consecutive stripes are a group with one parity
+ * stripe (their XOR), the k+1 of them on different servers, so the bytes of
+ * a file survive one server. What the leading IO500 Production entries do
+ * for bulk data (DAOS EC_16P1 on Aurora and SuperMUC-NG, 16+2 on WekaIO)
+ * where their metadata and ior-hard are two copies. k is in the top byte of
+ * the layout's stripe offset: the MDT keeps that number as it is, and every
+ * client reads the same layout out of it. */
+#define EC_K(a) ((int)((a)->so >> 24))
+#define EC_SO(a) ((uint64_t)((a)->so & 0xffffffu))
+static int g_ec_k;                 /* 0: off */
+static char g_ec_match[256];
+static int g_ec_order[MAX_PEERS];  /* position -> OST: consecutive positions are different hosts */
+static pthread_once_t g_ec_once = PTHREAD_ONCE_INIT;
+static atomic_ullong g_ec_parity_writes, g_ec_recomputed, g_ec_rebuilt_reads;
+static void ec_stats_print(void) {  /* ROCEPOOL_EC_STATS=1: at exit */
+    fprintf(stderr, "rocepool: ec parity_writes=%llu recomputed=%llu rebuilt_reads=%llu\n",
+            (unsigned long long)atomic_load(&g_ec_parity_writes), (unsigned long long)atomic_load(&g_ec_recomputed),
+            (unsigned long long)atomic_load(&g_ec_rebuilt_reads));
+}
+static void ec_init(void) {
+    const char *e = getenv("ROCEPOOL_EC_K");
+    int k = e ? atoi(e) : 0, n = cfg.nost, hosts = 0, host_of[MAX_PEERS], taken[MAX_PEERS] = {0};
+    const char *m = getenv("ROCEPOOL_EC_MATCH");
+    snprintf(g_ec_match, sizeof(g_ec_match), "%s", m && *m ? m : "/ior-easy");
+    for (int i = 0; i < n; i++) g_ec_order[i] = i;
+    /* the hosts, by the address up to its port (a pair: its first address) */
+    for (int i = 0; i < n; i++) {
+        size_t li = strcspn(cfg.ost[i], ",|"), hi = li;
+        while (hi && cfg.ost[i][hi - 1] != ':') hi--;
+        hi = hi ? hi - 1 : li;
+        host_of[i] = -1;
+        for (int j = 0; j < i && host_of[i] < 0; j++) {
+            size_t lj = strcspn(cfg.ost[j], ",|"), hj = lj;
+            while (hj && cfg.ost[j][hj - 1] != ':') hj--;
+            hj = hj ? hj - 1 : lj;
+            if (hi == hj && !memcmp(cfg.ost[i], cfg.ost[j], hi)) host_of[i] = host_of[j];
+        }
+        if (host_of[i] < 0) host_of[i] = hosts++;
+    }
+    const char *dom = getenv("ROCEPOOL_EC_DOMAIN");
+    int domains = hosts;
+    if (hosts < 2 || (dom && !strcmp(dom, "ost"))) {
+        domains = n;  /* one host (a test), or asked for: every OST its own failure domain */
+    } else {          /* round the hosts: one OST of each in turn */
+        int pos = 0;
+        while (pos < n)
+            for (int h = 0; h < hosts && pos < n; h++)
+                for (int i = 0; i < n; i++)
+                    if (host_of[i] == h && !taken[i]) { taken[i] = 1; g_ec_order[pos++] = i; break; }
+    }
+    if (k > 63) k = 63;
+    if (k > domains - 1) k = domains - 1;
+    if (k > 0 && n % domains && domains != n) k = 0;  /* hosts with different numbers of OSTs: no rotation that keeps a group apart */
+    g_ec_k = k > 0 ? k : 0;
+    if (g_ec_k && getenv("ROCEPOOL_EC_STATS")) atexit(ec_stats_print);
+    if (e && atoi(e) > 0)
+        fprintf(stderr, "rocepool: erasure coding %d+1 over %d %s for paths with \"%s\"%s\n", g_ec_k, domains,
+                domains == n ? "OSTs" : "hosts", g_ec_match, g_ec_k ? "" : " -- OFF: needs k+1 failure domains");
+}
+static int ec_pos(const attr_t *a, uint64_t g, int i) {
+    pthread_once(&g_ec_once, ec_init);
+    return g_ec_order[(EC_SO(a) + g * (uint64_t)(EC_K(a) + 1) + (uint64_t)i) % (uint64_t)cfg.nost];
+}
+
 int ost_for_stripe(const attr_t *a, uint64_t idx) {
+    int k = EC_K(a);
+    if (k) return ec_pos(a, idx / (uint64_t)k, (int)(idx % (uint64_t)k));
     uint64_t obj = idx % a->sc;
     return (int)((a->so + obj) % (uint64_t)cfg.nost);
 }
 
 void stripe_key(char *out, size_t n, const char *path, uint64_t idx) {
     snprintf(out, n, "%s.stripe.%08llu", path, (unsigned long long)idx);
+}
+static void parity_key(char *out, size_t n, const char *path, uint64_t g) {
+    snprintf(out, n, "%s.parity.%08llu", path, (unsigned long long)g);
+}
+
+static void ec_xor(uint8_t *dst, const uint8_t *src, size_t n) {
+    size_t i = 0;
+    for (; i + 8 <= n; i += 8) {
+        uint64_t x, y;
+        memcpy(&x, dst + i, 8);
+        memcpy(&y, src + i, 8);
+        x ^= y;
+        memcpy(dst + i, &x, 8);
+    }
+    for (; i < n; i++) dst[i] ^= src[i];
+}
+
+/* a server that did not answer a read: its stripes come from their groups
+ * for a while, without asking it again each time */
+static atomic_llong g_ec_down_until[MAX_PEERS];
+static long long ec_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+static int ec_down(int ost) { return atomic_load(&g_ec_down_until[ost]) > ec_now_ms(); }
+static int ec_any_down(void) {
+    for (int i = 0; i < cfg.nost; i++) if (ec_down(i)) return 1;
+    return 0;
+}
+/* one whole stripe (or the parity of group g when idx < 0) into buf[ss],
+ * zeros where it has no bytes; 0, or the error of a server that is away */
+static int ec_fetch(const char *path, const attr_t *a, int64_t idx, uint64_t g, uint8_t *buf) {
+    char key[4200];
+    int ost;
+    if (idx < 0) { parity_key(key, sizeof(key), path, g); ost = ec_pos(a, g, EC_K(a)); }
+    else { stripe_key(key, sizeof(key), path, (uint64_t)idx); ost = ost_for_stripe(a, (uint64_t)idx); }
+    memset(buf, 0, a->ss);
+    if (ec_down(ost)) return -EHOSTDOWN;
+    rp_resp_t r;
+    uint64_t ver;
+    int rc = rp_ost_read_at(&g_osts[ost], key, 0, (uint32_t)a->ss, 0, &ver, &r);
+    if (rc == -ENOENT) return 0;
+    if (rc) { atomic_store(&g_ec_down_until[ost], ec_now_ms() + 5000); return rc; }
+    size_t got = r.vlen >= 8 ? r.vlen - 8 : 0;
+    if (got > a->ss) got = a->ss;
+    memcpy(buf, r.val + 8, got);
+    rp_resp_free(&r);
+    return 0;
+}
+
+static int ec_put_parity(const char *path, const attr_t *a, uint64_t g, const uint8_t *par) {
+    char key[4200];
+    parity_key(key, sizeof(key), path, g);
+    atomic_fetch_add(&g_ec_parity_writes, 1);
+    return rp_ost_put(&g_osts[ec_pos(a, g, EC_K(a))], key, par, a->ss, -1, NULL);
+}
+
+/* the parity of group g from its stripes as the servers have them */
+static int ec_recompute(const char *path, const attr_t *a, uint64_t g) {
+    int k = EC_K(a), rc = 0;
+    uint8_t *par = xmalloc(a->ss), *buf = xmalloc(a->ss);
+    memset(par, 0, a->ss);
+    for (int i = 0; i < k && !rc; i++) {
+        rc = ec_fetch(path, a, (int64_t)(g * (uint64_t)k + (uint64_t)i), g, buf);
+        if (!rc) ec_xor(par, buf, a->ss);
+    }
+    if (!rc) rc = ec_put_parity(path, a, g, par);
+    atomic_fetch_add(&g_ec_recomputed, 1);
+    free(par);
+    free(buf);
+    return rc;
+}
+
+/* The groups being written. In a file this process has written from empty,
+ * a group that gets whole stripes, each once, in any order (the write-behind
+ * sends them in parallel) has its parity folded as the bytes go by: no read
+ * back. Anything else -- a part of a stripe, a stripe again, bytes in device
+ * memory, a group whose parity went out already, a file that had bytes
+ * before -- marks the group, and its parity is made from the stripes at the
+ * next flush. Several processes writing one coded file each make the parity
+ * of what they touched at their flush; the last flush leaves it right. */
+static pthread_mutex_t g_ecg_lk = PTHREAD_MUTEX_INITIALIZER;
+typedef struct ecf {
+    struct ecf *next;
+    char *path;
+    int pristine;        /* empty when this process first wrote it */
+    uint64_t *closed;    /* bit per group: its parity went out */
+    uint64_t nwords;
+} ecf_t;
+static ecf_t *g_ecf[256];
+static ecf_t *ecf_get(const char *path, uint64_t size_now, int create) {  /* g_ecg_lk held */
+    ecf_t **b = &g_ecf[sha256_u64(path) % 256];
+    for (ecf_t *f = *b; f; f = f->next)
+        if (!strcmp(f->path, path)) return f;
+    if (!create) return NULL;
+    ecf_t *f = calloc(1, sizeof(*f));
+    f->path = strdup(path);
+    f->pristine = size_now == 0;
+    f->next = *b;
+    *b = f;
+    return f;
+}
+static int ecf_closed(ecf_t *f, uint64_t g, int set) {  /* g_ecg_lk held */
+    if (g / 64 >= f->nwords) {
+        if (!set) return 0;
+        uint64_t n = g / 64 + 64;
+        f->closed = realloc(f->closed, n * 8);
+        memset(f->closed + f->nwords, 0, (n - f->nwords) * 8);
+        f->nwords = n;
+    }
+    int was = (int)(f->closed[g / 64] >> (g % 64) & 1);
+    if (set) f->closed[g / 64] |= 1ull << (g % 64);
+    return was;
+}
+typedef struct ecg {
+    struct ecg *next;
+    char *path;
+    uint64_t g, mask;
+    attr_t a;
+    uint8_t *par;
+    int dirty;
+} ecg_t;
+#define ECG_BUCKETS 256
+static ecg_t *g_ecg[ECG_BUCKETS];
+static ecg_t *ecg_get(const char *path, const attr_t *a, uint64_t g, int fresh) {  /* g_ecg_lk held */
+    ecg_t **b = &g_ecg[(sha256_u64(path) + g) % ECG_BUCKETS];
+    for (ecg_t *e = *b; e; e = e->next)
+        if (e->g == g && !strcmp(e->path, path)) return e;
+    ecg_t *e = calloc(1, sizeof(*e));
+    e->path = strdup(path);
+    e->g = g;
+    e->a = *a;
+    e->dirty = !fresh;
+    e->next = *b;
+    *b = e;
+    return e;
+}
+static void ecg_drop(ecg_t *e) {  /* g_ecg_lk held */
+    ecg_t **b = &g_ecg[(sha256_u64(e->path) + e->g) % ECG_BUCKETS];
+    while (*b && *b != e) b = &(*b)->next;
+    if (*b) *b = e->next;
+    free(e->par);
+    free(e->path);
+    free(e);
+}
+
+/* [off, off+len) of the file was written (segs: its bytes; NULL: not at hand) */
+static int ec_wrote(const char *path, const attr_t *a, uint64_t off, const wseg_t *segs, int nsegs, size_t len) {
+    int k = EC_K(a), rc = 0;
+    if (!k || !len) return 0;
+    uint64_t ss = a->ss, first = off / ss, last = (off + len - 1) / ss;
+    int host = segs != NULL;
+    for (int i = 0; host && i < nsegs; i++) if (segs[i].mem) host = 0;
+    for (uint64_t idx = first; idx <= last; idx++) {
+        uint64_t g = idx / (uint64_t)k, s0 = idx * ss;
+        int whole = off <= s0 && off + len >= s0 + ss;
+        uint8_t *full = NULL;
+        pthread_mutex_lock(&g_ecg_lk);
+        ecf_t *f = ecf_get(path, a->size, 1);
+        ecg_t *e = ecg_get(path, a, g, f->pristine && !ecf_closed(f, g, 0));
+        uint64_t bit = 1ull << (idx % (uint64_t)k);
+        if (e->dirty || !whole || !host || (e->mask & bit)) {
+            e->dirty = 1;
+        } else {
+            if (!e->par) { e->par = xmalloc(ss); memset(e->par, 0, ss); }
+            uint64_t at = off;  /* the stripe's bytes, out of the segments */
+            for (int i = 0; i < nsegs; i++) {
+                uint64_t lo = at > s0 ? at : s0, hi = at + segs[i].len < s0 + ss ? at + segs[i].len : s0 + ss;
+                if (lo < hi) ec_xor(e->par + (lo - s0), segs[i].data + (lo - at), (size_t)(hi - lo));
+                at += segs[i].len;
+            }
+            e->mask |= bit;
+            if (e->mask == (k == 64 ? ~0ull : (1ull << k) - 1)) {  /* the group is whole: its parity goes out now */
+                full = e->par;
+                e->par = NULL;
+                ecf_closed(f, g, 1);
+                ecg_drop(e);
+            }
+        }
+        pthread_mutex_unlock(&g_ecg_lk);
+        if (full) {
+            int r2 = ec_put_parity(path, a, g, full);
+            if (r2 && !rc) rc = r2;
+            free(full);
+        }
+    }
+    return rc;
+}
+
+static void ecf_forget(const char *path) {  /* truncated or removed: what this process knew of it is over */
+    if (!g_ec_k) return;
+    pthread_mutex_lock(&g_ecg_lk);
+    ecf_t **b = &g_ecf[sha256_u64(path) % 256];
+    while (*b && strcmp((*b)->path, path)) b = &(*b)->next;
+    if (*b) {
+        ecf_t *f = *b;
+        *b = f->next;
+        free(f->closed);
+        free(f->path);
+        free(f);
+    }
+    pthread_mutex_unlock(&g_ecg_lk);
+}
+
+/* fsync/close: the parity of every group of the file that is still open */
+static int ec_flush(const char *path) {
+    if (!g_ec_k) return 0;
+    int rc = 0;
+    for (;;) {
+        ecg_t *e = NULL;
+        uint8_t *par = NULL;
+        uint64_t g = 0;
+        attr_t a;
+        int dirty = 0;
+        pthread_mutex_lock(&g_ecg_lk);
+        for (int b = 0; b < ECG_BUCKETS && !e; b++)
+            for (ecg_t *x = g_ecg[b]; x; x = x->next)
+                if (!strcmp(x->path, path)) { e = x; break; }
+        if (e) {
+            g = e->g;
+            a = e->a;
+            dirty = e->dirty;
+            par = e->par;
+            e->par = NULL;
+            ecf_closed(ecf_get(path, 1, 1), g, 1);  /* what comes to this group after this marks it */
+            ecg_drop(e);
+        }
+        pthread_mutex_unlock(&g_ecg_lk);
+        if (!e) break;
+        int r2 = dirty || !par ? ec_recompute(path, &a, g) : ec_put_parity(path, &a, g, par);
+        if (r2 && !rc) rc = r2;
+        free(par);
+    }
+    return rc;
+}
+
+/* [off, off+len) of an erasure-coded file, a stripe at a time, every stripe
+ * of a server that is away from the rest of its group */
+static int ec_read(const char *path, const attr_t *a, uint64_t off, size_t len, uint8_t *out) {
+    int k = EC_K(a), rc = 0;
+    uint64_t ss = a->ss, end = off + len;
+    uint8_t *buf = xmalloc(ss), *acc = xmalloc(ss);
+    for (uint64_t idx = off / ss; idx * ss < end && !rc; idx++) {
+        uint64_t s0 = idx * ss, lo = off > s0 ? off : s0, hi = end < s0 + ss ? end : s0 + ss, g = idx / (uint64_t)k;
+        rc = ec_fetch(path, a, (int64_t)idx, g, acc);
+        if (rc) {  /* the others of its group and their parity */
+            atomic_fetch_add(&g_ec_rebuilt_reads, 1);
+            rc = ec_fetch(path, a, -1, g, acc);
+            for (int i = 0; i < k && !rc; i++) {
+                uint64_t o = g * (uint64_t)k + (uint64_t)i;
+                if (o == idx) continue;
+                rc = ec_fetch(path, a, (int64_t)o, g, buf);
+                if (!rc) ec_xor(acc, buf, ss);
+            }
+        }
+        if (!rc) memcpy(out + (lo - off), acc + (lo - s0), (size_t)(hi - lo));
+    }
+    free(buf);
+    free(acc);
+    return rc;
 }
 
 static void choose_layout(const char *path, attr_t *lay) {
@@ -1289,6 +1619,11 @@ static void choose_layout(const char *path, attr_t *lay) {
     lay->sc = (uint32_t)count;
     lay->ss = cfg.stripe_size;
     lay->so = (uint32_t)(sha256_u64(path) % (uint64_t)cfg.nost);
+    pthread_once(&g_ec_once, ec_init);
+    if (g_ec_k && strstr(path, g_ec_match)) {
+        lay->sc = (uint32_t)cfg.nost;
+        lay->so |= (uint32_t)g_ec_k << 24;
+    }
 }
 
 /* ---------------------------------------------------------------- namespace */
@@ -1666,7 +2001,6 @@ void rpfs_ost_commit_stats(unsigned long long *writes, unsigned long long *barri
  * than that (ior-hard: 22 x 47 KB per stripe) are gathered once into an
  * arena buffer, which is still read in place by the OST. */
 #define WSEG_MAX 4
-typedef struct { const uint8_t *data; size_t len; roce_mem_t *mem; } wseg_t;  /* mem: device memory, else NULL */
 
 typedef struct {
     group_t *g;
@@ -2047,6 +2381,7 @@ static int fs_write_segs(const char *path, uint64_t off, const wseg_t *segs, int
          * took 7. Anything else (inline bytes appeared, a spill under way, an
          * older MDT) falls through to the spill path, which writes again. */
         rc = write_stripes(path, &a, off, segs, nsegs);
+        if (!rc) rc = ec_wrote(path, &a, off, segs, nsegs, len);
         if (rc) return rc;
         attr_t na;
         rc = mdt_spill_set_size(path, off + len, &na);
@@ -2093,6 +2428,7 @@ static int fs_write_segs(const char *path, uint64_t off, const wseg_t *segs, int
     if (!a.has_layout || !a.sc || !a.ss) return -EIO;
     uint64_t end = off + len;
     rc = write_stripes(path, &a, off, segs, nsegs);
+    if (!rc) rc = ec_wrote(path, &a, off, segs, nsegs, len);  /* before the size: who sees it grown finds the group */
     if (rc) return rc;
     if (end > a.size) {
         attr_t na;
@@ -2216,6 +2552,11 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
     for (; ran < ntask; ran++) rp_bulk_free(tasks[ran].gathered);
     free(args);
     free(tasks);
+    for (int r = 0; !rc && EC_K(&a) && r < nruns; r++) {
+        size_t len = 0;
+        for (int i = 0; i < runs[r].nsegs; i++) len += runs[r].segs[i].len;
+        rc = ec_wrote(path, &a, runs[r].off, runs[r].segs, runs[r].nsegs, len);
+    }
     if (rc) return rc;
     if (max_end > a.size) {
         attr_t na;
@@ -2258,7 +2599,7 @@ int fs_write_range(const char *path, uint64_t off, const uint8_t *data, size_t l
     return fs_write_segs(path, off, &seg, 1);
 }
 
-int fs_truncate(const char *path, uint64_t size) {
+static int fs_truncate_plain(const char *path, uint64_t size) {
     attr_t a;
     int rc = fs_getattr(path, &a);
     if (rc) return rc;
@@ -2305,6 +2646,26 @@ int fs_truncate(const char *path, uint64_t size) {
     return rc;
 }
 
+/* an erasure-coded file: the parities past the new end go with the stripes,
+ * and the group the end is in gets its parity from what is left of it */
+int fs_truncate(const char *path, uint64_t size) {
+    attr_t a;
+    int ec = fs_getattr(path, &a) == 0 && !a.is_dir && !a.inl && a.has_layout && a.ss && EC_K(&a);
+    if (ec) ec_flush(path);
+    int rc = fs_truncate_plain(path, size);
+    if (ec) ecf_forget(path);
+    if (rc || !ec || size >= a.size) return rc;
+    uint64_t gs = (uint64_t)EC_K(&a) * a.ss;
+    for (uint64_t g = (size + gs - 1) / gs; g * gs < a.size; g++) {
+        char key[4200];
+        parity_key(key, sizeof(key), path, g);
+        int r2 = rp_ost_delete(&g_osts[ec_pos(&a, g, EC_K(&a))], key);
+        if (r2 && r2 != -ENOENT && !rc) rc = r2;
+    }
+    if (size % gs && !rc) rc = ec_recompute(path, &a, size / gs);
+    return rc;
+}
+
 int fs_remove_file(const char *path) {
     /* No lookup first: the MDT's unlink answers NOT_FOUND / IS_DIR itself
      * and returns the entry (layout, size) the stripes are deleted by. The
@@ -2313,6 +2674,7 @@ int fs_remove_file(const char *path) {
     attr_t e;
     int rc = mdt_unlink(path, 0, &e);
     if (rc == 0 || rc == -ENOENT) ac_put(path, NULL);
+    ecf_forget(path);
     if (rc) return rc;
     if (e.inl && !e.frozen) return 0;  /* the bytes went away with the MDT entry */
     if ((e.size > 0 || e.frozen) && e.has_layout && e.ss) {
@@ -2324,6 +2686,11 @@ int fs_remove_file(const char *path) {
             char key[4200];
             stripe_key(key, sizeof(key), path, idx);
             rp_batch_add(&per[ost_for_stripe(&e, idx)], RP_DELETE, key, NULL, 0, NULL, 0);
+        }
+        for (uint64_t g = 0; EC_K(&e) && g * (uint64_t)EC_K(&e) < n; g++) {
+            char key[4200];
+            parity_key(key, sizeof(key), path, g);
+            rp_batch_add(&per[ec_pos(&e, g, EC_K(&e))], RP_DELETE, key, NULL, 0, NULL, 0);
         }
         rc = run_batches(per, 1);
         for (int i = 0; i < cfg.nost; i++) rp_batch_free(&per[i]);
@@ -3431,11 +3798,19 @@ static int wb_start(handle_t *h) {
     return flush_now(h);
 }
 
-int handle_flush(handle_t *h) {
+static int handle_flush_bytes(handle_t *h) {
     int rc = wb_wait(h);
     int rc2 = flush_now(h);  /* retries what a failed batch left too */
     int rc3 = atomic_load(&g_dc_count) ? fs_create_pending(h->path) : 0;  /* never written: created now */
     return rc2 ? rc2 : (h->ndirty ? rc : rc3);
+}
+/* fsync, close, a read after a write: an erasure-coded file's open groups get
+ * their parity too. Not when the buffer is only full (handle_write): a group
+ * half-way through would be closed there and made from its stripes later. */
+int handle_flush(handle_t *h) {
+    int rc = handle_flush_bytes(h);
+    int rc2 = ec_flush(h->path);
+    return rc ? rc : rc2;
 }
 
 /* ---------------------------------------------------------------- handle I/O
@@ -3463,7 +3838,7 @@ int handle_write(handle_t *h, uint64_t off, const uint8_t *data, size_t len, uin
     }
     h->dirty_bytes += len;
     if (h->dirty_bytes < DIRTY_CAP) return 0;  /* bound memory per handle: two buffers with write-behind */
-    return g_write_behind ? wb_start(h) : handle_flush(h);
+    return g_write_behind ? wb_start(h) : handle_flush_bytes(h);
 }
 
 ssize_t handle_read(handle_t *h, uint64_t off, uint8_t *out, size_t len) {
@@ -3498,7 +3873,9 @@ ssize_t handle_read(handle_t *h, uint64_t off, uint8_t *out, size_t len) {
     if (off >= a.size) return 0;
     if (off + len > a.size) len = (size_t)(a.size - off);
     if (!a.has_layout || !a.ss) return -EIO;
-    if (off != h->next_off && len < a.ss) {
+    if (EC_K(&a) && ec_any_down()) {
+        rc = ec_read(h->path, &a, off, len, out);
+    } else if (off != h->next_off && len < a.ss) {
         rc = ra_read(h, &a, off, len, out);  /* random/strided: exact bytes only (and stride readahead) */
     } else {  /* sequential: whole-stripe cache + readahead */
         if (!h->sc) h->sc = sc_new(h->path, &a);
@@ -3507,6 +3884,7 @@ ssize_t handle_read(handle_t *h, uint64_t off, uint8_t *out, size_t len) {
         pthread_mutex_unlock(&h->sc->lk);
         rc = sc_read(h->sc, &a, off, len, out);
     }
+    if (rc && rc != -ENOENT && EC_K(&a)) rc = ec_read(h->path, &a, off, len, out);  /* a server is away */
     if (rc) return rc;
     h->next_off = off + len;
     return (ssize_t)len;

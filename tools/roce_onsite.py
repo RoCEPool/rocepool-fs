@@ -944,6 +944,10 @@ for _o in (4, 8):
 CONFIGS["vdisk12max"] = ("vdisk12 with all of it: 4 OSTs per host, each over 4 domains, 64 ranks per node",
                          dict(CONFIGS["vdisk12ost4"][1], ROCE_OFI_SERVER_DOMAINS="4"),
                          CONFIGS["vdisk12ost4"][2] + ["--ranks-per-node", "64"])
+# ior-easy's files erasure-coded over the hosts (ROCEPOOL_EC_K, at most hosts - 1):
+# what one parity stripe per group costs the bandwidth, next to vdisk12max
+CONFIGS["vdisk12ec"] = ("vdisk12max with ior-easy's files erasure-coded, k+1 stripes on different hosts (ROCEPOOL_EC_K=8)",
+                        dict(CONFIGS["vdisk12max"][1], ROCEPOOL_EC_K="8", ROCEPOOL_EC_STATS="1"), CONFIGS["vdisk12max"][2])
 CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
                        **{n: "data on virtual drives in RAM: not valid under IO500's rules"
                           for n in CONFIGS if n.startswith("vdisk")}}
