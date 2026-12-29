@@ -40,6 +40,10 @@ on:
       max_hours:
         description: the instances delete themselves after this, whatever happens
         default: "5"
+      spot:
+        description: ask for spot instances first (cheaper, may be taken back mid-run); on demand when there are none
+        default: false
+        type: boolean
       probe_only:
         description: only find out what this account may do (no cost; nothing is created)
         default: false
@@ -395,7 +399,7 @@ jobs:
           fi
           python3 -u tools/aws_cluster.py run --run-id "$RUN_ID" --region "${{ inputs.region }}" \
             --mode "${{ inputs.mode }}" --type "${{ inputs.type }}" --nodes "${{ inputs.nodes }}" \
-            --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" --disk-mbps "${{ inputs.disk_mbps }}" --disk-iops "${{ inputs.disk_iops }}" ${{ inputs.quick && '--quick' || '' }} \
+            --max-hours "${{ inputs.max_hours }}" --disk-gib "${{ inputs.disk_gib }}" --disk-mbps "${{ inputs.disk_mbps }}" --disk-iops "${{ inputs.disk_iops }}" ${{ inputs.quick && '--quick' || '' }} ${{ inputs.spot && '--spot' || '' }} \
             ${CMD:+--command "$CMD"} ${LAYOUTS:+--layouts "$LAYOUTS" --layout-stonewall "$LAYOUT_SW"} "${extra[@]}" 2>&1 | tee aws_run.log || rc=$?
           # the progress lines and the outcome, as annotations (readable without the raw log)
           echo "::notice title=aws::$(grep -E '^\[aws ' aws_run.log | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
