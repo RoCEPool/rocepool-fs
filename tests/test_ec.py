@@ -79,7 +79,8 @@ class ErasureCodingTests(unittest.TestCase):
         for i in range(5):
             d = os.path.join(cls.tmp, f"s{i}")
             os.makedirs(d)
-            s = td._Servers(cls.lib, d, cls.port + 40 * i, nm=2 if i == 0 else 1, no=1)
+            s = td._Servers(cls.lib, d, cls.port + 40 * i, nm=2 if i == 0 else 1, no=1,
+                            env={"ROCEPOOL_EC_K": "3", "ROCEPOOL_EC_MATCH": "ec/"})
             s.start()
             cls.sides.append(s)
         cls.penv = dict(os.environ, ROCE_TRANSPORT_LIB=cls.lib, PYTHONPATH=ROOT, LD_PRELOAD=cls.icp,
@@ -103,6 +104,38 @@ class ErasureCodingTests(unittest.TestCase):
     def stats(err):
         line = [l for l in err.splitlines() if "rocepool: ec parity_writes=" in l][-1]
         return {k: int(v) for k, v in (x.split("=") for x in line.split()[2:])}
+
+    def test_z_a_replaced_server_is_rebuilt(self):
+        want, _ = self.run_py(WRITE, "23")
+        lost = self.sides[2]
+        lost.kill()
+        for n in os.listdir(lost.d):  # a new, empty server in its place
+            os.remove(os.path.join(lost.d, n))
+        lost.env["ROCEPOOL_OST_EC_LOST"] = "1"
+        lost.start()
+        got, err = self.run_py(READ, "a", "b", "c")  # it says what it does not have: read through the groups
+        self.assertEqual(got, want)
+        self.assertGreater(self.stats(err)["rebuilt_reads"], 0)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ec_repair.py"), "--prefix",
+                            self.penv["ROCEPOOL_PREFIX"], "--lib", self.icp, self.penv["ROCEPOOL_PREFIX"] + "/ec"],
+                           capture_output=True, text=True, env={k: v for k, v in self.penv.items() if k != "LD_PRELOAD"},
+                           timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("errors=0", r.stdout)
+        repaired = int(r.stdout.split("repaired=")[1].split()[0])
+        self.assertGreater(repaired, 0)
+        lost.kill()                       # back as an ordinary server on what was rebuilt
+        del lost.env["ROCEPOOL_OST_EC_LOST"]
+        lost.start()
+        for victim in (0, 4):             # now another one may go: the rebuilt stripes carry their groups
+            if victim == 0:
+                continue                  # side 0 has the MDTs
+            self.sides[victim].kill()
+            try:
+                got, _ = self.run_py(READ, "a", "b", "c")
+                self.assertEqual(got, want, f"after the rebuild, OST {victim} away")
+            finally:
+                self.sides[victim].start()
 
     def test_sequential_writes_fold_the_parity(self):
         code = WRITE.split('b = bytearray')[0] + 'print("SUM a", hashlib.sha256(a).hexdigest())\n'

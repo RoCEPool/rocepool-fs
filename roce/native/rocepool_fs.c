@@ -1289,11 +1289,12 @@ static int g_ec_k;                 /* 0: off */
 static char g_ec_match[256];
 static int g_ec_order[MAX_PEERS];  /* position -> OST: consecutive positions are different hosts */
 static pthread_once_t g_ec_once = PTHREAD_ONCE_INIT;
-static atomic_ullong g_ec_parity_writes, g_ec_recomputed, g_ec_rebuilt_reads;
+static atomic_ullong g_ec_parity_writes, g_ec_recomputed, g_ec_rebuilt_reads, g_ec_repaired;
+static int g_ec_repair;  /* ROCEPOOL_EC_REPAIR=1: what a read had to rebuild is written back to its server */
 static void ec_stats_print(void) {  /* ROCEPOOL_EC_STATS=1: at exit */
-    fprintf(stderr, "rocepool: ec parity_writes=%llu recomputed=%llu rebuilt_reads=%llu\n",
+    fprintf(stderr, "rocepool: ec parity_writes=%llu recomputed=%llu rebuilt_reads=%llu repaired=%llu\n",
             (unsigned long long)atomic_load(&g_ec_parity_writes), (unsigned long long)atomic_load(&g_ec_recomputed),
-            (unsigned long long)atomic_load(&g_ec_rebuilt_reads));
+            (unsigned long long)atomic_load(&g_ec_rebuilt_reads), (unsigned long long)atomic_load(&g_ec_repaired));
 }
 static void ec_init(void) {
     const char *e = getenv("ROCEPOOL_EC_K");
@@ -1330,6 +1331,8 @@ static void ec_init(void) {
     if (k > domains - 1) k = domains - 1;
     if (k > 0 && n % domains && domains != n) k = 0;  /* hosts with different numbers of OSTs: no rotation that keeps a group apart */
     g_ec_k = k > 0 ? k : 0;
+    const char *rp = getenv("ROCEPOOL_EC_REPAIR");
+    g_ec_repair = g_ec_k && rp && atoi(rp) > 0;
     if (g_ec_k && getenv("ROCEPOOL_EC_STATS")) atexit(ec_stats_print);
     if (e && atoi(e) > 0)
         fprintf(stderr, "rocepool: erasure coding %d+1 over %d %s for paths with \"%s\"%s\n", g_ec_k, domains,
@@ -1587,7 +1590,11 @@ static int ec_flush(const char *path) {
 }
 
 /* [off, off+len) of an erasure-coded file, a stripe at a time, every stripe
- * of a server that is away from the rest of its group */
+ * of a server that is away -- or that says it may have lost it -- from the
+ * rest of its group. With ROCEPOOL_EC_REPAIR=1 what was rebuilt is written
+ * back, and a group's parity that is not there is made again: reading every
+ * file through once is the rebuild of a replaced server
+ * (tools/ec_repair.py). */
 static int ec_read(const char *path, const attr_t *a, uint64_t off, size_t len, uint8_t *out) {
     int k = EC_K(a), rc = 0;
     uint64_t ss = a->ss, end = off + len;
@@ -1604,8 +1611,21 @@ static int ec_read(const char *path, const attr_t *a, uint64_t off, size_t len, 
                 rc = ec_fetch(path, a, (int64_t)o, g, buf);
                 if (!rc) ec_xor(acc, buf, ss);
             }
+            size_t have = s0 >= a->size ? 0 : a->size - s0 < ss ? (size_t)(a->size - s0) : (size_t)ss;
+            int any = 0;
+            for (size_t i = 0; i < have && !any; i++) any = acc[i] != 0;
+            if (!rc && g_ec_repair && any) {  /* back where it belongs (a hole stays a hole) */
+                char key[4200];
+                stripe_key(key, sizeof(key), path, idx);
+                if (rp_ost_put(&g_osts[ost_for_stripe(a, idx)], key, acc, have, -1, NULL) == 0)
+                    atomic_fetch_add(&g_ec_repaired, 1);
+            }
         }
         if (!rc) memcpy(out + (lo - off), acc + (lo - s0), (size_t)(hi - lo));
+        if (!rc && g_ec_repair && ((idx + 1) % (uint64_t)k == 0 || (idx + 1) * ss >= a->size)) {
+            if (ec_fetch(path, a, -1, g, buf) != 0 && ec_recompute(path, a, g) == 0)  /* the group's parity was the lost one */
+                atomic_fetch_add(&g_ec_repaired, 1);
+        }
     }
     free(buf);
     free(acc);
@@ -3873,7 +3893,7 @@ ssize_t handle_read(handle_t *h, uint64_t off, uint8_t *out, size_t len) {
     if (off >= a.size) return 0;
     if (off + len > a.size) len = (size_t)(a.size - off);
     if (!a.has_layout || !a.ss) return -EIO;
-    if (EC_K(&a) && ec_any_down()) {
+    if (EC_K(&a) && (ec_any_down() || g_ec_repair)) {
         rc = ec_read(h->path, &a, off, len, out);
     } else if (off != h->next_off && len < a.ss) {
         rc = ra_read(h, &a, off, len, out);  /* random/strided: exact bytes only (and stride readahead) */

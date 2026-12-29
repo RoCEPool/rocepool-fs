@@ -690,6 +690,15 @@ typedef struct {
     pthread_mutex_t ev_lk;
     pthread_cond_t ev_cv;
     int ev_started;
+    /* Erasure-coded files (ROCEPOOL_EC_K on the servers too, paths with
+     * ROCEPOOL_EC_MATCH: rocepool_fs.c): their stripes are one copy, covered
+     * by their group's parity on other servers, so a pair does not ship them.
+     * A server that may be without stripes it once held -- a standby that
+     * took over, a replaced server started with ROCEPOOL_OST_EC_LOST=1 --
+     * answers UNAVAILABLE and not NOT_FOUND for one that is absent: the
+     * client then takes it from its group instead of reading a hole. */
+    char ec_match[128];
+    atomic_int ec_lost;
     atomic_ullong inline_evictions;    /* requests that had to evict themselves (past the hard limit) */
     atomic_int writeback_failed;       /* a write-back failed (tier full?): WRITE_AT writes through again */
     /* write-back on a durable OST (wb_*) */
@@ -987,9 +996,19 @@ static void *ost_evictor(void *arg);
 static void tier_readers_start(ost_store *s);
 static int ost_open_log(ost_store *s, const char *spec, int n);
 static void wb_start(ost_store *s);
+static int ost_ec_key(const ost_store *s, const char *key, size_t kl) {
+    return s->ec_match[0] && memmem(key, kl, s->ec_match, strlen(s->ec_match)) != NULL;
+}
+static const char *ost_absent(ost_store *s, const char *key, size_t kl) {
+    return atomic_load(&s->ec_lost) && ost_ec_key(s, key, kl) ? "UNAVAILABLE" : "NOT_FOUND";
+}
+
 static ost_store *ost_new(void) {
     ost_store *s = calloc(1, sizeof(*s));
     if (!s) return NULL;
+    const char *eck = getenv("ROCEPOOL_EC_K"), *ecm = getenv("ROCEPOOL_EC_MATCH"), *ecl = getenv("ROCEPOOL_OST_EC_LOST");
+    if (eck && atoi(eck) > 0) snprintf(s->ec_match, sizeof(s->ec_match), "%s", ecm && *ecm ? ecm : "/ior-easy");
+    atomic_store(&s->ec_lost, ecl && atoi(ecl) > 0);
     for (int i = 0; i < OST_STRIPES; i++) {
         pthread_mutex_init(&s->stripes[i].lock, NULL);
         s->stripes[i].nslots = 64;
@@ -2115,7 +2134,7 @@ static uint8_t *ost_read_batch(ost_store *s, const frame_t *f, uint32_t n, size_
             st_lock(s, st);
             kv_entry *e = *kv_find(st, h, key, kl);
             if (!e) {
-                code = "NOT_FOUND";
+                code = ost_absent(s, key, kl);
                 snprintf(msg, sizeof(msg), "no such object: %.*s", (int)(kl > 120 ? 120 : kl), key);
             } else {
                 size_t at = from < e->size ? (size_t)from : e->size, m = e->size - at;
@@ -2290,7 +2309,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
     case OP_GET: {
         st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
-        if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
+        if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, ost_absent(s, f->key, f->key_len), msg, out_len); }
         /* copy under the lock: a concurrent PUT may free e->data; an
          * evicted object is read from the tier straight into the reply */
         uint8_t *out = NULL;
@@ -2557,7 +2576,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
         }
         st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
-        if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
+        if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, ost_absent(s, f->key, f->key_len), msg, out_len); }
         size_t from = off < e->size ? (size_t)off : e->size;
         size_t n = e->size - from;
         if (len < n) n = (size_t)len;
@@ -2621,7 +2640,7 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
          * registration refused): the client then reads by RPC. */
         st_lock(s, st);
         kv_entry *e = *kv_find(st, h, f->key, f->key_len);
-        if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, "NOT_FOUND", msg, out_len); }
+        if (!e) { pthread_mutex_unlock(&st->lock); return frame_error(f, ost_absent(s, f->key, f->key_len), msg, out_len); }
         int rc = s->tier ? ent_resident(s, e) : (e->data ? 0 : -ENOENT);
         arena_chunk_t *c = rc ? NULL : arena_chunk_of(&s->arena, e->data);
         if (c && !c->rkey_ok) {
@@ -4505,6 +4524,8 @@ static void repl_promote(repl_t *r, const char *why) {
         r->life = rand64();
         repl_save(r);
         atomic_fetch_add(&r->promotions, 1);
+        if (r->kind == ROCEPOOL_NATIVE_OST && ((ost_store *)r->store)->ec_match[0])
+            atomic_store(&((ost_store *)r->store)->ec_lost, 1);  /* the coded stripes stayed with the one that is gone */
         fprintf(stderr, "rocepool %s repl: promoted to primary, term %llu (%s)\n", repl_who(r),
                 (unsigned long long)atomic_load(&r->term), why);
     }
@@ -4533,6 +4554,7 @@ static void repl_demote(repl_t *r, uint64_t term) {
 static void repl_mark_r(struct repl *r, const char *key, size_t kl, uint64_t lo, uint64_t hi, int all, uint64_t tc,
                         uint64_t ts, const uint8_t *rep, size_t rlen) {
     if (!r || atomic_load_explicit(&r->role, memory_order_relaxed) != ROLE_PRIMARY) return;
+    if (r->kind == ROCEPOOL_NATIVE_OST && ost_ec_key(r->store, key, kl)) return;  /* its group's parity covers it */
     if (atomic_load_explicit(&r->queued, memory_order_relaxed) >= r->max_queue) {
         /* the standby is gone for long: forget the queue, resync later */
         if (atomic_exchange(&r->in_sync, 0)) atomic_fetch_add(&r->overflows, 1);
@@ -4877,6 +4899,7 @@ static int ost_repl_scan(repl_t *r, ost_store *s, repl_emit_fn emit, void *ctx) 
             for (size_t j = at; j < to && !rc; j++)
                 for (kv_entry *e = st->slots[j]; e && !rc; e = e->next) {
                     uint8_t h[12];
+                    if (ost_ec_key(s, e->key, e->key_len)) continue;  /* not a pair's to carry */
                     wr_u32le(h, (uint32_t)e->key_len);
                     wr_u64le(h + 4, e->version);
                     rc = buf_put(&b, h, 12) || buf_put(&b, e->key, e->key_len) ? -ENOMEM : 0;
