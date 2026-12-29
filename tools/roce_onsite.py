@@ -924,8 +924,6 @@ for _n in (4, 12, 24):
         dict(CONFIGS["mdad"][1], ROCEPOOL_TEST_TIER_DISKS=f"{_n}:{VDISK}", ROCEPOOL_LOG_DIR=_VDISK_LOGS), _VDISK_ARGS)
 # vdisk12 with one thing as it was before, or more ranks: what each change is
 # worth on real hosts (the IOR phases only, measurement only)
-CONFIGS["vdisk12fd"] = ("vdisk12 waiting on the CQ's descriptor as before #142 (ROCE_OFI_CQ_WAIT=fd)",
-                        dict(CONFIGS["vdisk12"][1], ROCE_OFI_CQ_WAIT="fd"), CONFIGS["vdisk12"][2])
 CONFIGS["vdisk12l1"] = ("vdisk12 with one request at a time per client endpoint (ROCE_OFI_CLIENT_LANES=1)",
                         dict(CONFIGS["vdisk12"][1], ROCE_OFI_CLIENT_LANES="1"), CONFIGS["vdisk12"][2])
 CONFIGS["vdisk12r64"] = ("vdisk12 with 64 ranks per node", CONFIGS["vdisk12"][1],
@@ -933,19 +931,18 @@ CONFIGS["vdisk12r64"] = ("vdisk12 with 64 ranks per node", CONFIGS["vdisk12"][1]
 for _d in (4, 16):
     CONFIGS[f"vdisk12dom{_d}"] = (f"vdisk12 with each server's endpoints over {_d} fabric domains (ROCE_OFI_SERVER_DOMAINS)",
                                   dict(CONFIGS["vdisk12"][1], ROCE_OFI_SERVER_DOMAINS=str(_d)), CONFIGS["vdisk12"][2])
-# The other two ways to put idle cores on the bytes a server moves, and the
-# clients' side of it. Same 12 drives a host: fewer per OST where there are more OSTs.
+# The other way to put idle cores on the bytes a server moves: more OSTs per
+# host (the same 12 drives a host: fewer per OST). On 2 x c5n.18xlarge
+# (gh-52432811385) the four IOR phases per host, GiB/s: vdisk12 5.97 / 4.99 /
+# 8.89 / 5.89, vdisk12dom4 10.18 / 7.05 / 8.76 / 5.24, vdisk12ost4 9.60 / 6.80 /
+# 9.62 / 8.63, vdisk12max 10.44 / 8.51 / 9.78 / 8.33. A client's connections
+# over two domains (ROCE_OFI_RAILS=2) lost 2-9% and has no configuration.
 for _o in (4, 8):
     CONFIGS[f"vdisk12ost{_o}"] = (f"vdisk12 with {_o} OSTs per host (the same 12 drives a host)",
                                   dict(CONFIGS["vdisk12"][1], ROCEPOOL_TEST_TIER_DISKS=f"{24 // _o}:{VDISK}"),
                                   CONFIGS["vdisk12"][2] + ["--osts-per-node", str(_o)])
-# a client's connections over two domains per device where there is one device
-# (c5n), four where there are two (hpc6id: ROCE_OFI_RAILS counts all of them)
-for _r in (2, 4):
-    CONFIGS[f"vdisk12rails{_r}"] = (f"vdisk12 with every client's connections over {_r} fabric domains (ROCE_OFI_RAILS)",
-                                    dict(CONFIGS["vdisk12"][1], ROCE_OFI_RAILS=str(_r)), CONFIGS["vdisk12"][2])
-CONFIGS["vdisk12max"] = ("vdisk12 with all of it: 4 OSTs per host, each over 4 domains, clients over 2, 64 ranks per node",
-                         dict(CONFIGS["vdisk12ost4"][1], ROCE_OFI_SERVER_DOMAINS="4", ROCE_OFI_RAILS="2"),
+CONFIGS["vdisk12max"] = ("vdisk12 with all of it: 4 OSTs per host, each over 4 domains, 64 ranks per node",
+                         dict(CONFIGS["vdisk12ost4"][1], ROCE_OFI_SERVER_DOMAINS="4"),
                          CONFIGS["vdisk12ost4"][2] + ["--ranks-per-node", "64"])
 CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
                        **{n: "data on virtual drives in RAM: not valid under IO500's rules"
