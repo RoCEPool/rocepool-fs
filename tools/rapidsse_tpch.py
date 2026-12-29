@@ -101,7 +101,13 @@ def _lfs_pointer(path: str) -> bool:
         return True
 
 
-RAPIDSSE_GIT = "https://github.com/RoCEPool/RapidsSE"  # full copy of upstream, Git LFS included
+# --rapidsse auto: the engine as it is developed now (RoCEPool/RapidsSE-RoCE, branch main). The
+# unmodified upstream copy is --rapidsse-git https://github.com/RoCEPool/RapidsSE --rapidsse-ref master
+RAPIDSSE_GIT = "https://github.com/RoCEPool/RapidsSE-RoCE"
+RAPIDSSE_REF = "main"
+# RapidsSE-RoCE is built the way its own scale run builds it (tests/tpch_sf1_correctness/aws/run_scale.sh)
+ROCE_MAKE_VARS = ["CMAKE_ARGS=-DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=g++ -DANTLR_BUILD_CPP_TESTS=OFF",
+                  "CPPFLAGS=-std=c++17 -w -O2 -g1 -D__LINUX__", "CFLAGS=-w -O2"]
 
 
 def real_hosts_bootstrap() -> list[str]:
@@ -145,11 +151,11 @@ def ship_to_peers(peers: list[str], paths: list[str]) -> None:
         log(f"== shipping {', '.join(rel)} to {ip}: " + ship_same_path(f"root@{ip}", extra=rel))
 
 
-def clone_rapidsse(dest: str) -> str:
+def clone_rapidsse(dest: str, url: str = RAPIDSSE_GIT, ref: str = RAPIDSSE_REF) -> str:
     if not os.path.isdir(os.path.join(dest, ".git")):
-        log(f"== RapidsSE: cloning {RAPIDSSE_GIT} (master) into {dest}")
+        log(f"== RapidsSE: cloning {url} ({ref}) into {dest}")
         os.makedirs(os.path.dirname(dest), exist_ok=True)
-        sh(["git", "clone", "-q", "--depth", "5000", "--branch", "master", RAPIDSSE_GIT, dest],
+        sh(["git", "clone", "-q", "--depth", "5000", "--branch", ref, url, dest],
            env=dict(os.environ, GIT_LFS_SKIP_SMUDGE="1"))
     return dest
 
@@ -173,6 +179,17 @@ def ensure_rapidsse(src: str, jobs: int) -> str:
     if subprocess.run(["git", "-C", src, "describe", "--long", "--match=v*"], capture_output=True).returncode:
         log("== RapidsSE: fetching the version tags its build stamps in")
         subprocess.run(["git", "-C", src, "fetch", "--tags", "--depth=5000", "origin"], check=False)
+    roce = os.path.isdir(os.path.join(src, "tests", "tpch_sf1_correctness"))   # RapidsSE-RoCE: its own build line
+    if roce:
+        log(f"== RapidsSE-RoCE: make (-j{jobs}); the first build takes a while")
+        blog = os.path.join(CACHE, "rapidsse_build.log")
+        os.makedirs(CACHE, exist_ok=True)
+        with open(blog, "w") as f:
+            r = subprocess.run(["make", f"-j{jobs}", *ROCE_MAKE_VARS], cwd=os.path.join(src, "src"), stdout=f,
+                               stderr=subprocess.STDOUT)
+        if r.returncode or not os.access(exe, os.X_OK):
+            raise RuntimeError(f"RapidsSE-RoCE build failed: {blog}\n" + open(blog).read()[-3000:])
+        return exe
     antlr = os.path.join(src, "thirdparty", "antlr")
     if not (os.path.exists(os.path.join(antlr, "lib", "libantlr4-runtime.a"))
             and os.path.exists(os.path.join(antlr, "include", "antlr4-runtime.h"))):
@@ -828,6 +845,8 @@ def main() -> int:
                     help="RapidsSE source tree (a clone of github.com/RoCEPool/RapidsSE, branch master), or auto: "
                          "cloned into .bench_cache/rapidsse_src (on real hosts it must be inside this tree, at the "
                          "same path everywhere: auto does that)")
+    ap.add_argument("--rapidsse-git", default=RAPIDSSE_GIT, help=f"--rapidsse auto: the repository (default {RAPIDSSE_GIT})")
+    ap.add_argument("--rapidsse-ref", default=RAPIDSSE_REF, help=f"--rapidsse auto: its branch or tag (default {RAPIDSSE_REF})")
     ap.add_argument("--plan", default=DEFAULT_PLAN, help=f"test plan, relative to --rapidsse (default {DEFAULT_PLAN})")
     ap.add_argument("--nodes", type=int, default=2, help="simulated cluster size (the plan's cluster: 2 nodes; "
                                                          "ignored with ROCEPOOL_CLUSTER)")
@@ -867,7 +886,8 @@ def main() -> int:
         return 2
     peers = real_hosts_bootstrap()
     if args.rapidsse == "auto":
-        args.rapidsse = clone_rapidsse(os.path.join(ROOT, ".bench_cache", "rapidsse_src"))
+        args.rapidsse = clone_rapidsse(os.path.join(ROOT, ".bench_cache", "rapidsse_src"), args.rapidsse_git,
+                                       args.rapidsse_ref)
     args.rapidsse = os.path.abspath(args.rapidsse)
     args.plan_path = os.path.join(args.rapidsse, args.plan)
     args.exe = ensure_rapidsse(args.rapidsse, args.jobs)

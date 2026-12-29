@@ -111,7 +111,27 @@ def up(n: int) -> list[str]:
         subprocess.run(["unshare", f"--net={path}", "true"], check=True)
         mpath = os.path.join(MNTNS_DIR, ns)
         open(mpath, "w").close()
-        subprocess.run(["unshare", f"--mount={mpath}", "--propagation", "private", "true"], check=True)
+        if subprocess.run(["unshare", f"--mount={mpath}", "--propagation", "private", "true"],
+                          capture_output=True).returncode:
+            # Some kernels (seen: 6.18, WSL2) refuse this mount while another mount namespace
+            # is mounted in the tree. The namespace is then kept by a process of its own, and
+            # the path is a link to it: nsenter --mount=<path> works the same.
+            os.unlink(mpath)
+            import time
+            holder = subprocess.Popen(["unshare", "--mount", "--propagation", "private", "sleep", "infinity"],
+                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL, start_new_session=True)
+            own = os.readlink("/proc/self/ns/mnt")
+            for _ in range(200):
+                try:
+                    if os.readlink(f"/proc/{holder.pid}/ns/mnt") != own:
+                        break
+                except OSError:
+                    pass
+                time.sleep(0.01)
+            else:
+                raise RuntimeError(f"no mount namespace for {ns}")
+            os.symlink(f"/proc/{holder.pid}/ns/mnt", mpath)
         fd = os.open(path, os.O_RDONLY)
         try:
             peer = _ifinfo() + _attr(IFLA_IFNAME, b"eth0\0") + _attr(IFLA_NET_NS_FD, struct.pack("=I", fd))
@@ -168,7 +188,7 @@ def down(quiet: bool = False) -> None:
         ns = node_name(i)
         for base in (MNTNS_DIR, NETNS_DIR):
             path = os.path.join(base, ns)
-            if os.path.exists(path):
+            if os.path.lexists(path):       # (a link to a holder process that is gone: still removed)
                 subprocess.run(["umount", "-l", path], capture_output=True)
                 try:
                     os.unlink(path)

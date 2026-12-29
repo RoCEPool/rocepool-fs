@@ -41,6 +41,9 @@ def main() -> int:
     ap.add_argument("--paths", nargs="+", required=True)
     a = ap.parse_args()
     a.dbgen = os.path.abspath(a.dbgen)  # dbgen runs in the chunk directories
+    # a directory of this node's own: simulated nodes share the host's file system, and the node
+    # that finished first removed the chunks the other was still writing (seen at SF10)
+    a.scratch = os.path.join(a.scratch, f"from_chunk_{a.first}")
     dists = os.path.join(os.path.dirname(a.dbgen), "dists.dss")
     gen_s = write_s = 0.0
     written = 0
