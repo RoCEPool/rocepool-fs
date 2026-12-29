@@ -1,0 +1,993 @@
+{
+ "runs": [
+  {
+   "config": "vdisk12",
+   "run": 1,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCE_OFI_CLIENT_LANES": "4",
+    "ROCEPOOL_TEST_TIER_DISKS": "12:582:1150:null",
+    "ROCEPOOL_LOG_DIR": "/dev/shm"
+   },
+   "args": [
+    "--ost-tier",
+    "file:/dev/shm/rocepool_vd_{n}.tier:400",
+    "--ost-ram-cache-mib",
+    "4096",
+    "--phases",
+    "ior-easy-write,ior-hard-write,ior-easy-read,ior-hard-read"
+   ],
+   "returncode": 0,
+   "wall_s": 373,
+   "report": "onsite_config_1_vdisk12.json",
+   "nodes": 2,
+   "phases_only": [
+    "ior-easy-write",
+    "ior-hard-write",
+    "ior-easy-read",
+    "ior-hard-read"
+   ],
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules",
+   "score": 0.0,
+   "bw_gib_s": 12.565142,
+   "md_kiops": 0.0,
+   "phases": {
+    "ior-easy-write": 11.938,
+    "mdtest-easy-write": 0.0,
+    "ior-hard-write": 9.973,
+    "mdtest-hard-write": 0.0,
+    "find": 0.0,
+    "ior-easy-read": 17.783,
+    "mdtest-easy-stat": 0.0,
+    "ior-hard-read": 11.774,
+    "mdtest-hard-stat": 0.0,
+    "mdtest-easy-delete": 0.0,
+    "mdtest-hard-read": 0.0,
+    "mdtest-hard-delete": 0.0
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 10408958,
+     "mdt:2": 6400621,
+     "mdt:3": 61663,
+     "mdt:4": 10362006,
+     "mdt:6": 588,
+     "mdt:7": 68,
+     "mdt:8": 3962176,
+     "mdt:13": 13715,
+     "mdt:14": 246,
+     "mdt:15": 3961596,
+     "mdt:16": 165624,
+     "ost:1": 874496,
+     "ost:3": 742454,
+     "ost:11": 55,
+     "ost:15": 2315980,
+     "ost:40": 1356462,
+     "ost:44": 1386671,
+     "ost:46": 1536
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 20,
+     "log.inflight_max": 20,
+     "log.prefill_bytes": 19931332608,
+     "log.calibration_records_s.append": 21280,
+     "log.calibration_records_s.direct": 67801,
+     "log.calibration_records_s.direct_4": 95674,
+     "log.calibration_records_s.append_4k": 18413,
+     "log.calibration_records_s.direct_4k": 50224,
+     "log.records": 24786304,
+     "log.commits": 819558,
+     "log.bytes": 20032892888,
+     "log.sync_ns": 1244694922046,
+     "log.append_failures": 0,
+     "log.replies_held": 92888,
+     "mdt_async.early_replies": 20723929,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 31643912,
+     "transport.queue_ns": 27882049494310,
+     "transport.busy_ns": 2502539457588,
+     "transport.reply_wait_ns": 337508556908,
+     "transport.async_replies": 30001227,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 25570696912222,
+     "transport.admit_ns": 5769067344,
+     "transport.send_ns": 811272095802,
+     "transport.repost_ns": 485669046352,
+     "transport.ep_reqs_min": 3086774,
+     "transport.ep_reqs_max": 4071003,
+     "transport.pull_local_n": 660693,
+     "transport.pull_local_ns": 4504516792959,
+     "transport.pull_local_bytes": 651723826632,
+     "transport.pull_remote_n": 660634,
+     "transport.pull_remote_ns": 4686848252055,
+     "transport.pull_remote_bytes": 651719461388,
+     "transport.deferred_replies": 3965027,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 1456017,
+     "transport.progress_thread": 0,
+     "transport.progress_ns": 0,
+     "transport.progress_completions": 0,
+     "transport.offloaded": 874496,
+     "transport.offload_queue_ns": 8926251531,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 117016,
+     "async_tier_reads": 10066789,
+     "async_tier_rereads": 0,
+     "async_writes": 1333974,
+     "commit_barriers": 1536
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7921,
+     7921
+    ],
+    "huge_free_before": [
+     7921,
+     7921
+    ],
+    "huge_free_after": [
+     5869,
+     5977
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "vdisk12dom4",
+   "run": 2,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCE_OFI_CLIENT_LANES": "4",
+    "ROCEPOOL_TEST_TIER_DISKS": "12:582:1150:null",
+    "ROCEPOOL_LOG_DIR": "/dev/shm",
+    "ROCE_OFI_SERVER_DOMAINS": "4"
+   },
+   "args": [
+    "--ost-tier",
+    "file:/dev/shm/rocepool_vd_{n}.tier:400",
+    "--ost-ram-cache-mib",
+    "4096",
+    "--phases",
+    "ior-easy-write,ior-hard-write,ior-easy-read,ior-hard-read"
+   ],
+   "returncode": 0,
+   "wall_s": 205,
+   "report": "onsite_config_2_vdisk12dom4.json",
+   "nodes": 2,
+   "phases_only": [
+    "ior-easy-write",
+    "ior-hard-write",
+    "ior-easy-read",
+    "ior-hard-read"
+   ],
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules",
+   "score": 0.0,
+   "bw_gib_s": 15.145473,
+   "md_kiops": 0.0,
+   "phases": {
+    "ior-easy-write": 20.361,
+    "mdtest-easy-write": 0.0,
+    "ior-hard-write": 14.093,
+    "mdtest-hard-write": 0.0,
+    "find": 0.0,
+    "ior-easy-read": 17.512,
+    "mdtest-easy-stat": 0.0,
+    "ior-hard-read": 10.472,
+    "mdtest-hard-stat": 0.0,
+    "mdtest-easy-delete": 0.0,
+    "mdtest-hard-read": 0.0,
+    "mdtest-hard-delete": 0.0
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 3623,
+     "mdt:2": 131,
+     "mdt:3": 76373,
+     "mdt:4": 68,
+     "mdt:6": 12,
+     "mdt:8": 128,
+     "mdt:14": 91,
+     "ost:1": 1105920,
+     "ost:3": 1105929,
+     "ost:11": 28,
+     "ost:15": 200,
+     "ost:40": 1164736,
+     "ost:46": 512
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 20,
+     "log.inflight_max": 20,
+     "log.prefill_bytes": 469762048,
+     "log.calibration_records_s.append": 20256,
+     "log.calibration_records_s.direct": 65025,
+     "log.calibration_records_s.direct_4": 95743,
+     "log.calibration_records_s.append_4k": 18420,
+     "log.calibration_records_s.direct_4k": 51424,
+     "log.records": 3477166,
+     "log.commits": 155239,
+     "log.bytes": 581963788,
+     "log.sync_ns": 365568937624,
+     "log.append_failures": 0,
+     "log.replies_held": 77308,
+     "mdt_async.early_replies": 193,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 3458197,
+     "transport.queue_ns": 19450841883721,
+     "transport.busy_ns": 548909743950,
+     "transport.reply_wait_ns": 275672139629,
+     "transport.async_replies": 1555336,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 13556004385420,
+     "transport.admit_ns": 656631209,
+     "transport.send_ns": 27159366595,
+     "transport.repost_ns": 7706553547,
+     "transport.ep_reqs_min": 303912,
+     "transport.ep_reqs_max": 467257,
+     "transport.pull_local_n": 731740,
+     "transport.pull_local_ns": 3451784225278,
+     "transport.pull_local_bytes": 734429802024,
+     "transport.pull_remote_n": 731732,
+     "transport.pull_remote_ns": 5064371872631,
+     "transport.pull_remote_bytes": 734428960656,
+     "transport.deferred_replies": 1935697,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 1751101,
+     "transport.progress_thread": 0,
+     "transport.progress_ns": 0,
+     "transport.progress_completions": 0,
+     "transport.offloaded": 1105920,
+     "transport.offload_queue_ns": 15205819735,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 117016,
+     "async_tier_reads": 7611175,
+     "async_tier_rereads": 0,
+     "async_writes": 1473496,
+     "commit_barriers": 512
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7921,
+     7921
+    ],
+    "huge_free_before": [
+     7921,
+     7921
+    ],
+    "huge_free_after": [
+     5869,
+     5977
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "vdisk12ost4",
+   "run": 3,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCE_OFI_CLIENT_LANES": "4",
+    "ROCEPOOL_TEST_TIER_DISKS": "6:582:1150:null",
+    "ROCEPOOL_LOG_DIR": "/dev/shm"
+   },
+   "args": [
+    "--ost-tier",
+    "file:/dev/shm/rocepool_vd_{n}.tier:400",
+    "--ost-ram-cache-mib",
+    "4096",
+    "--osts-per-node",
+    "4",
+    "--phases",
+    "ior-easy-write,ior-hard-write,ior-easy-read,ior-hard-read"
+   ],
+   "returncode": 0,
+   "wall_s": 221,
+   "report": "onsite_config_3_vdisk12ost4.json",
+   "nodes": 2,
+   "phases_only": [
+    "ior-easy-write",
+    "ior-hard-write",
+    "ior-easy-read",
+    "ior-hard-read"
+   ],
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules",
+   "score": 0.0,
+   "bw_gib_s": 17.160316,
+   "md_kiops": 0.0,
+   "phases": {
+    "ior-easy-write": 19.206,
+    "mdtest-easy-write": 0.0,
+    "ior-hard-write": 13.597,
+    "mdtest-hard-write": 0.0,
+    "find": 0.0,
+    "ior-easy-read": 19.234,
+    "mdtest-easy-stat": 0.0,
+    "ior-hard-read": 17.265,
+    "mdtest-hard-stat": 0.0,
+    "mdtest-easy-delete": 0.0,
+    "mdtest-hard-read": 0.0,
+    "mdtest-hard-delete": 0.0
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 3781,
+     "mdt:2": 131,
+     "mdt:3": 74859,
+     "mdt:4": 68,
+     "mdt:6": 12,
+     "mdt:8": 128,
+     "mdt:14": 82,
+     "ost:1": 920320,
+     "ost:3": 920337,
+     "ost:15": 200,
+     "ost:40": 4033547,
+     "ost:46": 1024,
+     "ost:11": 20
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 21,
+     "log.inflight_max": 21,
+     "log.prefill_bytes": 503316480,
+     "log.calibration_records_s.append": 21332,
+     "log.calibration_records_s.direct": 74010,
+     "log.calibration_records_s.direct_4": 94567,
+     "log.calibration_records_s.append_4k": 18331,
+     "log.calibration_records_s.direct_4k": 52884,
+     "log.records": 3612997,
+     "log.commits": 230580,
+     "log.bytes": 573109008,
+     "log.sync_ns": 649186022384,
+     "log.append_failures": 0,
+     "log.replies_held": 76663,
+     "mdt_async.early_replies": 193,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 108,
+     "transport.threads": 108,
+     "transport.reqs": 5955397,
+     "transport.queue_ns": 14125909691531,
+     "transport.busy_ns": 2599688734821,
+     "transport.reply_wait_ns": 610755878085,
+     "transport.async_replies": 1846884,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 21744905848318,
+     "transport.admit_ns": 1450268895,
+     "transport.send_ns": 802795394539,
+     "transport.repost_ns": 357484158816,
+     "transport.ep_reqs_min": 577352,
+     "transport.ep_reqs_max": 745349,
+     "transport.pull_local_n": 808831,
+     "transport.pull_local_ns": 6647027196186,
+     "transport.pull_local_bytes": 788699113120,
+     "transport.pull_remote_n": 808827,
+     "transport.pull_remote_ns": 7445065788488,
+     "transport.pull_remote_bytes": 788699726792,
+     "transport.deferred_replies": 4025567,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 48,
+     "transport.pull_pipeline_max": 32,
+     "transport.big_replies": 48,
+     "transport.big_replies_async": 3700283,
+     "transport.progress_thread": 0,
+     "transport.progress_ns": 0,
+     "transport.progress_completions": 0,
+     "transport.offloaded": 920320,
+     "transport.offload_queue_ns": 11050499541,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 12,
+     "transport.huge_free_mib_at_start": 172608,
+     "async_tier_reads": 13949713,
+     "async_tier_rereads": 0,
+     "async_writes": 1765143,
+     "commit_barriers": 1024
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7921,
+     7921
+    ],
+    "huge_free_before": [
+     7921,
+     7921
+    ],
+    "huge_free_after": [
+     4897,
+     5005
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "vdisk12rails2",
+   "run": 4,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCE_OFI_CLIENT_LANES": "4",
+    "ROCEPOOL_TEST_TIER_DISKS": "12:582:1150:null",
+    "ROCEPOOL_LOG_DIR": "/dev/shm",
+    "ROCE_OFI_RAILS": "2"
+   },
+   "args": [
+    "--ost-tier",
+    "file:/dev/shm/rocepool_vd_{n}.tier:400",
+    "--ost-ram-cache-mib",
+    "4096",
+    "--phases",
+    "ior-easy-write,ior-hard-write,ior-easy-read,ior-hard-read"
+   ],
+   "returncode": 0,
+   "wall_s": 201,
+   "report": "onsite_config_4_vdisk12rails2.json",
+   "nodes": 2,
+   "phases_only": [
+    "ior-easy-write",
+    "ior-hard-write",
+    "ior-easy-read",
+    "ior-hard-read"
+   ],
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules",
+   "score": 0.0,
+   "bw_gib_s": 11.994801,
+   "md_kiops": 0.0,
+   "phases": {
+    "ior-easy-write": 11.654,
+    "mdtest-easy-write": 0.0,
+    "ior-hard-write": 9.708,
+    "mdtest-hard-write": 0.0,
+    "find": 0.0,
+    "ior-easy-read": 16.997,
+    "mdtest-easy-stat": 0.0,
+    "ior-hard-read": 10.765,
+    "mdtest-hard-stat": 0.0,
+    "mdtest-easy-delete": 0.0,
+    "mdtest-hard-read": 0.0,
+    "mdtest-hard-delete": 0.0
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 3244,
+     "mdt:2": 131,
+     "mdt:3": 43367,
+     "mdt:4": 68,
+     "mdt:6": 12,
+     "mdt:8": 128,
+     "mdt:14": 81,
+     "ost:1": 619520,
+     "ost:3": 619529,
+     "ost:11": 18,
+     "ost:15": 200,
+     "ost:40": 1164736,
+     "ost:46": 512
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 20,
+     "log.inflight_max": 20,
+     "log.prefill_bytes": 369098752,
+     "log.calibration_records_s.append": 20366,
+     "log.calibration_records_s.direct": 71595,
+     "log.calibration_records_s.direct_4": 93955,
+     "log.calibration_records_s.append_4k": 18360,
+     "log.calibration_records_s.direct_4k": 49886,
+     "log.records": 4127217,
+     "log.commits": 131151,
+     "log.bytes": 500654716,
+     "log.sync_ns": 362021932214,
+     "log.append_failures": 0,
+     "log.replies_held": 44379,
+     "mdt_async.early_replies": 193,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 72,
+     "transport.threads": 72,
+     "transport.reqs": 2452063,
+     "transport.queue_ns": 23140924215030,
+     "transport.busy_ns": 1098651735268,
+     "transport.reply_wait_ns": 312404452476,
+     "transport.async_replies": 1035602,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 13152606989205,
+     "transport.admit_ns": 483000046,
+     "transport.send_ns": 380125801044,
+     "transport.repost_ns": 221700436023,
+     "transport.ep_reqs_min": 218744,
+     "transport.ep_reqs_max": 382254,
+     "transport.pull_local_n": 488539,
+     "transport.pull_local_ns": 3535025052153,
+     "transport.pull_local_bytes": 479400179640,
+     "transport.pull_remote_n": 488535,
+     "transport.pull_remote_ns": 3641557176725,
+     "transport.pull_remote_bytes": 479399664232,
+     "transport.deferred_replies": 1421366,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 32,
+     "transport.pull_pipeline_max": 16,
+     "transport.big_replies": 32,
+     "transport.big_replies_async": 1259079,
+     "transport.progress_thread": 0,
+     "transport.progress_ns": 0,
+     "transport.progress_completions": 0,
+     "transport.offloaded": 619520,
+     "transport.offload_queue_ns": 6270392194,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 8,
+     "transport.huge_free_mib_at_start": 117016,
+     "async_tier_reads": 7127997,
+     "async_tier_rereads": 0,
+     "async_writes": 987086,
+     "commit_barriers": 512
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7921,
+     7921
+    ],
+    "huge_free_before": [
+     7921,
+     7921
+    ],
+    "huge_free_after": [
+     5761,
+     5977
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  },
+  {
+   "config": "vdisk12max",
+   "run": 5,
+   "env": {
+    "ROCEPOOL_DEFER_CREATE": "1",
+    "ROCEPOOL_OST_ASYNC": "1",
+    "ROCEPOOL_WRITE_BATCH_KIB": "1024",
+    "ROCEPOOL_READDIR_DTYPE": "unknown",
+    "ROCE_OFI_SMALL_KIB": "64",
+    "ROCE_OFI_SMALL_REPLY_KIB": "64",
+    "ROCEPOOL_MDT_ASYNC_DATA": "1",
+    "ROCEPOOL_STRIDE_RA_BATCH": "1",
+    "ROCE_OFI_HANDLER_THREADS": "32",
+    "ROCE_OFI_CLIENT_LANES": "4",
+    "ROCEPOOL_TEST_TIER_DISKS": "6:582:1150:null",
+    "ROCEPOOL_LOG_DIR": "/dev/shm",
+    "ROCE_OFI_SERVER_DOMAINS": "4",
+    "ROCE_OFI_RAILS": "2"
+   },
+   "args": [
+    "--ost-tier",
+    "file:/dev/shm/rocepool_vd_{n}.tier:400",
+    "--ost-ram-cache-mib",
+    "4096",
+    "--osts-per-node",
+    "4",
+    "--ranks-per-node",
+    "64",
+    "--phases",
+    "ior-easy-write,ior-hard-write,ior-easy-read,ior-hard-read"
+   ],
+   "returncode": 0,
+   "wall_s": 242,
+   "report": "onsite_config_5_vdisk12max.json",
+   "nodes": 2,
+   "phases_only": [
+    "ior-easy-write",
+    "ior-hard-write",
+    "ior-easy-read",
+    "ior-hard-read"
+   ],
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules",
+   "score": 0.0,
+   "bw_gib_s": 18.451421,
+   "md_kiops": 0.0,
+   "phases": {
+    "ior-easy-write": 20.885,
+    "mdtest-easy-write": 0.0,
+    "ior-hard-write": 17.026,
+    "mdtest-hard-write": 0.0,
+    "find": 0.0,
+    "ior-easy-read": 19.568,
+    "mdtest-easy-stat": 0.0,
+    "ior-hard-read": 16.658,
+    "mdtest-hard-stat": 0.0,
+    "mdtest-easy-delete": 0.0,
+    "mdtest-hard-read": 0.0,
+    "mdtest-hard-delete": 0.0
+   },
+   "defer_create": true,
+   "agent": false,
+   "evidence": {
+    "defer_create": true,
+    "agent": false,
+    "durable": true,
+    "requests_by_op": {
+     "mdt:1": 7965,
+     "mdt:2": 259,
+     "mdt:3": 85512,
+     "mdt:4": 132,
+     "mdt:6": 12,
+     "mdt:8": 256,
+     "mdt:14": 139,
+     "ost:1": 1181696,
+     "ost:3": 1181713,
+     "ost:11": 12,
+     "ost:15": 401,
+     "ost:40": 3999142,
+     "ost:46": 2048
+    },
+    "counters": {
+     "log.direct": 4,
+     "log.pipeline": 24,
+     "log.inflight_max": 24,
+     "log.prefill_bytes": 570425344,
+     "log.calibration_records_s.append": 21403,
+     "log.calibration_records_s.direct": 70994,
+     "log.calibration_records_s.direct_4": 99068,
+     "log.calibration_records_s.append_4k": 17997,
+     "log.calibration_records_s.direct_4k": 51988,
+     "log.records": 5151667,
+     "log.commits": 254541,
+     "log.bytes": 745033444,
+     "log.sync_ns": 774889378393,
+     "log.append_failures": 0,
+     "log.replies_held": 88994,
+     "mdt_async.early_replies": 385,
+     "mdt_async.replays_applied": 0,
+     "mdt_async.replays_skipped": 0,
+     "mdt_async.replays_late": 0,
+     "mdt_async.recovering": 0,
+     "transport.endpoints": 108,
+     "transport.threads": 108,
+     "transport.reqs": 6460308,
+     "transport.queue_ns": 50796401375120,
+     "transport.busy_ns": 2089758638425,
+     "transport.reply_wait_ns": 865115111553,
+     "transport.async_replies": 2091899,
+     "transport.reply_ring_full": 0,
+     "transport.thread_ns": 23723462821922,
+     "transport.admit_ns": 1965906602,
+     "transport.send_ns": 61948414711,
+     "transport.repost_ns": 23806097244,
+     "transport.ep_reqs_min": 645599,
+     "transport.ep_reqs_max": 808155,
+     "transport.pull_local_n": 912436,
+     "transport.pull_local_ns": 7804904750638,
+     "transport.pull_local_bytes": 925239522456,
+     "transport.pull_remote_n": 912467,
+     "transport.pull_remote_ns": 12619164713211,
+     "transport.pull_remote_bytes": 925241490472,
+     "transport.deferred_replies": 4316040,
+     "transport.defer_full": 0,
+     "transport.pull_pipeline": 48,
+     "transport.pull_pipeline_max": 32,
+     "transport.big_replies": 48,
+     "transport.big_replies_async": 3784938,
+     "transport.progress_thread": 0,
+     "transport.progress_ns": 0,
+     "transport.progress_completions": 0,
+     "transport.offloaded": 1181696,
+     "transport.offload_queue_ns": 45626489584,
+     "transport.pool_registrations_refused": 0,
+     "transport.huge_pages": 12,
+     "transport.huge_free_mib_at_start": 172608,
+     "async_tier_reads": 14187444,
+     "async_tier_rereads": 0,
+     "async_writes": 1993130,
+     "commit_barriers": 2048
+    }
+   },
+   "hosts": {
+    "huge_total": [
+     7921,
+     7921
+    ],
+    "huge_free_before": [
+     7921,
+     7921
+    ],
+    "huge_free_after": [
+     4789,
+     5005
+    ],
+    "exhausted": false,
+    "leftover_after": [
+     {},
+     {}
+    ]
+   }
+  }
+ ],
+ "phases_only": null,
+ "stonewall": "45",
+ "summary": {
+  "vdisk12": {
+   "runs": 1,
+   "what": "MEASUREMENT ONLY, not a valid result: mdad on 12 virtual drives per host (RAM, held to the speed of hpc6id's NVMe): the IOR phases",
+   "phases": {
+    "ior-easy-write": {
+     "median": 11.938,
+     "range": [
+      11.938,
+      11.938
+     ],
+     "per_node": 5.969
+    },
+    "ior-hard-write": {
+     "median": 9.973,
+     "range": [
+      9.973,
+      9.973
+     ],
+     "per_node": 4.987
+    },
+    "ior-easy-read": {
+     "median": 17.783,
+     "range": [
+      17.783,
+      17.783
+     ],
+     "per_node": 8.892
+    },
+    "ior-hard-read": {
+     "median": 11.774,
+     "range": [
+      11.774,
+      11.774
+     ],
+     "per_node": 5.887
+    }
+   },
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules"
+  },
+  "vdisk12dom4": {
+   "runs": 1,
+   "what": "vdisk12 with each server's endpoints over 4 fabric domains (ROCE_OFI_SERVER_DOMAINS)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 20.361,
+     "range": [
+      20.361,
+      20.361
+     ],
+     "per_node": 10.181
+    },
+    "ior-hard-write": {
+     "median": 14.093,
+     "range": [
+      14.093,
+      14.093
+     ],
+     "per_node": 7.046
+    },
+    "ior-easy-read": {
+     "median": 17.512,
+     "range": [
+      17.512,
+      17.512
+     ],
+     "per_node": 8.756
+    },
+    "ior-hard-read": {
+     "median": 10.472,
+     "range": [
+      10.472,
+      10.472
+     ],
+     "per_node": 5.236
+    }
+   },
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules"
+  },
+  "vdisk12ost4": {
+   "runs": 1,
+   "what": "vdisk12 with 4 OSTs per host (the same 12 drives a host)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 19.206,
+     "range": [
+      19.206,
+      19.206
+     ],
+     "per_node": 9.603
+    },
+    "ior-hard-write": {
+     "median": 13.597,
+     "range": [
+      13.597,
+      13.597
+     ],
+     "per_node": 6.798
+    },
+    "ior-easy-read": {
+     "median": 19.234,
+     "range": [
+      19.234,
+      19.234
+     ],
+     "per_node": 9.617
+    },
+    "ior-hard-read": {
+     "median": 17.265,
+     "range": [
+      17.265,
+      17.265
+     ],
+     "per_node": 8.633
+    }
+   },
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules"
+  },
+  "vdisk12rails2": {
+   "runs": 1,
+   "what": "vdisk12 with every client's connections over 2 fabric domains (ROCE_OFI_RAILS)",
+   "phases": {
+    "ior-easy-write": {
+     "median": 11.654,
+     "range": [
+      11.654,
+      11.654
+     ],
+     "per_node": 5.827
+    },
+    "ior-hard-write": {
+     "median": 9.708,
+     "range": [
+      9.708,
+      9.708
+     ],
+     "per_node": 4.854
+    },
+    "ior-easy-read": {
+     "median": 16.997,
+     "range": [
+      16.997,
+      16.997
+     ],
+     "per_node": 8.498
+    },
+    "ior-hard-read": {
+     "median": 10.765,
+     "range": [
+      10.765,
+      10.765
+     ],
+     "per_node": 5.383
+    }
+   },
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules"
+  },
+  "vdisk12max": {
+   "runs": 1,
+   "what": "vdisk12 with all of it: 4 OSTs per host, each over 4 domains, clients over 2, 64 ranks per node",
+   "phases": {
+    "ior-easy-write": {
+     "median": 20.885,
+     "range": [
+      20.885,
+      20.885
+     ],
+     "per_node": 10.443
+    },
+    "ior-hard-write": {
+     "median": 17.026,
+     "range": [
+      17.026,
+      17.026
+     ],
+     "per_node": 8.513
+    },
+    "ior-easy-read": {
+     "median": 19.568,
+     "range": [
+      19.568,
+      19.568
+     ],
+     "per_node": 9.784
+    },
+    "ior-hard-read": {
+     "median": 16.658,
+     "range": [
+      16.658,
+      16.658
+     ],
+     "per_node": 8.329
+    }
+   },
+   "measurement_only": "data on virtual drives in RAM: not valid under IO500's rules"
+  }
+ }
+}
