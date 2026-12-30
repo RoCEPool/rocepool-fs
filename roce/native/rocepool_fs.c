@@ -1453,6 +1453,8 @@ typedef struct ecf {
     int pristine;        /* empty when this process first wrote it */
     uint64_t *closed;    /* bit per group: its parity went out */
     uint64_t nwords;
+    int pend;            /* parities of this file on their way in the background */
+    int err;             /* the first one that failed: the next flush reports it */
 } ecf_t;
 static ecf_t *g_ecf[256];
 static ecf_t *ecf_get(const char *path, uint64_t size_now, int create) {  /* g_ecg_lk held */
@@ -1511,6 +1513,100 @@ static void ecg_drop(ecg_t *e) {  /* g_ecg_lk held */
     free(e);
 }
 
+/* The parity of a whole group goes out behind the writer's back: the writer
+ * folds it and goes on with the next group; a few threads send. The queue is
+ * short, so a writer that outruns them waits here instead of filling memory.
+ * fsync/close wait for the file's parities and report what failed.
+ * ROCEPOOL_EC_SENDERS=0: the writer sends each itself, as before. */
+/* parity buffers go round: a fresh megabyte from the allocator each group is
+ * a mapping made, faulted in page by page and unmapped again */
+static uint8_t *g_ecb[32];
+static int g_ecb_n;
+static size_t g_ecb_ss;
+static uint8_t *ecb_get(size_t ss) {  /* g_ecg_lk held; not zeroed */
+    if (g_ecb_n && g_ecb_ss == ss) return g_ecb[--g_ecb_n];
+    return xmalloc(ss);
+}
+static void ecb_put(uint8_t *b, size_t ss) {  /* g_ecg_lk held */
+    if (!b) return;
+    if (g_ecb_ss != ss) { while (g_ecb_n) free(g_ecb[--g_ecb_n]); g_ecb_ss = ss; }
+    if (g_ecb_n < 32) g_ecb[g_ecb_n++] = b; else free(b);
+}
+typedef struct ecq { struct ecq *next; char *path; attr_t a; uint64_t g; uint8_t *par; } ecq_t;
+static ecq_t *g_ecq_head, *g_ecq_tail;
+static int g_ecq_n, g_ecq_cap, g_ec_senders = -1;
+static pthread_cond_t g_ecq_more = PTHREAD_COND_INITIALIZER, g_ecq_done = PTHREAD_COND_INITIALIZER;
+static void *ecq_main(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&g_ecg_lk);
+        while (!g_ecq_head) pthread_cond_wait(&g_ecq_more, &g_ecg_lk);
+        ecq_t *q = g_ecq_head;
+        g_ecq_head = q->next;
+        if (!g_ecq_head) g_ecq_tail = NULL;
+        pthread_mutex_unlock(&g_ecg_lk);
+        int rc = ec_put_parity(q->path, &q->a, q->g, q->par);
+        pthread_mutex_lock(&g_ecg_lk);
+        g_ecq_n--;
+        ecf_t *f = ecf_get(q->path, 1, 0);
+        if (f) { f->pend--; if (rc && !f->err) f->err = rc; }
+        ecb_put(q->par, q->a.ss);
+        pthread_cond_broadcast(&g_ecq_done);
+        pthread_mutex_unlock(&g_ecg_lk);
+        free(q->path);
+        free(q);
+    }
+    return NULL;
+}
+/* takes par; 0 when it is on its way (or went out: no sender threads) */
+static int ec_send_parity(const char *path, const attr_t *a, uint64_t g, uint8_t *par) {
+    pthread_mutex_lock(&g_ecg_lk);
+    if (g_ec_senders < 0) {
+        const char *e = getenv("ROCEPOOL_EC_SENDERS");
+        int n = e ? atoi(e) : 2, made = 0;
+        if (n > 16) n = 16;
+        for (int i = 0; i < n; i++) {
+            pthread_t t;
+            pthread_attr_t at;
+            pthread_attr_init(&at);
+            pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+            if (!pthread_create(&t, &at, ecq_main, NULL)) made++;
+            pthread_attr_destroy(&at);
+        }
+        g_ec_senders = made;
+        g_ecq_cap = made * 4;
+    }
+    if (!g_ec_senders) {
+        pthread_mutex_unlock(&g_ecg_lk);
+        int rc = ec_put_parity(path, a, g, par);
+        pthread_mutex_lock(&g_ecg_lk);
+        ecb_put(par, a->ss);
+        pthread_mutex_unlock(&g_ecg_lk);
+        return rc;
+    }
+    while (g_ecq_n >= g_ecq_cap) pthread_cond_wait(&g_ecq_done, &g_ecg_lk);
+    ecq_t *q = calloc(1, sizeof(*q));
+    q->path = strdup(path);
+    q->a = *a;
+    q->g = g;
+    q->par = par;
+    if (g_ecq_tail) g_ecq_tail->next = q; else g_ecq_head = q;
+    g_ecq_tail = q;
+    g_ecq_n++;
+    ecf_get(path, 1, 1)->pend++;
+    pthread_cond_signal(&g_ecq_more);
+    pthread_mutex_unlock(&g_ecg_lk);
+    return 0;
+}
+/* g_ecg_lk held: the file's parities that are on their way have arrived; the error of one that did not */
+static int ecf_settle(const char *path) {
+    ecf_t *f;
+    while ((f = ecf_get(path, 1, 0)) && f->pend > 0) pthread_cond_wait(&g_ecq_done, &g_ecg_lk);
+    int rc = f ? f->err : 0;
+    if (f) f->err = 0;
+    return rc;
+}
+
 /* [off, off+len) of the file was written (segs: its bytes; NULL: not at hand) */
 static int ec_wrote(const char *path, const attr_t *a, uint64_t off, const wseg_t *segs, int nsegs, size_t len) {
     int k = EC_K(a), rc = 0;
@@ -1529,11 +1625,13 @@ static int ec_wrote(const char *path, const attr_t *a, uint64_t off, const wseg_
         if (e->dirty || !whole || !host || (e->mask & bit)) {
             e->dirty = 1;
         } else {
-            if (!e->par) { e->par = xmalloc(ss); memset(e->par, 0, ss); }
+            int first_in = !e->par;  /* the group's first stripe is its parity so far: copied, not folded into zeros */
+            if (first_in) e->par = ecb_get(ss);
             uint64_t at = off;  /* the stripe's bytes, out of the segments */
             for (int i = 0; i < nsegs; i++) {
                 uint64_t lo = at > s0 ? at : s0, hi = at + segs[i].len < s0 + ss ? at + segs[i].len : s0 + ss;
-                if (lo < hi) ec_xor(e->par + (lo - s0), segs[i].data + (lo - at), (size_t)(hi - lo));
+                if (lo < hi && first_in) memcpy(e->par + (lo - s0), segs[i].data + (lo - at), (size_t)(hi - lo));
+                else if (lo < hi) ec_xor(e->par + (lo - s0), segs[i].data + (lo - at), (size_t)(hi - lo));
                 at += segs[i].len;
             }
             e->mask |= bit;
@@ -1546,9 +1644,8 @@ static int ec_wrote(const char *path, const attr_t *a, uint64_t off, const wseg_
         }
         pthread_mutex_unlock(&g_ecg_lk);
         if (full) {
-            int r2 = ec_put_parity(path, a, g, full);
+            int r2 = ec_send_parity(path, a, g, full);
             if (r2 && !rc) rc = r2;
-            free(full);
         }
     }
     return rc;
@@ -1557,6 +1654,7 @@ static int ec_wrote(const char *path, const attr_t *a, uint64_t off, const wseg_
 static void ecf_forget(const char *path) {  /* truncated or removed: what this process knew of it is over */
     if (!g_ec_k) return;
     pthread_mutex_lock(&g_ecg_lk);
+    ecf_settle(path);  /* a parity still on its way would land after the delete */
     ecf_t **b = &g_ecf[sha256_u64(path) % 256];
     while (*b && strcmp((*b)->path, path)) b = &(*b)->next;
     if (*b) {
@@ -1572,7 +1670,9 @@ static void ecf_forget(const char *path) {  /* truncated or removed: what this p
 /* fsync/close: the parity of every group of the file that is still open */
 static int ec_flush(const char *path) {
     if (!g_ec_k) return 0;
-    int rc = 0;
+    pthread_mutex_lock(&g_ecg_lk);
+    int rc = ecf_settle(path);  /* before a group is made again from its stripes: an older parity of it must not land after */
+    pthread_mutex_unlock(&g_ecg_lk);
     for (;;) {
         ecg_t *e = NULL;
         uint8_t *par = NULL;
@@ -1598,7 +1698,10 @@ static int ec_flush(const char *path) {
         if (r2 && !rc) rc = r2;
         free(par);
     }
-    return rc;
+    pthread_mutex_lock(&g_ecg_lk);
+    int r3 = ecf_settle(path);
+    pthread_mutex_unlock(&g_ecg_lk);
+    return rc ? rc : r3;
 }
 
 /* [off, off+len) of an erasure-coded file, a stripe at a time, every stripe
@@ -1608,6 +1711,9 @@ static int ec_flush(const char *path) {
  * file through once is the rebuild of a replaced server
  * (tools/ec_repair.py). */
 static int ec_read(const char *path, const attr_t *a, uint64_t off, size_t len, uint8_t *out) {
+    pthread_mutex_lock(&g_ecg_lk);
+    ecf_settle(path);  /* a group is rebuilt from its parity: the ones this process still has on their way first */
+    pthread_mutex_unlock(&g_ecg_lk);
     int k = EC_K(a), rc = 0;
     uint64_t ss = a->ss, end = off + len;
     uint8_t *buf = xmalloc(ss), *acc = xmalloc(ss);
