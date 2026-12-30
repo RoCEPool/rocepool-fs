@@ -4563,17 +4563,51 @@ static void repl_clear_queue(repl_t *r) {
     }
 }
 
+/* A server that takes over holds no coded stripe it can vouch for: a pair
+ * does not carry them, so whatever it has dates from an earlier time as the
+ * primary, and the stripes were written elsewhere since. Served as they are
+ * they would be old bytes read as current; gone, they are answered
+ * UNAVAILABLE and rebuilt from their groups like the rest. */
+static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len);
+static void ost_ec_purge(ost_store *s) {
+    buf_t b = {0};
+    size_t n = 0;
+    for (int i = 0; i < OST_STRIPES; i++) {
+        kv_stripe *st = &s->stripes[i];
+        pthread_mutex_lock(&st->lock);
+        for (size_t j = 0; j < st->nslots; j++)
+            for (kv_entry *e = st->slots[j]; e; e = e->next) {
+                uint8_t h[4];
+                if (!ost_ec_key(s, e->key, e->key_len)) continue;
+                wr_u32le(h, (uint32_t)e->key_len);
+                if (buf_put(&b, h, 4) || buf_put(&b, e->key, e->key_len)) break;
+            }
+        pthread_mutex_unlock(&st->lock);
+    }
+    for (size_t o = 0; o + 4 <= b.len;) {
+        size_t kl = rd_u32le(b.p + o), ol = 0;
+        frame_t f = {.op = OP_DELETE, .key = (const char *)b.p + o + 4, .key_len = (uint32_t)kl};
+        free(ost_handle(s, &f, &ol));
+        o += 4 + kl;
+        n++;
+    }
+    free(b.p);
+    if (n) fprintf(stderr, "rocepool OST: %zu erasure-coded stripes from an earlier time as the primary dropped\n", n);
+}
+
 static void repl_promote(repl_t *r, const char *why) {
     pthread_mutex_lock(&r->st_lk);
     if (atomic_load(&r->role) == ROLE_STANDBY) {
+        if (r->kind == ROCEPOOL_NATIVE_OST && ((ost_store *)r->store)->ec_match[0]) {
+            ost_ec_set_lost(r->store);  /* the coded stripes stayed with the one that is gone */
+            ost_ec_purge(r->store);     /* and any it has are from when it was the primary before: before a client is answered */
+        }
         atomic_store(&r->term, atomic_load(&r->term) + 1);
         atomic_store(&r->role, ROLE_PRIMARY);
         atomic_store(&r->in_sync, 0);
         r->life = rand64();
         repl_save(r);
         atomic_fetch_add(&r->promotions, 1);
-        if (r->kind == ROCEPOOL_NATIVE_OST && ((ost_store *)r->store)->ec_match[0])
-            ost_ec_set_lost(r->store);  /* the coded stripes stayed with the one that is gone */
         fprintf(stderr, "rocepool %s repl: promoted to primary, term %llu (%s)\n", repl_who(r),
                 (unsigned long long)atomic_load(&r->term), why);
     }

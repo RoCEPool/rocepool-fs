@@ -5,12 +5,22 @@ server up; with one OST process killed every byte still comes back, rebuilt
 from the rest of its group -- after sequential writes (parity folded as the
 bytes go by), and after the cases that make a group's parity from its stripes
 again (a write into the middle, an append that does not end on a stripe, a
-truncate); files outside the path are not coded."""
+truncate); files outside the path are not coded.
+
+With every OST one of a pair (primary and standby, tests/test_replication.py)
+the pair carries the two-copy files and not the coded stripes: when a standby
+takes over, the coded stripes that were on its primary come from their
+groups, the other files from the standby itself. Bytes changed in place in a
+group with such a missing member put the member back first; a server that
+was the primary before and takes over again does not serve the coded stripes
+it still had from then."""
 import os
 import shutil
 import subprocess
 import sys
+import json
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -172,6 +182,140 @@ class ErasureCodingTests(unittest.TestCase):
                 self.sides[victim].start()
         got, _ = self.run_py(READ, "a", "b", "c")
         self.assertEqual(got, want)
+
+
+PLAIN = r"""
+import sys, hashlib
+print("SUM p", hashlib.sha256(open(sys.argv[1] + "/plain/p", "rb").read()).hexdigest())
+"""
+
+CHANGE = r"""
+import os, sys, hashlib
+root = sys.argv[1]
+MB = 1 << 20
+for name in ("a", "b"):
+    cur = bytearray(open(root + "/ec/" + name, "rb").read())
+    for at in range(MB // 2, len(cur) - 70000, 2 * MB + 4099):   # into every group, across the servers
+        patch = hashlib.sha256(b"%s:%d" % (name.encode(), at)).digest() * 2000
+        with open(root + "/ec/" + name, "r+b") as f:
+            f.seek(at); f.write(patch)
+        cur[at:at + len(patch)] = patch
+    assert open(root + "/ec/" + name, "rb").read() == bytes(cur), name
+    print("SUM", name, hashlib.sha256(bytes(cur)).hexdigest())
+os.truncate(root + "/ec/c", 4 * MB + 999)
+print("SUM c", hashlib.sha256(open(root + "/ec/c", "rb").read()).hexdigest())
+"""
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class ErasureCodingPairTests(unittest.TestCase):
+    """five OSTs, each a pair of processes (primary | standby); the first pair has the MDTs"""
+    port = 27300
+    N = 5
+
+    @classmethod
+    def setUpClass(cls):
+        from roce.native.build_lib import ensure_intercept_lib, ensure_softverbs_lib
+        cls.lib = ensure_softverbs_lib()
+        cls.icp = ensure_intercept_lib()
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.a, self.b = [], []
+        ec = {"ROCEPOOL_EC_K": "3", "ROCEPOOL_EC_MATCH": "ec/"}
+        for i in range(self.N):
+            pa, pb, nm = self.port + 200 * i, self.port + 200 * i + 100, 2 if i == 0 else 1
+            for side, port, peer, role in ((self.b, pb, pa, "standby"), (self.a, pa, pb, "primary")):
+                d = os.path.join(self.tmp, f"{role[0]}{i}")
+                os.makedirs(d)
+                env = {"ROCEPOOL_MDT_REPLICAS": ",".join(f"127.0.0.1:{peer + j}" for j in range(nm)),
+                       "ROCEPOOL_OST_REPLICAS": f"127.0.0.1:{peer + 50}", "ROCEPOOL_REPL_ROLE": role,
+                       "ROCEPOOL_OST_EC_FRESH": "1", **ec}
+                s = td._Servers(self.lib, d, port, nm=nm, no=1, env=env)
+                s.start()
+                del s.env["ROCEPOOL_OST_EC_FRESH"]
+                self.addCleanup(s.stop)
+                side.append(s)
+        p = self.port
+        self.penv = dict(os.environ, ROCE_TRANSPORT_LIB=self.lib, PYTHONPATH=ROOT, LD_PRELOAD=self.icp,
+                         ROCEPOOL_PREFIX=os.path.join(self.tmp, "rp"),
+                         ROCEPOOL_MDTS=",".join(f"127.0.0.1:{p + j}|127.0.0.1:{p + 100 + j}" for j in range(2)),
+                         ROCEPOOL_OSTS=",".join(f"127.0.0.1:{p + 200 * i + 50}|127.0.0.1:{p + 200 * i + 150}"
+                                                for i in range(self.N)),
+                         ROCEPOOL_ATTR_TTL="0", ROCEPOOL_FAILOVER_S="30", ROCEPOOL_EC_STATS="1", **ec)
+
+    run_py = ErasureCodingTests.run_py
+    stats = staticmethod(ErasureCodingTests.stats)
+
+    def ost(self, side, i):
+        return td._stats(self.lib, side[i].osts)
+
+    def wait(self, what, ok, timeout=60):
+        t0 = time.monotonic()
+        last = None
+        while time.monotonic() - t0 < timeout:
+            try:
+                last = ok()
+                if last is True:
+                    return
+            except Exception as e:  # a server on its way up or down
+                last = repr(e)
+            time.sleep(0.1)
+        self.fail(f"{what}: {last}")
+
+    def synced(self, i):
+        r = self.ost(self.a, i)["repl"]
+        return (r["role"] == "primary" and r["in_sync"] and r["queued"] == 0 and not r["resyncing"]
+                and r["inflight"] == 0) or json.dumps(r)
+
+    def repair(self):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ec_repair.py"), "--prefix",
+                            self.penv["ROCEPOOL_PREFIX"], "--lib", self.icp, self.penv["ROCEPOOL_PREFIX"] + "/ec"],
+                           capture_output=True, text=True, env={k: v for k, v in self.penv.items() if k != "LD_PRELOAD"},
+                           timeout=300)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("errors=0", r.stdout)
+        return int(r.stdout.split("repaired=")[1].split()[0])
+
+    def test_a_standby_that_takes_over_has_the_coded_stripes_rebuilt(self):
+        want, _ = self.run_py(WRITE, "41")
+        plain, _ = self.run_py(PLAIN)
+        for i in range(self.N):
+            self.wait(f"pair {i} in sync", lambda i=i: self.synced(i))
+        # the pair carried the two-copy file and nothing of the coded ones
+        prim = sum(self.ost(self.a, i)["objects"] for i in range(self.N))
+        stby = sum(self.ost(self.b, i)["objects"] for i in range(self.N))
+        self.assertEqual(stby, 3, "the standbys hold the 3 stripes of plain/p")
+        self.assertGreater(prim, 20)
+        v = 2
+        self.a[v].kill()
+        self.wait("the standby took over", lambda: self.ost(self.b, v)["repl"]["role"] == "primary")
+        got, err = self.run_py(READ, "a", "b", "c")      # its coded stripes: from their groups
+        self.assertEqual(got, want)
+        self.assertGreater(self.stats(err)["rebuilt_reads"], 0)
+        self.assertEqual(self.run_py(PLAIN)[0], plain)   # the two-copy file: from the standby itself
+        # bytes changed in place while the member is missing: put back first, so nothing is lost with it
+        want2, err = self.run_py(CHANGE)
+        self.assertGreater(self.stats(err)["repaired"], 0)
+        got, _ = self.run_py(READ, "a", "b", "c")
+        self.assertEqual(got, want2)
+        # the old primary back (a standby now, with the coded stripes it had: old ones), the new one gone
+        self.a[v].start()
+        self.wait("the old primary is the standby", lambda: self.ost(self.a, v)["repl"]["role"] == "standby")
+        self.wait("in sync again", lambda: (lambda r: r["role"] == "primary" and bool(r["in_sync"]) and r["queued"] == 0
+                                            and not r["resyncing"])(self.ost(self.b, v)["repl"]))
+        self.b[v].kill()
+        self.wait("the old primary took over again", lambda: self.ost(self.a, v)["repl"]["role"] == "primary")
+        got, _ = self.run_py(READ, "a", "b", "c")        # not the bytes it had from before
+        self.assertEqual(got, want2)
+        self.assertEqual(self.run_py(PLAIN)[0], plain)
+        self.assertGreater(self.repair(), 0)
+        other = 4                                        # rebuilt: now another pair's primary may go
+        self.a[other].kill()
+        self.wait("the other standby took over", lambda: self.ost(self.b, other)["repl"]["role"] == "primary")
+        got, _ = self.run_py(READ, "a", "b", "c")
+        self.assertEqual(got, want2)
 
 
 if __name__ == "__main__":

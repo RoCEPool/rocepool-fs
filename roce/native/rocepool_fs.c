@@ -1488,6 +1488,7 @@ typedef struct ecg {
     attr_t a;
     uint8_t *par;
     int dirty;
+    int healed;  /* its members were looked at before this process changed it in place */
 } ecg_t;
 #define ECG_BUCKETS 256
 static ecg_t *g_ecg[ECG_BUCKETS];
@@ -1704,6 +1705,71 @@ static int ec_flush(const char *path) {
     return rc ? rc : r3;
 }
 
+/* stripe idx from the others of its group and their parity, into acc[ss] */
+static int ec_rebuild(const char *path, const attr_t *a, uint64_t idx, uint8_t *acc, uint8_t *buf) {
+    int k = EC_K(a);
+    uint64_t g = idx / (uint64_t)k;
+    int rc = ec_fetch(path, a, -1, g, acc);
+    for (int i = 0; i < k && !rc; i++) {
+        uint64_t o = g * (uint64_t)k + (uint64_t)i;
+        if (o == idx) continue;
+        rc = ec_fetch(path, a, (int64_t)o, g, buf);
+        if (!rc) ec_xor(acc, buf, a->ss);
+    }
+    return rc;
+}
+
+/* Before bytes of a coded file are changed in place: a group with a member
+ * its server does not have (a replacement not rebuilt yet, a standby that
+ * took over) can give that member back only while its parity matches the
+ * other members -- and the write is about to change one of them. So the
+ * member is rebuilt and put back on its server first. Where that cannot be
+ * done (the server is away, or two are), the write is refused: gone through,
+ * it would have cost the bytes of the missing member for good. Groups this
+ * process writes for the first time in a file it made are not looked at. */
+static int ec_heal_before(const char *path, const attr_t *a, uint64_t off, size_t len) {
+    int k = EC_K(a), rc = 0;
+    if (!k || !len || !a->size) return 0;
+    uint64_t ss = a->ss, gs = ss * (uint64_t)k;
+    uint8_t *acc = NULL, *buf = NULL;
+    for (uint64_t g = off / gs; g * gs < off + len && g * gs < a->size && !rc; g++) {
+        pthread_mutex_lock(&g_ecg_lk);
+        ecf_t *f = ecf_get(path, a->size, 1);
+        int skip = f->pristine && !ecf_closed(f, g, 0);
+        if (!skip) {
+            ecg_t *e = ecg_get(path, a, g, 0);
+            e->dirty = 1;
+            skip = e->healed;
+            e->healed = 1;
+        }
+        pthread_mutex_unlock(&g_ecg_lk);
+        if (skip) continue;
+        for (int i = 0; i < k && !rc; i++) {
+            uint64_t idx = g * (uint64_t)k + (uint64_t)i;
+            if (idx * ss >= a->size) break;
+            char key[4200];
+            stripe_key(key, sizeof(key), path, idx);
+            int ost = ost_for_stripe(a, idx);
+            rp_resp_t r;
+            uint64_t ver;
+            int r1 = rp_ost_read_at(&g_osts[ost], key, 0, 1, 0, &ver, &r);
+            if (!r1) { rp_resp_free(&r); continue; }
+            if (r1 == -ENOENT) continue;  /* a hole, on a server that has all it should */
+            if (!acc) { acc = xmalloc(ss); buf = xmalloc(ss); }
+            rc = ec_rebuild(path, a, idx, acc, buf);
+            size_t have = a->size - idx * ss < ss ? (size_t)(a->size - idx * ss) : (size_t)ss;
+            int any = 0;
+            for (size_t j = 0; j < have && !any; j++) any = acc[j] != 0;
+            if (!rc && any) rc = rp_ost_put(&g_osts[ost], key, acc, have, -1, NULL);
+            if (!rc) atomic_fetch_add(&g_ec_repaired, 1);
+            if (rc) rc = -EIO;
+        }
+    }
+    free(acc);
+    free(buf);
+    return rc;
+}
+
 /* [off, off+len) of an erasure-coded file, a stripe at a time, every stripe
  * of a server that is away -- or that says it may have lost it -- from the
  * rest of its group. With ROCEPOOL_EC_REPAIR=1 what was rebuilt is written
@@ -1722,13 +1788,7 @@ static int ec_read(const char *path, const attr_t *a, uint64_t off, size_t len, 
         rc = ec_fetch(path, a, (int64_t)idx, g, acc);
         if (rc) {  /* the others of its group and their parity */
             atomic_fetch_add(&g_ec_rebuilt_reads, 1);
-            rc = ec_fetch(path, a, -1, g, acc);
-            for (int i = 0; i < k && !rc; i++) {
-                uint64_t o = g * (uint64_t)k + (uint64_t)i;
-                if (o == idx) continue;
-                rc = ec_fetch(path, a, (int64_t)o, g, buf);
-                if (!rc) ec_xor(acc, buf, ss);
-            }
+            rc = ec_rebuild(path, a, idx, acc, buf);
             size_t have = s0 >= a->size ? 0 : a->size - s0 < ss ? (size_t)(a->size - s0) : (size_t)ss;
             int any = 0;
             for (size_t i = 0; i < have && !any; i++) any = acc[i] != 0;
@@ -2518,7 +2578,8 @@ static int fs_write_segs(const char *path, uint64_t off, const wseg_t *segs, int
          * op makes it striped at its size -- 2 round trips where the spill
          * took 7. Anything else (inline bytes appeared, a spill under way, an
          * older MDT) falls through to the spill path, which writes again. */
-        rc = write_stripes(path, &a, off, segs, nsegs);
+        rc = ec_heal_before(path, &a, off, len);
+        if (!rc) rc = write_stripes(path, &a, off, segs, nsegs);
         if (!rc) rc = ec_wrote(path, &a, off, segs, nsegs, len);
         if (rc) return rc;
         attr_t na;
@@ -2565,7 +2626,8 @@ static int fs_write_segs(const char *path, uint64_t off, const wseg_t *segs, int
     }
     if (!a.has_layout || !a.sc || !a.ss) return -EIO;
     uint64_t end = off + len;
-    rc = write_stripes(path, &a, off, segs, nsegs);
+    rc = ec_heal_before(path, &a, off, len);
+    if (!rc) rc = write_stripes(path, &a, off, segs, nsegs);
     if (!rc) rc = ec_wrote(path, &a, off, segs, nsegs, len);  /* before the size: who sees it grown finds the group */
     if (rc) return rc;
     if (end > a.size) {
@@ -2631,6 +2693,11 @@ static int fs_write_runs(const char *path, const wrun_t *runs, int nruns) {
         uint64_t end = runs[r].off + len;
         ntask += (size_t)((end - 1) / a.ss - runs[r].off / a.ss + 1);
         if (end > max_end) max_end = end;
+    }
+    for (int r = 0; EC_K(&a) && r < nruns; r++) {
+        size_t len = 0;
+        for (int i = 0; i < runs[r].nsegs; i++) len += runs[r].segs[i].len;
+        if ((rc = ec_heal_before(path, &a, runs[r].off, len)) != 0) return rc;
     }
     stripe_io_t *tasks = calloc(ntask ? ntask : 1, sizeof(*tasks));
     if (!tasks) return -ENOMEM;
@@ -2790,6 +2857,10 @@ int fs_truncate(const char *path, uint64_t size) {
     attr_t a;
     int ec = fs_getattr(path, &a) == 0 && !a.is_dir && !a.inl && a.has_layout && a.ss && EC_K(&a);
     if (ec) ec_flush(path);
+    if (ec && size < a.size && size % ((uint64_t)EC_K(&a) * a.ss)) {  /* the group the end moves into is made again from its members */
+        int rh = ec_heal_before(path, &a, size, 1);
+        if (rh) return rh;
+    }
     int rc = fs_truncate_plain(path, size);
     if (ec) ecf_forget(path);
     if (rc || !ec || size >= a.size) return rc;
