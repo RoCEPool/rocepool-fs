@@ -1814,6 +1814,51 @@ def main() -> int:
                             capture_output=True, timeout=60)
         # every server's output goes to its own file (a pipe nobody drains
         # would block a chatty server, and the file is what a crash leaves)
+        # ROCEPOOL_PAIRS=1: every server one of a pair (docs/CHECKPOINT_AND_REPLICATION.md).
+        # Its standby runs on the next storage host (the same host when there is one),
+        # with a log and a tier of its own; the clients know both. What it costs is in
+        # the phases' rates and in repl_drain_s: how long after the last phase until
+        # every standby has all its primary has (the copy is made behind the replies).
+        standbys, sb_procs = [], []
+        if os.environ.get("ROCEPOOL_PAIRS", "0") not in ("", "0"):
+            order = [nd.index for nd in snodes]
+            for s in servers:
+                ip, port = s["addr"].rsplit(":", 1)
+                node = order[(order.index(s["node"]) + 1) % len(order)]
+                b = {"kind": s["kind"], "node": node, "addr": f"{cluster.nodes[node].ip}:{int(port) + 1000}", "of": s["addr"]}
+                var, logvar = ("ROCEPOOL_MDT_REPLICAS", "ROCEPOOL_MDT_LOG") if s["kind"] == "mdt" else \
+                              ("ROCEPOOL_OST_REPLICAS", "ROCEPOOL_OST_LOG")
+                be = dict(s.get("env", {}))
+                if logvar not in be:
+                    raise RuntimeError(f"ROCEPOOL_PAIRS: {s['kind']} {s['addr']} has no log (a pair needs the servers' logs)")
+                be[logvar] += ".standby"
+                cluster.run(node, ["rm", "-f", be[logvar], be[logvar] + ".repl"], env, net=False, timeout=60)
+                if "ROCEPOOL_OST_TIER" in be:
+                    m = re.match(r"file:(.*):(\d+)$", be["ROCEPOOL_OST_TIER"])
+                    if not m:
+                        raise RuntimeError(f"ROCEPOOL_PAIRS: a standby for the tier {be['ROCEPOOL_OST_TIER']} is not set up here")
+                    be["ROCEPOOL_OST_TIER"] = f"file:{m.group(1)}.standby:{m.group(2)}"
+                    if cluster.real:
+                        remove_tier_files(cluster, node, be["ROCEPOOL_OST_TIER"], env)
+                be.update({var: s["addr"], "ROCEPOOL_REPL_ROLE": "standby"})
+                s.setdefault("env", {}).update({var: b["addr"], "ROCEPOOL_REPL_ROLE": "primary"})
+                b["env"] = be
+                standbys.append(b)
+            report["pairs"] = {"standbys": len(standbys)}
+            print(f"== pairs: {len(standbys)} standbys, each on the storage host after its primary's", flush=True)
+        for b in standbys:   # before the primaries: a primary finds its standby there
+            b["log"] = os.path.join(work, f"{b['kind']}{b['node']}_{b['addr'].rsplit(':', 1)[1]}_standby.log")
+            benv = dict(env, **b["env"])
+            own = [k for k in b["env"] if not k.startswith("ROCEPOOL")]
+            if own:
+                force = [x for x in benv.get("ROCEPOOL_FORCE_ENV", "").split(",") if x]
+                benv["ROCEPOOL_FORCE_ENV"] = ",".join(dict.fromkeys(force + own))
+            sb_procs.append(cluster.popen(b["node"], [py, "-u", helper, f"{b['kind']}-native", b["addr"]], benv,
+                                          stdin=subprocess.PIPE, stdout=open(b["log"], "w"), stderr=subprocess.STDOUT))
+        for b, pr in zip(standbys, sb_procs):
+            line = _file_line_until(b["log"], pr, "READY", 120)
+            if not line.startswith("READY"):
+                raise RuntimeError(f"standby {b['kind']} ({b['addr']}) did not start within 120 s: {line[-2000:]}")
         procs = []
         for s in servers:
             # one file per server: two servers sharing one (several per node)
@@ -1837,8 +1882,10 @@ def main() -> int:
             line = _file_line_until(s["log"], p, "READY", 120)
             if not line.startswith("READY"):
                 raise RuntimeError(f"{s['kind']} on node {s['node']} ({s['addr']}) did not start within 120 s: {line[-2000:]}")
-        mdts = ",".join(s["addr"] for s in servers if s["kind"] == "mdt")
-        osts = ",".join(s["addr"] for s in servers if s["kind"] == "ost")
+        sb_of = {b["of"]: b["addr"] for b in standbys}
+        both = lambda s: s["addr"] + ("|" + sb_of[s["addr"]] if s["addr"] in sb_of else "")  # noqa: E731
+        mdts = ",".join(both(s) for s in servers if s["kind"] == "mdt")
+        osts = ",".join(both(s) for s in servers if s["kind"] == "ost")
         print(f"== servers up: {len(servers)} ({mdts.count(',') + 1} MDT, {osts.count(',') + 1} OST)", flush=True)
         def mount_all(uring: bool, tag: str, direct: bool = True) -> None:
             for node in cnodes:
@@ -2235,6 +2282,26 @@ def main() -> int:
             time.sleep(0.2)
         points = timeline.finish()
         snaps.append(("end", snap.take()))
+        if standbys:
+            # the copies are made behind the replies: until when is everything on both?
+            t0, left, last = time.monotonic(), None, {}
+            while time.monotonic() - t0 < 900:
+                last = snap.take().get("servers", {})
+                rs = [(v or {}).get("repl") or {} for v in last.values()]
+                left = sum(1 for r in rs if not (r.get("in_sync") and not r.get("queued") and not r.get("resyncing")
+                                                 and not r.get("inflight")))
+                if not left:
+                    break
+                time.sleep(0.5)
+            rs = [(v or {}).get("repl") or {} for v in last.values()]
+            report["pairs"].update(repl_drain_s=round(time.monotonic() - t0, 1), not_in_sync_at_end=left,
+                                   overflows=sum(int(r.get("overflows") or 0) for r in rs),
+                                   resyncs=sum(int(r.get("resyncs") or 0) for r in rs),
+                                   shipped_gib=round(sum(int(r.get("bytes") or 0) for r in rs) / 2**30, 2))
+            print(f"== pairs: every standby had everything {report['pairs']['repl_drain_s']} s after the last phase "
+                  f"({report['pairs']['shipped_gib']} GiB shipped, {report['pairs']['overflows']} queue overflows, "
+                  f"{report['pairs']['resyncs']} resyncs)" if not left else
+                  f"== pairs: {left} servers still not in sync with their standby after 900 s", flush=True)
         # a server still running but no longer answering (the first EFA run:
         # an MDT missing from the final snapshot, its clients told "EOF")
         try:
