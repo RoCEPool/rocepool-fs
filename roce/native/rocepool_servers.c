@@ -693,11 +693,16 @@ typedef struct {
     /* Erasure-coded files (ROCEPOOL_EC_K on the servers too, paths with
      * ROCEPOOL_EC_MATCH: rocepool_fs.c): their stripes are one copy, covered
      * by their group's parity on other servers, so a pair does not ship them.
-     * A server that may be without stripes it once held -- a standby that
-     * took over, a replaced server started with ROCEPOOL_OST_EC_LOST=1 --
-     * answers UNAVAILABLE and not NOT_FOUND for one that is absent: the
-     * client then takes it from its group instead of reading a hole. */
+     * A server that may be without stripes it once held answers UNAVAILABLE
+     * and not NOT_FOUND for one that is absent: the client then takes it
+     * from its group instead of reading a hole. Nobody has to remember to
+     * say so (ost_ec_membership): a server is a member once it was started
+     * as part of a new cluster (ROCEPOOL_OST_EC_FRESH=1, which the launchers
+     * set when they create one) or was rebuilt (tools/ec_repair.py ends by
+     * telling it), and that is kept beside its log; one that starts empty
+     * without it -- a replacement -- and a standby that took over are not. */
     char ec_match[128];
+    char ec_state[1100];
     atomic_int ec_lost;
     atomic_ullong inline_evictions;    /* requests that had to evict themselves (past the hard limit) */
     atomic_int writeback_failed;       /* a write-back failed (tier full?): WRITE_AT writes through again */
@@ -1001,6 +1006,47 @@ static int ost_ec_key(const ost_store *s, const char *key, size_t kl) {
 }
 static const char *ost_absent(ost_store *s, const char *key, size_t kl) {
     return atomic_load(&s->ec_lost) && ost_ec_key(s, key, kl) ? "UNAVAILABLE" : "NOT_FOUND";
+}
+
+#define EC_REBUILT_KEY ".rocepool-ec-rebuilt"
+static void ost_ec_member(ost_store *s, const char *why) {
+    if (!s->ec_match[0]) return;
+    if (s->ec_state[0]) {
+        char lost[1200];
+        snprintf(lost, sizeof(lost), "%s.lost", s->ec_state);
+        int fd = open(s->ec_state, O_WRONLY | O_CREAT, 0644);
+        if (fd >= 0) { fsync(fd); close(fd); }
+        unlink(lost);
+    }
+    if (atomic_exchange(&s->ec_lost, 0))
+        fprintf(stderr, "rocepool OST: holds its erasure-coded stripes again (%s)\n", why);
+}
+/* at start, the log recovered: is this server one that has what it should? */
+/* not whole, and that outlives a restart: objects written to it since must
+ * not make it look like a server that only predates the mark */
+static void ost_ec_set_lost(ost_store *s) {
+    atomic_store(&s->ec_lost, 1);
+    if (s->ec_state[0]) {
+        char lost[1200];
+        snprintf(lost, sizeof(lost), "%s.lost", s->ec_state);
+        int fd = open(lost, O_WRONLY | O_CREAT, 0644);
+        if (fd >= 0) { fsync(fd); close(fd); }
+    }
+}
+static void ost_ec_membership(ost_store *s, const char *log_base) {
+    if (!s->ec_match[0]) return;
+    const char *fresh = getenv("ROCEPOOL_OST_EC_FRESH");
+    if (log_base && log_base[0]) snprintf(s->ec_state, sizeof(s->ec_state), "%s.ec_member", log_base);
+    if (fresh && atoi(fresh) > 0) { ost_ec_member(s, "a new cluster"); return; }
+    char lost[1200];
+    snprintf(lost, sizeof(lost), "%s.lost", s->ec_state);
+    int was_lost = s->ec_state[0] && access(lost, F_OK) == 0;
+    if (!was_lost && s->ec_state[0] && access(s->ec_state, F_OK) == 0) return;
+    if (!was_lost && atomic_load(&s->objects) > 0) { ost_ec_member(s, "it has its objects"); return; }  /* from before there was a mark */
+    ost_ec_set_lost(s);
+    fprintf(stderr, "rocepool OST: without its erasure-coded stripes (started empty in a cluster that has them, or not rebuilt yet). Coded "
+                    "stripes it does not have are answered UNAVAILABLE (readers rebuild them from their groups) until "
+                    "tools/ec_repair.py has run.\n");
 }
 
 static ost_store *ost_new(void) {
@@ -2229,6 +2275,8 @@ static uint8_t *ost_handle(ost_store *s, const frame_t *f, size_t *out_len) {
     switch (f->op) {
     case OP_PUT: {
         if (f->val_len < 9) return frame_error(f, "STORAGE_ERROR", "short PUT value", out_len);
+        if (f->key_len == sizeof(EC_REBUILT_KEY) - 1 && !memcmp(f->key, EC_REBUILT_KEY, f->key_len))
+            ost_ec_member(s, "rebuilt");  /* tools/ec_repair.py, after a pass without an error */
         /* marker 1: CAS on the version (0 = absent); 2: CAS on a VTOKEN */
         int has_expected = f->val[0] == 1 || f->val[0] == 2, by_token = f->val[0] == 2;
         uint64_t expected = rd_u64be(f->val + 1);
@@ -4525,7 +4573,7 @@ static void repl_promote(repl_t *r, const char *why) {
         repl_save(r);
         atomic_fetch_add(&r->promotions, 1);
         if (r->kind == ROCEPOOL_NATIVE_OST && ((ost_store *)r->store)->ec_match[0])
-            atomic_store(&((ost_store *)r->store)->ec_lost, 1);  /* the coded stripes stayed with the one that is gone */
+            ost_ec_set_lost(r->store);  /* the coded stripes stayed with the one that is gone */
         fprintf(stderr, "rocepool %s repl: promoted to primary, term %llu (%s)\n", repl_who(r),
                 (unsigned long long)atomic_load(&r->term), why);
     }
@@ -6212,6 +6260,7 @@ rocepool_native_t *rocepool_native_start(int kind, const char *bind_address, siz
         struct repl *r = repl_start(kind, n->ost ? (void *)n->ost : (void *)n->mdt, (n->ost ? n->ost->wal : n->mdt->wal) ? lm->base : NULL, idx);
         if (n->ost) n->ost->repl = r; else n->mdt->repl = r;
     }
+    if (n->ost) ost_ec_membership(n->ost, n->ost->wal ? n->ost->lm.base : NULL);
     if (n->ost && n->ost->tier) {
         const char *p2p = getenv("ROCEPOOL_P2PMEM");
         if (p2p && *p2p) {

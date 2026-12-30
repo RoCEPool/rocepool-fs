@@ -1642,6 +1642,10 @@ def main() -> int:
                 s["tier"] = s["env"]["ROCEPOOL_OST_TIER"]
                 if cluster.real:
                     remove_tier_files(cluster, s["node"], s["tier"], env)
+            if int(os.environ.get("ROCEPOOL_EC_K") or 0) > 0:
+                # this run creates the cluster: its OSTs start as whole members. An OST that
+                # starts empty without this takes itself for a replacement (rocepool_servers.c)
+                s.setdefault("env", {})["ROCEPOOL_OST_EC_FRESH"] = "1"
         # the data budget from what the OSTs can hold: striping spreads the
         # data evenly, so the smallest OST bounds it (tier: its size + RAM
         # cache; RAM only: its share of 40% of its host's RAM). A budget

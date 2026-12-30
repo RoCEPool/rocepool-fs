@@ -80,8 +80,9 @@ class ErasureCodingTests(unittest.TestCase):
             d = os.path.join(cls.tmp, f"s{i}")
             os.makedirs(d)
             s = td._Servers(cls.lib, d, cls.port + 40 * i, nm=2 if i == 0 else 1, no=1,
-                            env={"ROCEPOOL_EC_K": "3", "ROCEPOOL_EC_MATCH": "ec/"})
+                            env={"ROCEPOOL_EC_K": "3", "ROCEPOOL_EC_MATCH": "ec/", "ROCEPOOL_OST_EC_FRESH": "1"})
             s.start()
+            del s.env["ROCEPOOL_OST_EC_FRESH"]  # what a launcher says once, when it creates the cluster
             cls.sides.append(s)
         cls.penv = dict(os.environ, ROCE_TRANSPORT_LIB=cls.lib, PYTHONPATH=ROOT, LD_PRELOAD=cls.icp,
                         ROCEPOOL_PREFIX=os.path.join(cls.tmp, "rp"), ROCEPOOL_MDTS=cls.sides[0].mdts,
@@ -111,9 +112,15 @@ class ErasureCodingTests(unittest.TestCase):
         lost.kill()
         for n in os.listdir(lost.d):  # a new, empty server in its place
             os.remove(os.path.join(lost.d, n))
-        lost.env["ROCEPOOL_OST_EC_LOST"] = "1"
-        lost.start()
+        lost.start()                  # nothing said to it: empty, and not a new cluster
         got, err = self.run_py(READ, "a", "b", "c")  # it says what it does not have: read through the groups
+        self.assertEqual(got, want)
+        self.assertGreater(self.stats(err)["rebuilt_reads"], 0)
+        # written to and restarted before it is rebuilt: still not taken for whole
+        self.run_py(WRITE.replace('"/ec/a"', '"/ec/later"').split('b = bytearray')[0], "31")
+        lost.kill()
+        lost.start()
+        got, err = self.run_py(READ, "a", "b", "c")
         self.assertEqual(got, want)
         self.assertGreater(self.stats(err)["rebuilt_reads"], 0)
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ec_repair.py"), "--prefix",
@@ -124,8 +131,9 @@ class ErasureCodingTests(unittest.TestCase):
         self.assertIn("errors=0", r.stdout)
         repaired = int(r.stdout.split("repaired=")[1].split()[0])
         self.assertGreater(repaired, 0)
-        lost.kill()                       # back as an ordinary server on what was rebuilt
-        del lost.env["ROCEPOOL_OST_EC_LOST"]
+        self.assertIn("told to 5 of 5 servers", r.stdout)
+        self.assertTrue(any(n.endswith(".ec_member") for n in os.listdir(lost.d)), os.listdir(lost.d))
+        lost.kill()                       # a member now, and after a restart too
         lost.start()
         for victim in (0, 4):             # now another one may go: the rebuilt stripes carry their groups
             if victim == 0:

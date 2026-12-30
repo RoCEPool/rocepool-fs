@@ -407,6 +407,7 @@ static int err_of(const rp_resp_t *r) {
     if (!strcmp(r->code, "NOT_FOUND")) return -ENOENT;
     if (!strcmp(r->code, "VERSION_CONFLICT")) return -EAGAIN;
     if (!strcmp(r->code, "NO_SPACE")) return -ENOSPC;  /* the OST's tier is full */
+    if (!strcmp(r->code, "UNAVAILABLE")) return -ENODATA;  /* a coded stripe the server may have lost: its group has it */
     return -EIO;
 }
 

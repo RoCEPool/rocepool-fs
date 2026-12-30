@@ -1333,6 +1333,12 @@ static void ec_init(void) {
     g_ec_k = k > 0 ? k : 0;
     const char *rp = getenv("ROCEPOOL_EC_REPAIR");
     g_ec_repair = g_ec_k && rp && atoi(rp) > 0;
+    const char *rb = getenv("ROCEPOOL_EC_REBUILT");
+    if (g_ec_k && rb && atoi(rb) > 0) {  /* tools/ec_repair.py, after a pass without an error: the servers have it all again */
+        int ok = 0;
+        for (int i = 0; i < n; i++) ok += rp_ost_put(&g_osts[i], ".rocepool-ec-rebuilt", (const uint8_t *)"1", 1, -1, NULL) == 0;
+        fprintf(stderr, "rocepool: ec rebuilt told to %d of %d servers\n", ok, n);
+    }
     if (g_ec_k && getenv("ROCEPOOL_EC_STATS")) atexit(ec_stats_print);
     if (e && atoi(e) > 0)
         fprintf(stderr, "rocepool: erasure coding %d+1 over %d %s for paths with \"%s\"%s\n", g_ec_k, domains,
@@ -1395,6 +1401,7 @@ static int ec_fetch(const char *path, const attr_t *a, int64_t idx, uint64_t g, 
     uint64_t ver;
     int rc = rp_ost_read_at(&g_osts[ost], key, 0, (uint32_t)a->ss, 0, &ver, &r);
     if (rc == -ENOENT) return 0;
+    if (rc == -ENODATA) return rc;  /* the server is there and says it may have lost this one */
     if (rc) { atomic_store(&g_ec_down_until[ost], ec_now_ms() + 5000); return rc; }
     size_t got = r.vlen >= 8 ? r.vlen - 8 : 0;
     if (got > a->ss) got = a->ss;
@@ -1416,7 +1423,12 @@ static int ec_recompute(const char *path, const attr_t *a, uint64_t g) {
     uint8_t *par = xmalloc(a->ss), *buf = xmalloc(a->ss);
     memset(par, 0, a->ss);
     for (int i = 0; i < k && !rc; i++) {
-        rc = ec_fetch(path, a, (int64_t)(g * (uint64_t)k + (uint64_t)i), g, buf);
+        uint64_t idx = g * (uint64_t)k + (uint64_t)i;
+        rc = ec_fetch(path, a, (int64_t)idx, g, buf);
+        if (rc) {  /* its server is away or not whole: past the end of the file there is nothing it could have had */
+            attr_t cur;
+            if (fs_getattr(path, &cur) == 0 && idx * a->ss >= cur.size) { rc = 0; continue; }
+        }
         if (!rc) ec_xor(par, buf, a->ss);
     }
     if (!rc) rc = ec_put_parity(path, a, g, par);

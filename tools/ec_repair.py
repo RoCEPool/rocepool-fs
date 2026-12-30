@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Rebuilds what a replaced RoCEPool server held of erasure-coded files.
 
-The replaced OST is started empty with ROCEPOOL_OST_EC_LOST=1 (and the
-cluster's ROCEPOOL_EC_K / ROCEPOOL_EC_MATCH), so that it answers UNAVAILABLE
-for a coded stripe it does not have and readers take it from its group. This
-tool then reads every file under the given directories once through the
-interception library with ROCEPOOL_EC_REPAIR=1: each stripe a read had to
-rebuild is written back to its server, each group's missing parity is made
-again. When it reports no errors the server can be restarted without
-ROCEPOOL_OST_EC_LOST.
+A replacement OST needs nothing said to it: started empty (with the cluster's
+ROCEPOOL_EC_K / ROCEPOOL_EC_MATCH) and not as part of a new cluster, it takes
+itself for one, answers UNAVAILABLE for a coded stripe it does not have, and
+readers take that from its group. This tool reads every file under the given
+directories once through the interception library with ROCEPOOL_EC_REPAIR=1:
+each stripe a read had to rebuild is written back to its server, each
+group's missing parity is made again. After a pass without an error it tells
+the servers, and the replacement is an ordinary member from then on (it
+keeps that beside its log); after one with errors it does not, and readers
+go on rebuilding.
 
     ROCEPOOL_MDTS=... ROCEPOOL_OSTS=... ROCEPOOL_EC_K=8 \\
         python3 tools/ec_repair.py --prefix /mnt/rocepool /mnt/rocepool/datafiles/ior-easy
@@ -60,7 +62,18 @@ def main() -> int:
     for line in r.stderr.splitlines():
         if line.startswith("ERROR") or "rocepool: ec " in line:
             print(line)
-    return r.returncode
+    if r.returncode:
+        print("ec_repair: errors: the servers were NOT told they are whole again", file=sys.stderr)
+        return r.returncode
+    probe = os.path.join(a.dirs[0], ".ec-rebuilt.%d" % os.getpid())
+    done = subprocess.run([sys.executable, "-c", "import os,sys; open(sys.argv[1],'w').close(); os.remove(sys.argv[1])", probe],
+                          env=dict(env, ROCEPOOL_EC_REBUILT="1", ROCEPOOL_EC_REPAIR="0"), capture_output=True, text=True)
+    told = [l for l in done.stderr.splitlines() if "rocepool: ec rebuilt told to" in l]
+    print(told[-1] if told else "ec_repair: could not tell the servers: " + done.stderr[-300:])
+    if not told or done.returncode:
+        return 1
+    n, m = told[-1].split("told to ")[1].split(" servers")[0].split(" of ")
+    return 0 if n == m else 1
 
 
 if __name__ == "__main__":
