@@ -2471,7 +2471,7 @@ int fs_read_direct(const char *path, const attr_t *a, uint64_t off, size_t len, 
  * program copies the current one. Nothing is kept beyond the open file: the
  * pieces are read from the OSTs after the open, a write or truncate through
  * this fd (or any on this client) drops them, and a broken pattern ends it. */
-#define RA_SLOTS 256
+#define RA_SLOTS 1024
 /* More than 64 pieces only within this many bytes. A rank's rate is its
  * window over the round trip: with 64 (3 MB) and half of it asked for at a
  * time, a rank of 2 x hpc6id had 0.85 MB under way on average, 5.3 ms each:
@@ -2481,6 +2481,16 @@ int fs_read_direct(const char *path, const attr_t *a, uint64_t off, size_t len, 
 #define RA_BATCH_BYTES (1u << 20)
 int g_stride_ra = -1;  /* env ROCEPOOL_STRIDE_RA: pieces read ahead, 0 = off; default 128 in batches, 16 one by one */
 int g_stride_ra_batch = 1;  /* env ROCEPOOL_STRIDE_RA_BATCH=0: one request per piece, as before */
+/* env ROCEPOOL_STRIDE_RA_FILL=1: the window grows with the OSTs until what is
+ * asked for at a time (half of it) is a megabyte from each. A batch is cut
+ * per OST, so with 128 pieces ahead and a quarter of them asked for at a time
+ * a reply held 1.5 MB over the OSTs: 150 kB each with ten, 75 kB with twenty
+ * (ThinkPad, 10 client nodes: 33000 replies between 64 kB and 1 MB a run and
+ * 21 above). EFA moves a message with the device's RDMA read only from 1 MiB
+ * up; below, packet by packet with a copy at the receiver. ROCEPOOL_STRIDE_RA_FILL_MIB
+ * bounds the window (64). */
+int g_stride_ra_fill = 0;
+static size_t g_stride_ra_fill_max = 64u << 20;
 static atomic_ullong g_ra_issued, g_ra_hits, g_ra_wasted, g_ra_batches;
 
 typedef struct stride_ra stride_ra_t;
@@ -2679,6 +2689,13 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
     if (depth > 64 && (size_t)depth > RA_WINDOW / len) depth = RA_WINDOW / len > 64 ? (int)(RA_WINDOW / len) : 64;
     /* one-sided reads have no request to share; else a quarter of the window at a time */
     int batch = g_stride_ra_batch && !cfg.direct_read && depth >= 4;
+    int fill = 0;
+    if (batch && g_stride_ra_fill && len) {
+        uint64_t need = 2ull * (uint64_t)cfg.nost * ((RA_BATCH_BYTES + len - 1) / len);
+        if (need * len > g_stride_ra_fill_max) need = g_stride_ra_fill_max / len;
+        if (need > RA_SLOTS) need = RA_SLOTS;
+        if (need > (uint64_t)depth) { depth = (int)need; fill = 1; }
+    }
     pthread_mutex_lock(&ra->lk);
     int64_t st = (int64_t)(off - ra->last_off);
     if (ra->last_len == len && st == ra->stride && st >= (int64_t)len) {
@@ -2708,7 +2725,7 @@ static int ra_read(handle_t *h, const attr_t *a, uint64_t off, size_t len, uint8
         }
         ra_slot_t *want[RA_SLOTS];
         int nwant = 0;
-        if (batch && ra->next > from && (ra->next - off) / (uint64_t)ra->stride > (uint64_t)(depth - depth / 4)) lim = 0;
+        if (batch && ra->next > from && (ra->next - off) / (uint64_t)ra->stride > (uint64_t)(fill ? depth / 2 : depth - depth / 4)) lim = 0;
         for (int i = 0; i < RA_SLOTS && ra->next <= lim && ra->next < a->size; i++) {
             ra_slot_t *s = &ra->s[i];
             if (s->busy) continue;
@@ -3573,6 +3590,9 @@ int rpfs_init(void) {
     const char *sra = getenv("ROCEPOOL_STRIDE_RA");
     const char *srb = getenv("ROCEPOOL_STRIDE_RA_BATCH");
     if (srb && *srb) g_stride_ra_batch = atoi(srb);
+    const char *srf = getenv("ROCEPOOL_STRIDE_RA_FILL"), *srm = getenv("ROCEPOOL_STRIDE_RA_FILL_MIB");
+    if (srf && *srf) g_stride_ra_fill = atoi(srf);
+    if (srm && atoi(srm) > 0) g_stride_ra_fill_max = (size_t)atoi(srm) << 20;
     g_stride_ra = sra && *sra ? atoi(sra) : g_stride_ra_batch ? 128 : 16;
     const char *wbk = getenv("ROCEPOOL_WRITE_BATCH_KIB");
     if (wbk && *wbk) g_write_batch_kib = atoi(wbk) > 0 ? atoi(wbk) : 0;
