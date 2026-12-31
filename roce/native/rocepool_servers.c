@@ -102,7 +102,7 @@ static uint8_t *frame_alloc(uint8_t op, const frame_t *req, size_t val_len, uint
     size_t total = HDR + req->key_len + val_len;
     /* a large reply (a GET's stripe) is built in a registered buffer the
      * transport RDMA WRITEs to the client as is -- no copy on the way out */
-    uint8_t *b = roce_reply_alloc(total);
+    uint8_t *b = val_len >= (256u << 10) ? roce_reply_alloc_at(total, HDR + req->key_len) : roce_reply_alloc(total);
     if (!b) {
         /* every request of this server then fails ("could not handle the
          * request"): say why, once a minute, with the process's mapping

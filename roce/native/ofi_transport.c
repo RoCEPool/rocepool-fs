@@ -878,6 +878,19 @@ void *roce_reply_alloc(size_t len) {
     }
     return malloc(len ? len : 1);
 }
+/* The same, with the byte at `off` on a page boundary where the buffer is a
+ * pooled one: a tier read with O_DIRECT then lands in the reply itself and
+ * not in an aligned buffer it is copied from (14% of a host's samples in
+ * ior-easy-read, perf 2026-12-28). The reply's header goes in front of the
+ * pointer wherever that is in the buffer (send_reply). */
+void *roce_reply_alloc_at(size_t len, size_t off) {
+    struct bufpool *p = tl_reply_pool;
+    if (p && len > small_rep() - REP_HDR && len + HEADROOM + 4096 <= p->frame) {
+        struct rbuf *b = worker_pool_get(tl_defer_ok, p, 30000);
+        if (b) return b->addr + HEADROOM + ((0 - ((uintptr_t)b->addr + HEADROOM + off)) & 4095);
+    }
+    return roce_reply_alloc(len);
+}
 static struct rbuf *pool_find_any(const void *ptr, struct bufpool **pp) {
     pthread_mutex_lock(&g_pools_lk);
     struct bufpool *p = g_pools;
