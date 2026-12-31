@@ -885,7 +885,9 @@ void *roce_reply_alloc(size_t len) {
  * pointer wherever that is in the buffer (send_reply). */
 void *roce_reply_alloc_at(size_t len, size_t off) {
     struct bufpool *p = tl_reply_pool;
-    if (p && len > small_rep() - REP_HDR && len + HEADROOM + 4096 <= p->frame) {
+    static int on = -1;  /* ROCE_REPLY_ALIGN=0: as roce_reply_alloc, to measure what the alignment is worth */
+    if (on < 0) { const char *e = getenv("ROCE_REPLY_ALIGN"); on = !(e && !strcmp(e, "0")); }
+    if (on && p && len > small_rep() - REP_HDR && len + HEADROOM + 4096 <= p->frame) {
         struct rbuf *b = worker_pool_get(tl_defer_ok, p, 30000);
         if (b) return b->addr + HEADROOM + ((0 - ((uintptr_t)b->addr + HEADROOM + off)) & 4095);
     }

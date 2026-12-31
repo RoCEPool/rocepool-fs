@@ -948,6 +948,39 @@ CONFIGS["vdisk12max"] = ("vdisk12 with all of it: 4 OSTs per host, each over 4 d
 # what one parity stripe per group costs the bandwidth, next to vdisk12max
 CONFIGS["vdisk12ec"] = ("vdisk12max with ior-easy's files erasure-coded, k+1 stripes on different hosts (ROCEPOOL_EC_K=8)",
                         dict(CONFIGS["vdisk12max"][1], ROCEPOOL_EC_K="8", ROCEPOOL_EC_STATS="1"), CONFIGS["vdisk12max"][2])
+# On the hosts' real drives: what each change waiting for real hardware is worth,
+# one at a time and together. "rd0" is main as it stands; every other name adds
+# to it. The first group runs the IOR phases only (CONFIG_ONLY below).
+def _rd(**kv):
+    """mdad with these; what is not named ROCEPOOL_* goes to every host and rank"""
+    e = {**CONFIGS["mdad"][1], "ROCEPOOL_STRIDE_RA_FILL": "0", **kv}
+    own = [k for k in e if not k.startswith("ROCEPOOL") and CONFIGS["mdad"][1].get(k) != e[k]]
+    if own:
+        e["ROCEPOOL_FORCE_ENV"] = ",".join(dict.fromkeys([x for x in e.get("ROCEPOOL_FORCE_ENV", "").split(",") if x] + own))
+    return e
+
+
+CONFIGS["rd0"] = ("the hosts' real drives, main as it stands: waits on the CQ's descriptor, replies not page-aligned, "
+                  "the read-ahead window not grown with the OSTs", _rd(ROCE_OFI_CQ_WAIT="fd", ROCE_REPLY_ALIGN="0"), [])
+CONFIGS["rdwait"] = ("rd0 + waiting in fi_cq_sread on EFA (#142)", _rd(ROCE_REPLY_ALIGN="0"), [])
+CONFIGS["rdalign"] = ("rd0 + a large reply's value on a page boundary (#144)", _rd(ROCE_OFI_CQ_WAIT="fd"), [])
+CONFIGS["rdfill"] = ("rd0 + the stride read-ahead asking each OST for a megabyte at a time (#146)",
+                     _rd(ROCE_OFI_CQ_WAIT="fd", ROCE_REPLY_ALIGN="0", ROCEPOOL_STRIDE_RA_FILL="1"), [])
+CONFIGS["rdall"] = ("the three together (#142, #144, #146)", _rd(ROCEPOOL_STRIDE_RA_FILL="1"), [])
+CONFIGS["rddom4"] = ("rdall + each server's endpoints over 4 fabric domains",
+                     _rd(ROCEPOOL_STRIDE_RA_FILL="1", ROCE_OFI_SERVER_DOMAINS="4"), [])
+CONFIGS["rdost4"] = ("rdall + 4 OSTs per host (the drives shared between them)", _rd(ROCEPOOL_STRIDE_RA_FILL="1"),
+                     ["--osts-per-node", "4"])
+CONFIGS["rdmax"] = ("rdall + 4 OSTs per host, each over 4 domains",
+                    _rd(ROCEPOOL_STRIDE_RA_FILL="1", ROCE_OFI_SERVER_DOMAINS="4"), ["--osts-per-node", "4"])
+# with redundancy, all twelve phases: ior-easy's files erasure-coded over the hosts (k as wide as
+# the hosts allow: ROCEPOOL_EC_K is brought down to hosts - 1), then every server one of a pair too
+CONFIGS["rdfull"] = ("rdmax, all twelve phases (what rdec and rdprod are compared with)", CONFIGS["rdmax"][1], CONFIGS["rdmax"][2])
+CONFIGS["rdec"] = ("rdfull + ior-easy's files erasure-coded, k+1 stripes on different hosts",
+                   dict(CONFIGS["rdmax"][1], ROCEPOOL_EC_K="9", ROCEPOOL_EC_STATS="1"), CONFIGS["rdmax"][2])
+CONFIGS["rdprod"] = ("rdec + every MDT and OST one of a pair, its standby on the next host (ROCEPOOL_PAIRS=1): "
+                     "no single point of failure", dict(CONFIGS["rdec"][1], ROCEPOOL_PAIRS="1"), CONFIGS["rdmax"][2])
+_RD_IOR_ONLY = ("rd0", "rdwait", "rdalign", "rdfill", "rdall", "rddom4", "rdost4", "rdmax")
 CONFIG_MEASURE_ONLY = {"nodisk": "nothing is persistent (objects in RAM, no logs): not valid under IO500's rules",
                        **{n: "data on virtual drives in RAM: not valid under IO500's rules"
                           for n in CONFIGS if n.startswith("vdisk")}}
@@ -969,6 +1002,7 @@ CONFIG_PHASE_SETS = {
 }
 # configurations that always run only these phases, whatever the run's "@"
 CONFIG_ONLY = {n: CONFIG_PHASE_SETS["ior"] for n in CONFIG_MEASURE_ONLY}
+CONFIG_ONLY.update({n: CONFIG_PHASE_SETS["ior"] for n in _RD_IOR_ONLY})
 
 
 def config_phases(name: str, only: list[str] | None) -> list[str] | None:
