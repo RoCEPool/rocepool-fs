@@ -2481,15 +2481,18 @@ int fs_read_direct(const char *path, const attr_t *a, uint64_t off, size_t len, 
 #define RA_BATCH_BYTES (1u << 20)
 int g_stride_ra = -1;  /* env ROCEPOOL_STRIDE_RA: pieces read ahead, 0 = off; default 128 in batches, 16 one by one */
 int g_stride_ra_batch = 1;  /* env ROCEPOOL_STRIDE_RA_BATCH=0: one request per piece, as before */
-/* env ROCEPOOL_STRIDE_RA_FILL=1: the window grows with the OSTs until what is
+/* env ROCEPOOL_STRIDE_RA_FILL=0 turns this off: the window grows with the OSTs until what is
  * asked for at a time (half of it) is a megabyte from each. A batch is cut
  * per OST, so with 128 pieces ahead and a quarter of them asked for at a time
  * a reply held 1.5 MB over the OSTs: 150 kB each with ten, 75 kB with twenty
  * (ThinkPad, 10 client nodes: 33000 replies between 64 kB and 1 MB a run and
  * 21 above). EFA moves a message with the device's RDMA read only from 1 MiB
  * up; below, packet by packet with a copy at the receiver. ROCEPOOL_STRIDE_RA_FILL_MIB
- * bounds the window (64). */
-int g_stride_ra_fill = 0;
+ * bounds the window (64). ThinkPad, 10 client nodes of one rank each and
+ * storage nodes of their own, 3 runs each, ior-hard-read GiB/s: 10 OSTs
+ * 0.773 -> 1.216 (+57%), 20 OSTs 0.712 -> 1.404 (+97%); the other three
+ * IOR phases within 4%. */
+int g_stride_ra_fill = 1;
 static size_t g_stride_ra_fill_max = 64u << 20;
 static atomic_ullong g_ra_issued, g_ra_hits, g_ra_wasted, g_ra_batches;
 
