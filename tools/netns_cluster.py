@@ -111,7 +111,16 @@ def up(n: int) -> list[str]:
         subprocess.run(["unshare", f"--net={path}", "true"], check=True)
         mpath = os.path.join(MNTNS_DIR, ns)
         open(mpath, "w").close()
-        subprocess.run(["unshare", f"--mount={mpath}", "--propagation", "private", "true"], check=True)
+        # On some kernels (seen on WSL2, 6.18) binding a new mount namespace fails now and
+        # then with EINVAL and works the next time: once in ten for one node, which a
+        # 20-node cluster then almost never gets through in one go. Each node is tried again.
+        for attempt in range(60):
+            r = subprocess.run(["unshare", f"--mount={mpath}", "--propagation", "private", "true"], capture_output=True, text=True)
+            if r.returncode == 0:
+                break
+            subprocess.run(["umount", "-l", mpath], capture_output=True)
+        else:
+            raise RuntimeError(f"unshare --mount={mpath}: {r.stderr.strip()} (60 attempts)")
         fd = os.open(path, os.O_RDONLY)
         try:
             peer = _ifinfo() + _attr(IFLA_IFNAME, b"eth0\0") + _attr(IFLA_NET_NS_FD, struct.pack("=I", fd))
