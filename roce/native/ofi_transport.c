@@ -518,10 +518,25 @@ static struct ofi_dom *dom_get(const char *src_ip, int rail) { return dom_get_in
 /* --------------------------------------------- registered memory (MRs) */
 static atomic_ullong g_req_key = 1;
 
+/* What a run on real hardware has to show about its large transfers, in the
+ * servers' STATS: memory registrations made (a number that grows during a
+ * phase means registering in the data path), replies by size class -- EFA
+ * moves a message by the device's RDMA read only from
+ * FI_EFA_INTER_MIN_READ_MESSAGE_SIZE (1 MiB by default) up; between its
+ * medium size (64 KiB) and that, it sends packet by packet and the receiver
+ * copies each -- and whether the provider emulates reads at all. */
+static atomic_ullong g_mr_regs, g_rep_n[3], g_rep_bytes[3], g_rep_copied;  /* g_rep_copied: bytes of large replies not built in registered memory */
+static atomic_int g_emulated_read = -1;  /* 0: the device reads, 1: emulated, -1: the provider does not say */
+static inline void rep_count(size_t len) {
+    int k = len <= SMALL_FRAME ? 0 : len < (1u << 20) ? 1 : 2;
+    atomic_fetch_add_explicit(&g_rep_n[k], 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&g_rep_bytes[k], len, memory_order_relaxed);
+}
 static int mr_reg(struct ofi_dom *d, void *addr, size_t len, struct fid_mr **mr, void **desc, uint64_t *key) {
     uint64_t access = FI_SEND | FI_RECV | FI_READ | FI_WRITE | FI_REMOTE_READ | FI_REMOTE_WRITE;
     int rc = fi_mr_reg(d->domain, addr, len, access, 0, atomic_fetch_add(&g_req_key, 1), 0, mr, NULL);
     if (rc) { set_fi_error("fi_mr_reg", rc); return -1; }
+    atomic_fetch_add(&g_mr_regs, 1);
     *desc = fi_mr_desc(*mr);
     *key = fi_mr_key(*mr);
     if (*key == FI_KEY_NOTAVAIL || *key > UINT32_MAX) {
@@ -1040,6 +1055,13 @@ static struct ofi_ep *ep_create(struct ofi_dom *d, struct fid_av *av) {
     if ((rc = fi_ep_bind(e->ep, &e->cq->fid, FI_TRANSMIT | FI_RECV))) { set_fi_error("fi_ep_bind(cq)", rc); goto fail; }
     if ((rc = fi_ep_bind(e->ep, &av->fid, 0))) { set_fi_error("fi_ep_bind(av)", rc); goto fail; }
     if ((rc = fi_enable(e->ep))) { set_fi_error("fi_enable", rc); goto fail; }
+#ifdef FI_OPT_EFA_EMULATED_READ
+    if (atomic_load(&g_emulated_read) < 0) {
+        bool emu = false;
+        size_t el = sizeof(emu);
+        if (fi_getopt(&e->ep->fid, FI_OPT_ENDPOINT, FI_OPT_EFA_EMULATED_READ, &emu, &el) == 0) atomic_store(&g_emulated_read, emu ? 1 : 0);
+    }
+#endif
     e->counted = 1;
     atomic_fetch_add(&g_live_eps, 1);
     e->namelen = sizeof(e->name);
@@ -2560,6 +2582,7 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
     struct bufpool *bp = NULL;
     /* a small reply is copied into the ring whatever holds it: no need to
      * look it up in every registered pool (a lock per pool, per reply) */
+    rep_count(rlen + REP_HDR);
     int small = rlen + REP_HDR <= small_rep() && tl_tx;
     struct rbuf *pb = resp && !small ? pool_find_any(resp, &bp) : NULL;
     int pooled = pb && resp - pb->addr >= (ptrdiff_t)REP_HDR;
@@ -2593,6 +2616,7 @@ static int send_reply(struct worker *w, fi_addr_t to, uint64_t tag, uint32_t sta
         start = own->addr;
         desc = own->desc;
         memcpy(start + REP_HDR, resp, rlen);
+        atomic_fetch_add_explicit(&g_rep_copied, rlen, memory_order_relaxed);
     }
     memcpy(start, &h, REP_HDR);
     if (rlen + REP_HDR > small_rep() && (pooled || own) && tl_nbig < w->s->big_tx && !pool_low(w->pool)) {
@@ -3752,7 +3776,10 @@ size_t roce_server_stats_json(roce_server_t *s, char *out, size_t out_len) {
                      "\"pull_pipeline\": %d, \"pull_pipeline_max\": %llu, \"big_replies\": %d, \"big_replies_async\": %llu, "
                      "\"progress_thread\": %d, \"progress_ns\": %llu, \"progress_completions\": %llu, "
                      "\"handler_threads\": %d, \"offloaded\": %llu, \"offload_queue_ns\": %llu, "
-                     "\"pool_registrations_refused\": %llu, \"huge_pages\": %d, \"huge_free_mib_at_start\": %lld",
+                     "\"pool_registrations_refused\": %llu, \"huge_pages\": %d, \"huge_free_mib_at_start\": %lld, "
+                     "\"mr_registrations\": %llu, \"emulated_read\": %d, "
+                     "\"replies_small\": %llu, \"replies_small_bytes\": %llu, \"replies_mid\": %llu, \"replies_mid_bytes\": %llu, "
+                     "\"replies_large\": %llu, \"replies_large_bytes\": %llu, \"replies_copied_bytes\": %llu",
                      s->nw, threads, (unsigned long long)r, (unsigned long long)q, (unsigned long long)b,
                      (unsigned long long)tw, (unsigned long long)as, (unsigned long long)rf, (unsigned long long)up,
                      (unsigned long long)ad, (unsigned long long)hd, (unsigned long long)sd, (unsigned long long)rp,
@@ -3763,7 +3790,12 @@ size_t roce_server_stats_json(roce_server_t *s, char *out, size_t out_len) {
                      s->pull_pipe, (unsigned long long)ppm, s->big_tx, (unsigned long long)bga,
                      s->prog_on, (unsigned long long)atomic_load(&s->st_prog_ns), (unsigned long long)atomic_load(&s->st_prog_done),
                      s->nh, (unsigned long long)atomic_load(&s->st_off), (unsigned long long)atomic_load(&s->st_off_queue_ns),
-                     (unsigned long long)atomic_load(&g_pool_refusals), g_huge_state, g_huge_free_mib);
+                     (unsigned long long)atomic_load(&g_pool_refusals), g_huge_state, g_huge_free_mib,
+                     (unsigned long long)atomic_load(&g_mr_regs), atomic_load(&g_emulated_read),
+                     (unsigned long long)atomic_load(&g_rep_n[0]), (unsigned long long)atomic_load(&g_rep_bytes[0]),
+                     (unsigned long long)atomic_load(&g_rep_n[1]), (unsigned long long)atomic_load(&g_rep_bytes[1]),
+                     (unsigned long long)atomic_load(&g_rep_n[2]), (unsigned long long)atomic_load(&g_rep_bytes[2]),
+                     (unsigned long long)atomic_load(&g_rep_copied));
     return n > 0 && (size_t)n < out_len ? (size_t)n : 0;
 }
 
