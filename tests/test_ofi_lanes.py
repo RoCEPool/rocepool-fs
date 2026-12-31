@@ -113,7 +113,7 @@ class OfiLanesTests(unittest.TestCase):
         return json.loads(line[7:])
 
     def test_every_reply_reaches_its_request(self):
-        for i, wait in enumerate(("", "none", "hot")):
+        for i, wait in enumerate(("", "none", "hot", "sread")):
             with self.subTest(cq_wait=wait):
                 e = {"ROCE_OFI_CQ_WAIT": wait} if wait else {}
                 _, a = self.servers(24100 + 2 * i, **e)
