@@ -92,6 +92,30 @@ def _private_dir(path: str) -> None:
     subprocess.run(["mount", "--make-private", path], check=True)
 
 
+_FWD_RULE = ["FORWARD", "-i", BRIDGE, "-o", BRIDGE, "-j", "ACCEPT"]
+
+
+def _forward(on: bool) -> None:
+    """Frames between the nodes cross the bridge. Where the host filters bridged
+    frames through iptables (bridge-nf-call-iptables = 1: any host with Docker,
+    whose FORWARD policy is DROP), no node reaches another: every connect times
+    out. One rule lets this bridge's own traffic through, taken out again with
+    the cluster; nothing else of the host's filtering is touched."""
+    try:
+        if open("/proc/sys/net/bridge/bridge-nf-call-iptables").read().strip() != "1":
+            return
+    except OSError:
+        return
+    import shutil
+    if not shutil.which("iptables"):
+        return
+    while subprocess.run(["iptables", "-D"] + _FWD_RULE, capture_output=True).returncode == 0:
+        pass
+    if on and subprocess.run(["iptables", "-I"] + _FWD_RULE, capture_output=True).returncode != 0:
+        print(f"netns cluster: bridged frames are filtered here and 'iptables -I {' '.join(_FWD_RULE)}' failed: "
+              "the nodes may not reach one another", file=sys.stderr)
+
+
 def up(n: int) -> list[str]:
     down(quiet=True)
     from tools import netlink_veth
@@ -103,6 +127,7 @@ def up(n: int) -> list[str]:
              + _attr(IFLA_LINKINFO, _attr(IFLA_INFO_KIND, b"bridge\0")))
     _link_up(BRIDGE)
     _addr(BRIDGE, BRIDGE_IP)
+    _forward(True)
     br = socket.if_nametoindex(BRIDGE)
     for i in range(n):
         ns = node_name(i)
@@ -183,6 +208,7 @@ def down(quiet: bool = False) -> None:
                     os.unlink(path)
                 except OSError:
                     pass
+    _forward(False)
     RTM_DELLINK = 17
     for _, name in socket.if_nameindex():  # host ends of veths whose namespace outlived us, then the bridge
         if name.startswith("rpv") or name == BRIDGE:
