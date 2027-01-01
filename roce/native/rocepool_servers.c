@@ -4741,7 +4741,7 @@ static void repl_putback(repl_t *r, repl_shard *sh, repl_node **v, int n) {
 }
 
 /* ---- talking to the other server ---- */
-typedef struct { roce_conn_t *c; uint64_t id; } repl_link;
+typedef struct { roce_conn_t *c; uint64_t id; char why[200]; } repl_link;  /* why: what the last call that failed said */
 
 /* one request: op OP_REPL, value body; the reply's value in *val (free with
  * roce_reply_release(rep)); -errno, or 1 with the error code in code */
@@ -4749,7 +4749,7 @@ static int repl_call(repl_t *r, repl_link *l, const uint8_t *body, size_t blen, 
                      const uint8_t **val, size_t *vlen, char *code, size_t code_len, int timeout_ms) {
     if (!l->c) {
         l->c = roce_client_connect_shared(r->peer, 2000, (size_t)(16u << 20) + 4096);
-        if (!l->c) return -ECONNREFUSED;
+        if (!l->c) { snprintf(l->why, sizeof(l->why), "connect: %s", roce_last_error()); return -ECONNREFUSED; }
     }
     uint8_t head[HDR];
     memcpy(head, "RCP1", 4);
@@ -4760,7 +4760,12 @@ static int repl_call(repl_t *r, repl_link *l, const uint8_t *body, size_t blen, 
     wr_u32le(head + 20, (uint32_t)blen);
     roce_seg_t seg = {body, blen, NULL};
     int s = roce_client_request(l->c, head, HDR, &seg, 1, rep, timeout_ms);
-    if (s) { roce_client_close(l->c); l->c = NULL; return -EIO; }
+    if (s) {
+        snprintf(l->why, sizeof(l->why), "request (%d, %d ms allowed): %s", s, timeout_ms, roce_last_error());
+        roce_client_close(l->c);
+        l->c = NULL;
+        return -EIO;
+    }
     frame_t f;
     if (frame_decode(rep->data, rep->len, &f) || f.req_id != l->id) {
         roce_reply_release(rep);
@@ -5563,7 +5568,10 @@ static void *repl_heartbeat(void *arg) {
         int role;
         uint64_t term, synced;
         if (repl_hello(r, &l, &role, &term, &synced)) {
-            if (atomic_exchange(&r->peer_up, 0)) fprintf(stderr, "rocepool %s repl: standby %s unreachable\n", repl_who(r), r->peer);
+            static _Thread_local unsigned misses;
+            /* also one that was never reached: said at the first miss and every 50th, with the reason */
+            if (atomic_exchange(&r->peer_up, 0) || misses++ % 50 == 0)
+                fprintf(stderr, "rocepool %s repl: standby %s unreachable (%s)\n", repl_who(r), r->peer, l.why[0] ? l.why : "bad answer");
             repl_link_close(&l);
             continue;
         }
