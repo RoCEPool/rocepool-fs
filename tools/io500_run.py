@@ -2198,6 +2198,31 @@ def main() -> int:
             # groups one rank per node
             print(f"== MPI node grouping: {nc['why']}", flush=True)
         snap = Snapshotter(cluster, servers)
+        if standbys:
+            # no phase before every primary has its standby: a run without the copies being
+            # made measures nothing about them (and waited 15 minutes for them at its end)
+            t0, bad = time.monotonic(), {}
+            while time.monotonic() - t0 < float(os.environ.get("ROCEPOOL_PAIRS_START_S", "120")):
+                st = snap.take()["servers"]
+                bad = {a: (v or {}).get("repl") or {"error": (v or {}).get("error", "no repl section")} for a, v in st.items()
+                       if not ((v or {}).get("repl") or {}).get("in_sync")}
+                if not bad:
+                    break
+                time.sleep(1)
+            if bad:
+                def _tail(path):
+                    try:
+                        return open(path, errors="replace").read()[-1500:]
+                    except OSError as exc:
+                        return str(exc)
+                a0 = next(iter(bad))
+                s0 = next(x for x in servers if x["addr"] == a0)
+                b0 = next(b for b in standbys if b["of"] == a0)
+                raise RuntimeError(f"pairs: {len(bad)} of {len(servers)} servers have no standby in sync "
+                                   f"{time.monotonic() - t0:.0f} s after the start, e.g. {a0}: {json.dumps(bad[a0])}\n"
+                                   f"-- its log ({s0.get('log')}):\n{_tail(s0.get('log', ''))}\n"
+                                   f"-- its standby {b0['addr']} ({b0['log']}):\n{_tail(b0['log'])}")
+            print(f"== pairs: every server had its standby in sync {time.monotonic() - t0:.1f} s after the start", flush=True)
         profiler = PhaseProfiler(cluster, profile_phases(args.profile, cluster.real, args.valid), work, stonewall)
         snaps = [("start", snap.take())]
         timeline = Timeline(snap, float(os.environ.get("ROCEPOOL_TIMELINE_S", "3") or 0))
@@ -2285,7 +2310,8 @@ def main() -> int:
         if standbys:
             # the copies are made behind the replies: until when is everything on both?
             t0, left, last = time.monotonic(), None, {}
-            while time.monotonic() - t0 < 900:
+            drain_s = float(os.environ.get("ROCEPOOL_PAIRS_DRAIN_S", "300"))
+            while time.monotonic() - t0 < drain_s:
                 last = snap.take().get("servers", {})
                 rs = [(v or {}).get("repl") or {} for v in last.values()]
                 left = sum(1 for r in rs if not (r.get("in_sync") and not r.get("queued") and not r.get("resyncing")
@@ -2301,7 +2327,7 @@ def main() -> int:
             print(f"== pairs: every standby had everything {report['pairs']['repl_drain_s']} s after the last phase "
                   f"({report['pairs']['shipped_gib']} GiB shipped, {report['pairs']['overflows']} queue overflows, "
                   f"{report['pairs']['resyncs']} resyncs)" if not left else
-                  f"== pairs: {left} servers still not in sync with their standby after 900 s", flush=True)
+                  f"== pairs: {left} servers still not in sync with their standby after {drain_s:.0f} s", flush=True)
         # a server still running but no longer answering (the first EFA run:
         # an MDT missing from the final snapshot, its clients told "EOF")
         try:
